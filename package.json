@@ -1,0 +1,55 @@
+{
+  "name": "royal-crush",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite --port=3000 --host=0.0.0.0",
+    "build": "vite build",
+    "prepare:android": "node scripts/prepare-android.mjs",
+    "build:android": "vite build && node scripts/prepare-android.mjs",
+    "build:aab": "vite build && node scripts/prepare-android.mjs && cd android && ./gradlew bundleRelease",
+    "cap:open:android": "npx cap open android",
+    "preview": "vite preview",
+    "clean": "rm -rf dist server.js",
+    "lint": "tsc --noEmit && eslint .",
+    "test": "node --import tsx --test \"src/**/*.test.ts\"",
+    "check": "npm run lint && npm test && npm run build",
+    "deploy:firestore": "npx firebase-tools deploy --only firestore",
+    "test:functions": "npx -y firebase-tools@14 emulators:exec --only firestore --project demo-royal-crush \"npm --prefix functions test\"",
+    "deploy:payments": "npx firebase-tools deploy --only functions,firestore:rules"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.0",
+    "@capacitor/cli": "^8.6.0",
+    "@capacitor/core": "^8.6.0",
+    "@capgo/native-purchases": "^8.11.2",
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "@tailwindcss/vite": "^4.3.3",
+    "@vitejs/plugin-react": "^6.1.1",
+    "eslint": "^10.16.0",
+    "firebase": "^13.4.0",
+    "lucide-react": "^0.546.0",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "vite": "^8.3.0",
+    "vite-plugin-pwa": "^2.0.0",
+    "workbox-window": "^7.4.1"
+  },
+  "overrides": {
+    "workbox-build": {
+      "glob": "^15.0.16"
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "tailwindcss": "^4.3.3",
+    "tsx": "^4.21.0",
+    "typescript": "^7.0.2"
+  }
+}

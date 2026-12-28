@@ -1,0 +1,6 @@
+{
+  "name": "Sugar Crest",
+  "description": "Vibrant match-3 candy puzzle adventure with power-up combos, challenging shaped levels, daily rewards, and a global leaderboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

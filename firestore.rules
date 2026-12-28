@@ -1,0 +1,201 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1 / Global Safety Net: Default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidHexColor(val) {
+      return val is string && val.size() >= 4 && val.size() <= 16 && val.matches('^#[0-9a-fA-F]{6}$');
+    }
+
+    function isValidBoosters(b) {
+      return b is map
+        && b.keys().hasAll(['hammer', 'colorBomb', 'stripeBrush', 'shuffle', 'magicWand'])
+        && b.keys().hasOnly(['hammer', 'colorBomb', 'stripeBrush', 'shuffle', 'magicWand', 'candyUfo'])
+        && b.hammer is int && b.hammer >= 0 && b.hammer <= 999
+        && b.colorBomb is int && b.colorBomb >= 0 && b.colorBomb <= 999
+        && b.stripeBrush is int && b.stripeBrush >= 0 && b.stripeBrush <= 999
+        && b.shuffle is int && b.shuffle >= 0 && b.shuffle <= 999
+        && b.magicWand is int && b.magicWand >= 0 && b.magicWand <= 999
+        // Optional: profiles saved before the Candy UFO booster existed do not have it.
+        && b.get('candyUfo', 0) is int && b.get('candyUfo', 0) >= 0 && b.get('candyUfo', 0) <= 999;
+    }
+
+    function isCount(val, max) {
+      return val is int && val >= 0 && val <= max;
+    }
+
+    function isValidSugarModeStats(s) {
+      return s is map
+        && s.keys().hasOnly([
+          'bossWins', 'bossGamesPlayed', 'bossBestScore',
+          'duelWins', 'duelGamesPlayed', 'duelBestScore', 'zenBestScore'
+        ])
+        && isCount(s.get('bossWins', 0), 99999)
+        && isCount(s.get('bossGamesPlayed', 0), 99999)
+        && isCount(s.get('bossBestScore', 0), 100000000)
+        && isCount(s.get('duelWins', 0), 99999)
+        && isCount(s.get('duelGamesPlayed', 0), 99999)
+        && isCount(s.get('duelBestScore', 0), 100000000)
+        && isCount(s.get('zenBestScore', 0), 100000000);
+    }
+
+    // Fields added after launch. All optional so older saved profiles stay valid.
+    function hasValidOptionalProfileFields(data) {
+      return isValidSugarModeStats(data.get('sugarModeStats', {}))
+        && data.get('levelBestScores', {}) is map && data.get('levelBestScores', {}).size() <= 9999
+        && data.get('claimedStarChests', []) is list && data.get('claimedStarChests', []).size() <= 100
+        && data.get('claimedAchievements', []) is list && data.get('claimedAchievements', []).size() <= 100;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data is map
+        && data.keys().hasAll([
+          'playerId', 'displayName', 'avatarColor', 'totalScore',
+          'totalStars', 'highestLevel', 'winStreak', 'isPublic',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'playerId', 'displayName', 'avatarColor', 'totalScore',
+          'totalStars', 'highestLevel', 'winStreak', 'isPublic',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.playerId)
+        && data.playerId == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 32
+        && isValidHexColor(data.avatarColor)
+        && data.totalScore is int && data.totalScore >= 0 && data.totalScore <= 100000000
+        && data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 30000
+        && data.highestLevel is int && data.highestLevel >= 1 && data.highestLevel <= 9999
+        && data.winStreak is int && data.winStreak >= 0 && data.winStreak <= 999
+        && data.isPublic is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlayerProfile(data) {
+      return data is map
+        && data.keys().hasAll([
+          'userId', 'displayName', 'coins', 'highestLevel', 'totalScore',
+          'totalStars', 'winStreak', 'dailyStreak', 'lastClaimDate',
+          'boosters', 'levelStars', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'displayName', 'coins', 'highestLevel', 'totalScore',
+          'totalStars', 'winStreak', 'dailyStreak', 'lastClaimDate',
+          'boosters', 'levelStars', 'levelBestScores', 'sugarModeStats',
+          'claimedStarChests', 'claimedAchievements', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 32
+        && data.coins is int && data.coins >= 0 && data.coins <= 10000000
+        && data.highestLevel is int && data.highestLevel >= 1 && data.highestLevel <= 9999
+        && data.totalScore is int && data.totalScore >= 0 && data.totalScore <= 100000000
+        && data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 30000
+        && data.winStreak is int && data.winStreak >= 0 && data.winStreak <= 999
+        && data.dailyStreak is int && data.dailyStreak >= 0 && data.dailyStreak <= 7
+        && data.lastClaimDate is string && data.lastClaimDate.size() <= 16
+        && isValidBoosters(data.boosters)
+        && data.levelStars is map && data.levelStars.size() <= 9999
+        && hasValidOptionalProfileFields(data)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Public Global Leaderboard (Zero PII)
+    match /leaderboard/{playerId} {
+      // The owner may look up an entry that does not exist yet, to know whether to create it.
+      allow get: if isValidId(playerId)
+        && ((isSignedIn() && playerId == request.auth.uid) || existing().isPublic == true);
+      allow list: if resource.data.isPublic == true;
+      allow create: if isVerifiedUser()
+        && isValidId(playerId)
+        && playerId == request.auth.uid
+        && isValidLeaderboardEntry(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(playerId)
+        && playerId == request.auth.uid
+        && isValidLeaderboardEntry(incoming())
+        && incoming().playerId == existing().playerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'avatarColor', 'totalScore', 'totalStars',
+          'highestLevel', 'winStreak', 'isPublic', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser()
+        && isValidId(playerId)
+        && playerId == request.auth.uid;
+    }
+
+    // Paid-coin balance. Only Cloud Functions write it; a player may read their own.
+    // Orders and spends stay closed to clients under the default deny above.
+    match /wallets/{userId} {
+      allow get: if isSignedIn() && userId == request.auth.uid;
+      allow list, write: if false;
+    }
+
+    // Private Player Progression & Daily Rewards
+    match /players/{userId} {
+      allow get: if isSignedIn()
+        && isValidId(userId)
+        && userId == request.auth.uid;
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidPlayerProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidPlayerProfile(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Sync Progress & Boosters
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'coins', 'highestLevel', 'totalScore',
+            'totalStars', 'winStreak', 'boosters', 'levelStars', 'levelBestScores',
+            'sugarModeStats', 'claimedStarChests', 'claimedAchievements', 'updatedAt'
+          ])
+          ||
+          // Action: Claim Daily Reward
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'coins', 'dailyStreak', 'lastClaimDate', 'boosters', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid;
+    }
+  }
+}
