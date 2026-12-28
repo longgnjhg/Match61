@@ -261,3 +261,15 @@ export function computeSparkleTwinkle(
   return { twinkle, spikeScale, crossAngle };
 }
 
+
+/** Rewind a short section of the flight from the current velocity. Drag is a
+ * per-frame multiplier at 60 Hz. The tail stops at the last surface contact. */
+export function candyTrailOffset(
+  vx: number, vy: number, gravity: number, drag: number, timeSinceContact: number,
+) {
+  const t = clamp(timeSinceContact, 0, 0.085);
+  const k = -60 * Math.log(clamp(drag, 0.8, 1));
+  const travel = k < 1e-5 ? t : Math.expm1(k * t) / k;
+  const fall = k < 1e-5 ? t * t / 2 : (travel - t) / k;
+  return { x: -vx * travel, y: gravity * fall - vy * travel };
+}

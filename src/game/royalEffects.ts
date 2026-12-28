@@ -5,6 +5,7 @@
  */
 import { drawFlourish } from './flourishes';
 import {
+  BLAST_WAVE_DURATION,
   computeShockwaveRippleEnvelope,
   lightningTravel,
   POP_RELEASE,
@@ -15,7 +16,8 @@ import {
   drawBubblePopBurst,
   drawDropletBounceSplat,
   drawSugarStar,
-  drawSyrupJet,
+  drawBurstArc,
+  drawSprinkle,
   drawElectricMicroArc,
   drawFacetedSugarCrystal,
   drawFoilConfettiRibbon,
@@ -25,6 +27,7 @@ import {
   drawPastryCrumb,
 } from './particleShapes';
 import {
+  candyTrailOffset,
   computeBubbleLifeState,
   computeCrystalGlintState,
   computeDropletMotionState,
@@ -98,7 +101,7 @@ import {
   type ElectricBoltGeometry,
   type LightningBoltState,
 } from './lightningBolt';
-import type { BoardMetrics, GameVfxState, CANDY_PALETTE } from './renderer';
+import type { BoardMetrics, GameVfxState, CANDY_PALETTE, ShatterKey } from './renderer';
 
 export { boltNoiseHash, buildElectricBoltPath, pickRandomRainbowHue, strokeElectricBolt, type ElectricBoltGeometry };
 
@@ -2388,79 +2391,48 @@ export function renderRoyalEffects(
     ctx.restore();
   }
 
-  // 6. A crisp energy blast or glossy glaze splash marks each candy as it breaks at peak swell.
-  if (vfx.particleLevel !== 'off') {
+  // 6. The shell opens at peak swell, between the flying pieces.
+  if (vfx.particleLevel !== 'off' && !vfx.reducedMotion) {
     for (const splash of vfx.juiceSplashes) {
       const u = clamp((splash.life - POP_RELEASE) / (splash.maxLife - POP_RELEASE), 0, 1);
       if (u <= 0 || u >= 1) continue;
-      if (splash.isSpecialBurst) {
-        drawSkyBlast(ctx, splash.x, splash.y, splash.size, u, splash.color, splash.lightColor, false);
-        const coreLeft = 1 - u;
-        if (coreLeft > 0.15) {
-          ctx.save();
-          ctx.globalAlpha = clamp(coreLeft * 0.9, 0, 1);
-          drawSkyMote(ctx, splash.x, splash.y, splash.size * 0.42 * sparkScale(coreLeft), splash.color, splash.lightColor);
-          ctx.globalAlpha = clamp(coreLeft * 0.95, 0, 1);
-          drawSkyStar(ctx, splash.x, splash.y, splash.size * 0.46 * coreLeft, splash.seed + u * 2.2, '#ffffff');
-          ctx.restore();
-        }
-      } else if (!vfx.reducedMotion) {
-        drawCandySplash(ctx, splash, u, splash.jetCount ?? (vfx.particleLevel === 'full' ? 5 : 3));
-      }
+      drawCandySplash(ctx, splash, u, splash.jetCount ?? (vfx.particleLevel === 'full' ? 5 : 3));
     }
   }
 
-  // 7. Volumetric Explosion Fireball Blooms
+  // 7. Blast fronts and cascade pulses
   const overlap = 1 / Math.sqrt(Math.max(1, vfx.explosionBlooms.length));
   for (const bloom of vfx.explosionBlooms) {
     if (bloom.life < 0) continue;
     const u = clamp(bloom.life / bloom.maxLife, 0, 1);
-    const easeOut = 1 - Math.pow(1 - u, 2.3);
-    const fade = Math.max(0, 1 - Math.pow(u, 1.3));
-    if (fade <= 0.01) continue;
     const sCell = cellSize;
 
-    // vfx.ts explosion stack: dual counter-rotating fire wave, ragged shockwave, star-tipped spokes,
-    // staggered ripples (with white middle ring), radial speed lines, horizontal lens flare, star flash & cooling motes.
     if (bloom.explosionId !== undefined) {
-      const full = vfx.particleLevel === 'full';
-      const tone = inferBlastTone(bloom.color);
-      const roll = clamp(u / 0.74, 0, 1);
-      const waveR = bloom.radius * (0.2 + (1 - Math.pow(1 - roll, 2.5)) * 0.86);
-      const left = 1 - u;
+      // The pooled shockwave already marks the hit radius. Track that same
+      // front with curved shell fragments and leave the center clear quickly.
+      const wave = clamp(bloom.life / BLAST_WAVE_DURATION, 0, 1);
+      const radius = bloom.radius * computeShockwaveRippleEnvelope(wave).outerRadiusScale;
+      const flash = Math.max(0, 1 - wave * 2.4);
       ctx.save();
+      ctx.translate(bloom.x, bloom.y);
       ctx.globalCompositeOperation = 'source-over';
-      if (vfx.particleLevel !== 'off') {
-        ctx.globalAlpha = 0.92 * overlap;
-        drawSkyFireWave(ctx, bloom.x, bloom.y, waveR, 1 - roll, bloom.color);
-        ctx.globalAlpha = 0.88 * overlap * fade;
-        drawSkyShockwave(ctx, bloom.x, bloom.y, waveR * 1.06, left, bloom.color);
+      if (flash > 0) {
+        ctx.globalAlpha = overlap * flash;
+        drawSkyMote(ctx, 0, 0, bloom.radius * (1.1 - flash * 0.45), bloom.color, bloom.lightColor);
+        drawSugarStar(ctx, bloom.radius * flash * 0.56, bloom.lightColor, '#fff');
       }
-      if (vfx.particleLevel !== 'off' && bloom.radius > sCell * 1.45) {
-        ctx.globalAlpha = Math.max(0.45, overlap);
-        drawSkySpokes(
-          ctx, bloom.x, bloom.y, bloom.radius * 1.04, u, bloom.y * 0.05,
-          full ? 12 : 8, [bloom.lightColor, bloom.color],
-        );
-      }
-      ctx.globalAlpha = Math.max(0.55, overlap);
-      drawSkyBlast(
-        ctx, bloom.x, bloom.y, bloom.radius, u, bloom.color, bloom.lightColor,
-        bloom.radius > sCell * 1.15, full, vfx.particleLevel !== 'off',
-      );
-      if (vfx.particleLevel !== 'off') {
-        // Cooling luminous spark mote ring from vfx.ts (replaces dark soot clouds & hard arc rings)
-        const moteCount = full ? 10 : 6;
-        const moteScale = sparkScale(left);
-        const heat = sparkHeatColor(tone, left, bloom.lightColor);
-        const flicker = emberFlicker(bloom.x * 0.03 + bloom.y * 0.05, vfx.time, vfx.reducedMotion);
-        const moteEase = 1 - Math.pow(1 - u, 2.15);
-        for (let mi = 0; mi < moteCount; mi++) {
-          const ang = (mi / moteCount) * Math.PI * 2 + bloom.x * 0.04 + u * 0.42;
-          const dist = bloom.radius * (0.24 + moteEase * (mi % 2 === 0 ? 0.78 : 0.56));
-          const mr = Math.max(1.8, sCell * (mi % 2 === 0 ? 0.22 : 0.16) * Math.min(1.15, moteScale));
-          ctx.globalAlpha = clamp(fade * flicker * overlap * (mi % 2 === 0 ? 0.92 : 0.74), 0, 1);
-          drawSkyMote(ctx, bloom.x + Math.cos(ang) * dist, bloom.y + Math.sin(ang) * dist, mr, bloom.color, heat);
+      if (wave < 1 && vfx.particleLevel !== 'off' && !vfx.reducedMotion) {
+        const count = vfx.particleLevel === 'full' ? 9 : 5;
+        const sector = Math.PI * 2 / count;
+        ctx.rotate(bloom.x * 0.04 + bloom.y * 0.06 + wave * 0.48);
+        ctx.globalAlpha = (1 - wave * wave) * overlap;
+        for (let i = 0; i < count; i++) {
+          const long = i % 3 === 0;
+          const w = sCell * (long ? 0.15 : 0.09) * (1 - wave);
+          drawBurstArc(ctx, radius, w, sector * (0.46 - 0.32 * wave), bloom.color, '#fff');
+          const reach = radius + sCell * (long ? 0.62 : 0.36) * wave;
+          drawSprinkle(ctx, reach, 0, w * 0.46, i + 5 * wave, long ? '#ffb51a' : bloom.lightColor);
+          ctx.rotate(sector);
         }
       }
       ctx.restore();
@@ -2468,6 +2440,7 @@ export function renderRoyalEffects(
     }
 
     if (bloom.cascadeTier !== undefined) {
+      const easeOut = 1 - Math.pow(1 - u, 2.3);
       const pulse = Math.sin(Math.PI * Math.min(1, u * 1.65));
       if (pulse <= 0.01) continue;
       ctx.save();
@@ -2499,49 +2472,45 @@ export function renderRoyalEffects(
   }
 }
 
-/** Short jets fill the space between the faster, free-flying drops. */
+/** The glaze splits into arcs in the gaps between the miniature candies.
+ * The slivers thin as they spread, leaving short, tumbling sprinkles. */
 function drawCandySplash(
   ctx: CanvasRenderingContext2D,
   splash: GameVfxState['juiceSplashes'][number],
   u: number,
-  jetCount: number,
+  count: number,
 ) {
-  const t = u / 0.66;
+  const t = u / 0.71;
   if (t >= 1) return;
-  const { x, y, size, color, lightColor, glowColor, seed } = splash;
-  const alpha = ctx.globalAlpha;
+  const { x, y, size, color, lightColor, glowColor, seed, isSpecialBurst } = splash;
   const expand = 1 - (1 - t) ** 3;
-  const flash = Math.max(0, 1 - t * 2.1);
+  const flash = Math.max(0, 1 - t * 2.6);
+  const sector = Math.PI * 2 / count;
+  const alpha = ctx.globalAlpha;
   ctx.save();
   ctx.translate(x, y);
   if (flash > 0) {
-    ctx.globalAlpha = alpha * flash;
-    drawSkyGlow(ctx, 0, 0, size * (0.52 + expand * 0.58), glowColor);
-  }
-
-  // The head shoots out first. As the base catches up, the neck pinches
-  // off and the last beads fall a little under their own weight.
-  const step = Math.PI * 2 / jetCount;
-  const stretch = expand * (1 - t) ** 2;
-  ctx.globalAlpha = alpha * (1 - t * t) * 0.96;
-  ctx.save();
-  ctx.translate(0, size * t * (t * 0.35 - 0.18));
-  ctx.rotate(seed + step * 0.5);
-  for (let i = 0; i < jetCount; i++) {
-    const scatter = Math.sin(seed + i * 2.4);
-    const reach = size * (0.13 + expand * (0.58 + scatter * 0.15));
-    const radius = size * (0.092 + 0.02 * scatter) * (1 - 0.79 * t);
-    const length = size * stretch * (0.84 + 0.29 * scatter);
-    drawSyrupJet(ctx, reach, length, radius, length * scatter * 0.46, i % 2 ? glowColor : color, lightColor);
-    ctx.rotate(step);
-  }
-  ctx.restore();
-
-  if (flash > 0) {
     ctx.globalAlpha = alpha * Math.sqrt(flash);
-    drawSkyMote(ctx, 0, 0, size * 0.55, glowColor, '#fff');
-    ctx.rotate(Math.sin(seed) * 0.32 + t * 0.65);
-    drawSugarStar(ctx, size * (0.15 + 0.44 * flash), lightColor, '#fff');
+    drawSkyGlow(ctx, 0, 0, size * (0.42 + expand * 0.5), glowColor);
+    ctx.save();
+    ctx.rotate(Math.sin(seed) * 0.38 + t);
+    drawSugarStar(ctx, size * (0.15 + 0.48 * flash), lightColor, '#fff');
+    ctx.restore();
+  }
+
+  ctx.translate(0, size * t * (t * 0.42 - 0.25));
+  ctx.rotate(seed + sector * 0.5);
+  for (let i = 0; i < count; i++) {
+    const scatter = Math.sin(seed + i * 2.4);
+    const spin = scatter * t;
+    const rim = size * (0.18 + expand * (0.54 + 0.11 * scatter));
+    const width = size * (0.12 + scatter * 0.024) * (1 - t) ** 2;
+    ctx.globalAlpha = alpha * (1 - t * t);
+    drawBurstArc(ctx, rim, width, sector * (0.4 - 0.32 * t), i % 2 ? color : glowColor, '#fff');
+    const reach = rim + size * (0.035 + t * (0.28 + 0.15 * scatter));
+    const r = size * (isSpecialBurst ? 0.078 : 0.059) * (1 - t * 0.76);
+    drawSprinkle(ctx, reach, size * spin * 0.22, r, scatter + t * 5, i % 2 ? color : '#ffb31c');
+    ctx.rotate(sector);
   }
   ctx.restore();
 }
@@ -2591,7 +2560,9 @@ type PooledParticle = GameVfxState['particles'][number];
 /** Pieces that cover what is behind them. Everything else is light, and is drawn on top. */
 const SOLID_KINDS = new Set<PooledParticle['kind']>(['smoke-puff', 'sugar-crystal', 'candy-shard', 'crumb', 'confetti-ribbon', 'bubble']);
 
-export function renderRoyalParticles(ctx: CanvasRenderingContext2D, vfx: GameVfxState) {
+type CandyPicture = (key: ShatterKey) => HTMLCanvasElement | null;
+
+export function renderRoyalParticles(ctx: CanvasRenderingContext2D, vfx: GameVfxState, pictureOf?: CandyPicture) {
   if (vfx.particleLevel === 'off' || !vfx.activeParticleCount) return;
   ctx.save();
   // Three depth passes: billowing smoke behind, solid candy debris in front, light & sparks on top.
@@ -2613,7 +2584,7 @@ export function renderRoyalParticles(ctx: CanvasRenderingContext2D, vfx: GameVfx
       } else if (pass < 2) {
         drawSolidPiece(ctx, p, 1 - u, vfx.time, vfx.reducedMotion);
       } else {
-        drawLightPiece(ctx, p, 1 - u, vfx.time, vfx.reducedMotion);
+        drawLightPiece(ctx, p, 1 - u, vfx.time, vfx.reducedMotion, pictureOf);
       }
     }
   }
@@ -2758,7 +2729,10 @@ function drawSolidPiece(ctx: CanvasRenderingContext2D, p: PooledParticle, left: 
 }
 
 /** Streaks, glossy jelly droplets, petals, crackling micro-arcs, twinkling stars and embers. */
-function drawLightPiece(ctx: CanvasRenderingContext2D, p: PooledParticle, left: number, time: number, reducedMotion: boolean) {
+function drawLightPiece(
+  ctx: CanvasRenderingContext2D, p: PooledParticle, left: number, time: number,
+  reducedMotion: boolean, pictureOf?: CandyPicture,
+) {
   const speed = Math.hypot(p.vx, p.vy);
   const heading = Math.atan2(p.vy, p.vx);
   const seed = p.seed;
@@ -2836,6 +2810,26 @@ function drawLightPiece(ctx: CanvasRenderingContext2D, p: PooledParticle, left: 
       }
       ctx.save();
       ctx.translate(p.x, p.y);
+      const candy = p.candy && pictureOf?.(p.candy);
+      if (candy && !reducedMotion) {
+        const size = p.size * (p.explosionId ? 3.65 : 4.55) * sparkScale(left);
+        const trail = candyTrailOffset(p.vx, p.vy, p.gravity, p.drag, bounceAge ?? p.life);
+        const length = Math.hypot(trail.x, trail.y);
+        if (length > size * 0.6) {
+          const angle = Math.atan2(-trail.y, -trail.x);
+          ctx.globalAlpha = dropAlpha * 0.8;
+          drawSkyTrail(ctx, 0, 0, angle, length, size * 0.34, p.color, edge);
+          ctx.globalAlpha = dropAlpha;
+          drawSprinkle(ctx, trail.x * 0.89, trail.y * 0.89, size * 0.095, angle, edge);
+        }
+        ctx.globalAlpha = dropAlpha;
+        applyBounceSquash(ctx, p);
+        ctx.rotate(p.rotation);
+        ctx.scale(0.8 + 0.2 * Math.cos(p.rotation * 2), 1);
+        ctx.drawImage(candy, -size / 2, -size / 2, size, size);
+        ctx.restore();
+        break;
+      }
       // Only trail the distance travelled since release or the most recent rebound.
       const trail = Math.min(r * 7, speed * Math.min(0.09, bounceAge ?? p.life));
       if (trail > r * 2) {

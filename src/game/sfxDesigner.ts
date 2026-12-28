@@ -341,6 +341,29 @@ export function computeGlossyPopSpec(freqHz: number, energy = 1): GlossyPopSpec 
   };
 }
 
+export const SUGAR_SCATTER_SEC = 0.14;
+
+/** A shell splitting into grains. Two short resonances per impact, then quieter, more widely spaced bounces. */
+export function writeSugarScatter(samples: Float32Array, sampleRate: number): void {
+  samples.fill(0);
+  const hits = [
+    // onset in ms, resonance in Hz, relative strength
+    [0, 1380, 0.84], [2, 2590, 0.53], [5, 1870, 0.64], [9, 2910, 0.47],
+    [16, 1650, 0.51], [22, 2470, 0.35], [33, 2130, 0.43], [47, 1820, 0.29],
+    [65, 2640, 0.24], [88, 2290, 0.18], [116, 2760, 0.12],
+  ];
+  for (const [ms, hz, strength] of hits) {
+    const start = Math.round(sampleRate * ms / 1000);
+    const end = Math.min(samples.length, start + Math.ceil(0.018 * sampleRate));
+    for (let i = start; i < end; i++) {
+      const t = (i - start) / sampleRate;
+      const phase = 2 * Math.PI * hz * t;
+      const envelope = Math.min(1, t / 0.0004) * Math.exp(-360 * t);
+      samples[i] += strength * envelope * (0.66 * Math.sin(phase) + 0.34 * Math.sin(phase * 1.61));
+    }
+  }
+}
+
 export interface ElectricArcStrikeSpec {
   readonly offsetSec: number;
   readonly startHz: number;
@@ -665,7 +688,19 @@ export function computeUiFoleySpec(
   };
 }
 
+export interface SwapMotion {
+  readonly dx: number;
+  readonly dy: number;
+  readonly durationSec?: number;
+  readonly progress?: number;
+  readonly rejected?: boolean;
+}
+
 export interface CandySwapSpec {
+  readonly center: number;
+  readonly crossingSec: number;
+  readonly settleSec: number;
+  readonly descending: boolean;
   readonly whooshStartHz: number;
   readonly whooshEndHz: number;
   readonly whooshDurationSec: number;
@@ -681,20 +716,29 @@ export interface CandySwapSpec {
 /**
  * Pure stereo-crossing velvet swipe + dual candy flick spec for tile swaps.
  */
-export function computeCandySwapSpec(pan = 0, pitchScale = 1): CandySwapSpec {
+export function computeCandySwapSpec(pan = 0, pitchScale = 1, motion?: SwapMotion): CandySwapSpec {
   const safePan = Number.isFinite(pan) ? Math.max(-0.62, Math.min(0.62, pan)) : 0;
   const s = Number.isFinite(pitchScale) && pitchScale > 0 ? Math.max(0.75, Math.min(1.35, pitchScale)) : 1;
-  const spread = 0.2;
+  const { durationSec = 0.2, progress: initial = 0 } = motion ?? {};
+  const duration = Number.isFinite(durationSec) ? Math.max(0.12, Math.min(0.25, durationSec)) : 0.2;
+  const progress = Number.isFinite(initial) ? Math.max(0, Math.min(0.22, initial)) : 0;
+  const crossingSec = (0.5 - progress) * duration;
+  const spread = motion?.dx === 0 ? 0 : (motion && motion.dx < 0 ? -0.26 : 0.26);
   return {
+    center: safePan,
+    crossingSec,
+    // A rejected pair stops at the collision. Its recoil has a separate cue.
+    settleSec: motion?.rejected ? crossingSec + 0.018 : (1 - progress) * duration,
+    descending: motion?.dx === 0 && motion.dy > 0,
     whooshStartHz: Number((920 * s).toFixed(1)),
     whooshEndHz: Number((2850 * s).toFixed(1)),
-    whooshDurationSec: 0.082,
+    whooshDurationSec: Math.min(0.082, crossingSec),
     glideLowStartHz: Number((300 * s).toFixed(1)),
     glideLowEndHz: Number((575 * s).toFixed(1)),
     glideHighStartHz: Number((620 * s).toFixed(1)),
     glideHighEndHz: Number((430 * s).toFixed(1)),
-    panStart: Number(Math.max(-0.82, Math.min(0.82, safePan - spread)).toFixed(3)),
-    panEnd: Number(Math.max(-0.82, Math.min(0.82, safePan + spread)).toFixed(3)),
+    panStart: Number(Math.max(-0.82, Math.min(0.82, safePan - spread * (1 - 2 * progress))).toFixed(3)),
+    panEnd: Number(Math.max(-0.82, Math.min(0.82, safePan + (motion?.rejected ? 0 : spread))).toFixed(3)),
     tickHz: Number((740 * s).toFixed(1)),
   };
 }

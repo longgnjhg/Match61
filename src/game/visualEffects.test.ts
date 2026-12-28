@@ -107,6 +107,42 @@ test('a match staggers its spray and keeps both candy tones at each density', ()
   }
 });
 
+test('miniatures use the cleared candy artwork and respect the particle budget', () => {
+  for (const level of ['off', 'reduced', 'full'] as const) {
+    const vfx = new GameVfxState();
+    vfx.particleLevel = level;
+    const snapshot = new Map([['3,3', { color: 'purple', special: 'none' } as const]]);
+    vfx.ingestEffects([{ type: 'clear', row: 3, col: 3 }], metrics, 0, snapshot);
+    const miniatures = vfx.particles.filter(p => p.active && p.candy);
+    assert.equal(miniatures.length, level === 'full' ? 2 : level === 'reduced' ? 1 : 0);
+    assert.ok(miniatures.every(p => p.life === -POP_RELEASE && p.kind === 'jelly-droplet'));
+    const picture = {} as HTMLCanvasElement;
+    const draws: unknown[] = [];
+    const ctx = new Proxy({
+      drawImage(sprite: unknown) { draws.push(sprite); },
+    }, { get(obj, key) { return Reflect.get(obj, key) ?? (() => {}); } }) as unknown as CanvasRenderingContext2D;
+    vfx.step(POP_RELEASE + 0.01, metrics);
+    renderRoyalParticles(ctx, vfx, key => {
+      assert.deepEqual(key, snapshot.get('3,3'));
+      return picture;
+    });
+    assert.deepEqual(draws, miniatures.map(() => picture));
+  }
+});
+
+test('a blast releases miniature candies without leaving artwork on recycled particles', () => {
+  const vfx = new GameVfxState();
+  vfx.particleLevel = 'full';
+  vfx.ingestEffects([{ type: 'explosion', row: 3, col: 3, color: 'green', radius: 1.6 }], metrics, 0);
+  const index = vfx.particles.findIndex(p => p.active && p.candy?.color === 'green');
+  assert.ok(index >= 0 && vfx.particles[index].explosionId > 0);
+  vfx.step(1.2, metrics);
+  assert.equal(vfx.activeParticleCount, 0);
+  vfx.particleCursor = index;
+  vfx.spawnParticle(0, 0, 0, 0, 4, '#fff', 0.3, 'jelly-droplet', { keepAll: true });
+  assert.equal(vfx.particles[index].candy, undefined);
+});
+
 test('clear jets and drops interleave even after unrelated particles have advanced the pool', () => {
   for (const level of ['reduced', 'full'] as const) {
     const vfx = new GameVfxState();

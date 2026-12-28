@@ -6,7 +6,7 @@ import {
   drawSodaJet, JAM_SPOKES, jamJetPose, jamRelease, shellChipPose, shellFragmentPose, shellRelease, splitLockPose,
 } from './obstacleMotion';
 import { drawTargetFocus, drawImpactPips, type TargetGuide } from './targetGuide';
-import { drawComet } from './particleShapes';
+import { drawComet, drawBurstArc } from './particleShapes';
 import { computeEmberTurbulence } from './particlePhysics';
 import { CandyShatter } from './candyShatter';
 import { BLAST_SMOKE_COLOR, blendHexColors, computeSmokeCurlStep, drawSkyCrystal, drawSkyGlow, drawSkyStar, drawSkyTrail } from './skyVfx';
@@ -326,6 +326,7 @@ interface PooledParticle {
   life: number;
   maxLife: number;
   kind: ParticleKind;
+  candy?: ShatterKey;
   /** Stable through rotation and rebounds so a shard keeps its silhouette. */
   seed: number;
   rotation: number;
@@ -353,8 +354,8 @@ function recordParticleBounce(p: PooledParticle, surface: PooledParticle['bounce
   p.bounceCount = (p.bounceCount ?? 0) + 1;
 }
 
-/** Which candy picture a set of wedges is cut from. */
-interface ShatterKey {
+/** The shared sprite for broken wedges and miniature candy particles. */
+export interface ShatterKey {
   color: CandyColor;
   special: SpecialType;
 }
@@ -619,14 +620,14 @@ export const CANDY_PALETTE: Record<
 };
 
 const POOL_SIZE = 1024;
-// Units are cells and seconds. Fast syrup stretches out first, then heavier
-// chips fall through the spray while the lighter sparkles hang in the air.
+// Units are cells and seconds. The candy pieces lead the burst, followed by
+// the falling sugar and the lighter, slower glints.
 const CLEAR_SPRAY = [
-  { kind: 'jelly-droplet', count: 10, speed: 5.8, size: 0.19, gravity: 6, drag: 0.943, lag: 0, life: 0.4 },
-  { kind: 'sugar-crystal', count: 6, speed: 3.6, size: 0.15, gravity: 12, drag: 0.966, lag: 0.016, life: 0.46 },
-  { kind: 'star-burst', count: 6, speed: 4.1, size: 0.175, gravity: 1.2, drag: 0.922, lag: 0.048, life: 0.38 },
+  { kind: 'jelly-droplet', count: 10, speed: 5.1, size: 0.17, gravity: 8, drag: 0.942, lag: 0, life: 0.35 },
+  { kind: 'sugar-crystal', count: 6, speed: 4.2, size: 0.135, gravity: 14, drag: 0.965, lag: 0.016, life: 0.41 },
+  { kind: 'star-burst', count: 6, speed: 4.5, size: 0.16, gravity: 1.2, drag: 0.925, lag: 0.048, life: 0.31 },
   { kind: 'candy-shard', count: 4, speed: 3.2, size: 0.13, gravity: 14, drag: 0.963, lag: 0.024, life: 0.42 },
-  { kind: 'glow-ember', count: 4, speed: 1.4, size: 0.095, gravity: -2.5, drag: 0.955, lag: 0.09, life: 0.51 },
+  { kind: 'glow-ember', count: 4, speed: 1.7, size: 0.092, gravity: -2.5, drag: 0.955, lag: 0.09, life: 0.42 },
 ] as const;
 
 export const MAX_CONCURRENT_PRACTICAL_EFFECTS = 7;
@@ -1461,6 +1462,7 @@ export class GameVfxState {
       explosionId?: number;
       delay?: number;
       cascadeWave?: number;
+      candy?: ShatterKey;
       /** The caller already scaled its count to the particle setting, so keep every one. */
       keepAll?: boolean;
     },
@@ -1480,6 +1482,7 @@ export class GameVfxState {
     p.active = true;
     p.explosionId = options?.explosionId ?? 0;
     p.cascadeWave = options?.cascadeWave;
+    p.candy = options?.candy;
     p.restitution = options?.restitution;
     p.lastBounceLife = undefined;
     p.bounceX = x;
@@ -1567,15 +1570,18 @@ export class GameVfxState {
     const drops = Math.round(14 * budget * (0.6 + 0.4 * scale));
     const pieces = Math.round(20 * budget * (0.5 + 0.5 * scale));
     const embers = Math.round(7 * budget);
+    const candy: ShatterKey = { color, special: 'none' };
     for (let i = 0; i < drops; i++) {
       const a = phase + (i + Math.random() * 0.3) * Math.PI * 2 / drops;
-      const speed = cell * (3.8 + Math.random() * 3.4) * scale;
+      const miniature = i % 2 === 0;
+      const speed = cell * ((miniature ? 6 : 4) + Math.random() * 2.5) * scale;
       this.spawnParticle(
         x + Math.cos(a) * cell * 0.12, y + Math.sin(a) * cell * 0.12,
         Math.cos(a) * speed, Math.sin(a) * speed - cell * scale,
         cell * (0.14 + Math.random() * 0.12) * scale, i % 2 ? pal.glow : pal.main,
         0.5 + Math.random() * 0.22, 'jelly-droplet',
-        { gravity: cell * 9, drag: 0.956, secondaryColor: pal.light, explosionId, keepAll: true },
+        { gravity: cell * (miniature ? 14 : 9), drag: 0.956, secondaryColor: pal.light,
+          candy: miniature ? candy : undefined, explosionId, keepAll: true },
       );
     }
 
@@ -2057,7 +2063,7 @@ export class GameVfxState {
   }
 
   /**
-   * Spawns a glowing multi-lobed candy juice splash at a cleared tile center.
+   * Anchors the expanding sugar arcs at the point of impact.
    */
   spawnJuiceSplash(
     x: number,
@@ -3309,7 +3315,10 @@ export class GameVfxState {
       const eff = effects[effIdx];
       if (eff.type === 'clear') {
         const pt = cellCenter(eff.row, eff.col);
-        const pal = eff.color ? CANDY_PALETTE[eff.color] : CANDY_PALETTE.yellow;
+        const key = `${eff.row},${eff.col}`;
+        const snap = clearedSnapshot?.get(key);
+        const color = eff.color ?? snap?.color ?? 'yellow';
+        const pal = CANDY_PALETTE[color];
         const stripedDelay = computeStripedItemExplosionDelay(eff.row, eff.col, batchLasers);
 
         this.pushTileScalePulse(
@@ -3322,8 +3331,6 @@ export class GameVfxState {
         );
 
         // Candy swell + white flash pop (or inward forge implosion when creating a special)
-        const key = `${eff.row},${eff.col}`;
-        const snap = clearedSnapshot?.get(key);
         const implode = implosionTargets?.get(key);
         if (implode) {
           // The matched pieces and their sparks converge. Only the new special
@@ -3387,7 +3394,7 @@ export class GameVfxState {
         if (this.reducedMotion) continue;
         const unit = metrics.cellSize;
         const splash = this.spawnJuiceSplash(
-          pt.x, pt.y, unit, eff.color ?? 'yellow', Boolean(snap && snap.special !== 'none'), stripedDelay,
+          pt.x, pt.y, unit, color, Boolean(snap && snap.special !== 'none'), stripedDelay,
         );
         if (!splash) continue;
 
@@ -3395,6 +3402,7 @@ export class GameVfxState {
         // sides. Rotate the next material into the gaps left by the last one.
         const share = Math.max(0.5, Math.min(1, 8 / clearCount)) * boostCount;
         const density = share / computeParticleSpawnStride(this.particleLevel);
+        const candy: ShatterKey = { color, special: 'none' };
         let phase = splash.seed;
         for (const layer of CLEAR_SPRAY) {
           sprayRemainder += layer.count * density;
@@ -3407,18 +3415,22 @@ export class GameVfxState {
             const angle = phase + (i + Math.random() * 0.12 - 0.06) * Math.PI * 2 / count;
             const dx = Math.cos(angle);
             const dy = Math.sin(angle);
-            const speed = unit * layer.speed * (0.8 + Math.random() * 0.4);
+            // Two opposite pieces carry the original silhouette. Keep just one
+            // when a chain fills the board or the player chooses fewer particles.
+            const miniature = layer.kind === 'jelly-droplet' && (i === 0 || (count >= 5 && i === Math.floor(count / 2)));
+            const speed = unit * (miniature ? 6.4 : layer.speed) * (0.84 + Math.random() * 0.32);
+            const gravity = miniature ? 16 : layer.gravity;
             const petal = star && i === count - 1 && count > 1 && (clearCount >= 4 || this.feverIntensity > 0.35);
             const tint = i % 2 ? pal.glow : glazed ? pal.main : pal.light;
-            const color = star && i === 0 ? '#ffce48' : tint;
+            const particleColor = star && i === 0 ? '#ffce48' : tint;
             this.spawnParticle(
               pt.x + dx * unit * 0.16, pt.y + dy * unit * 0.16,
-              dx * speed, dy * speed - unit * (layer.kind === 'glow-ember' ? 1 : layer.gravity * 0.12),
-              unit * layer.size * (0.85 + Math.random() * 0.3), color,
-              layer.life * (0.9 + Math.random() * 0.2), petal ? 'petal-spark' : layer.kind,
+              dx * speed, dy * speed - unit * (layer.kind === 'glow-ember' ? 1 : gravity * 0.12),
+              unit * layer.size * (0.85 + Math.random() * 0.3), particleColor,
+              (miniature ? 0.46 : layer.life) * (0.9 + Math.random() * 0.2), petal ? 'petal-spark' : layer.kind,
               {
                 delay: POP_RELEASE + stripedDelay + layer.lag + (star ? i * 0.026 : 0),
-                gravity: unit * layer.gravity, drag: layer.drag,
+                candy: miniature ? candy : undefined, gravity: unit * gravity, drag: miniature ? 0.955 : layer.drag,
                 secondaryColor: glazed ? pal.light : '#ffffff', keepAll: true,
               },
             );
@@ -10835,8 +10847,8 @@ export function renderGameFrame(
   }
 
   // Swap paths run under the candies, using the same clock and pose as the board.
-  if (vfx.particleLevel !== 'off') {
-    for (const arc of vfx.swapArcs) drawSwapWake(ctx, arc);
+  if (vfx.particleLevel !== 'off' && !vfx.reducedMotion) {
+    for (const arc of vfx.swapArcs) drawSwapWake(ctx, arc, vfx.particleLevel === 'full');
   }
 
   const winWave = vfx.winWave;
@@ -13995,7 +14007,7 @@ export function renderVfxParticles(
   vfx: GameVfxState,
   _cellSize = 56,
 ): void {
-  renderRoyalParticles(ctx, vfx);
+  renderRoyalParticles(ctx, vfx, getShatterPicture);
 }
 
 interface BoardPerimeterEdge {
@@ -14556,7 +14568,7 @@ function hexWithAlpha(hex: string, alpha: number): string {
 const swapTrailA = Array.from({ length: 10 }, () => ({ x: 0, y: 0 }));
 const swapTrailB = Array.from({ length: 10 }, () => ({ x: 0, y: 0 }));
 
-function drawSwapWake(ctx: CanvasRenderingContext2D, arc: ActiveSwapArc): void {
+function drawSwapWake(ctx: CanvasRenderingContext2D, arc: ActiveSwapArc, full: boolean): void {
   const duration = swapDuration(!!arc.isCombo);
   const head = Math.min(1, arc.life / duration);
   const tail = Math.max(0, (arc.life - 0.085) / duration);
@@ -14571,42 +14583,48 @@ function drawSwapWake(ctx: CanvasRenderingContext2D, arc: ActiveSwapArc): void {
     swapTrailB[i].x = arc.ax + pose.lead.x * arc.cellSize;
     swapTrailB[i].y = arc.ay + pose.lead.y * arc.cellSize;
   }
-  const width = arc.cellSize * (arc.isCombo ? 0.24 : 0.17);
+  const width = arc.cellSize * (arc.isCombo ? 0.21 : 0.14);
   const fade = Math.min(1, (arc.maxLife - arc.life) / 0.055);
   ctx.save();
   ctx.globalAlpha *= fade;
-  drawTaperedCometRibbon(ctx, swapTrailA, width, arc.glowA, 0.94);
-  drawTaperedCometRibbon(ctx, swapTrailB, width, arc.glowB, 0.94);
-  drawTaperedCometRibbon(ctx, swapTrailA, width * 0.42, arc.colorA, 1);
-  drawTaperedCometRibbon(ctx, swapTrailB, width * 0.42, arc.colorB, 1);
-  drawTaperedCometRibbon(ctx, swapTrailA, width * 0.18, '#ffffff', 0.86);
-  drawTaperedCometRibbon(ctx, swapTrailB, width * 0.18, '#ffffff', 0.86);
+  // A pair of narrow streams with beads peeling off along the outside
+  // of the turn. Sample the same path as the candies, independent of FPS.
+  const mx = (arc.ax + arc.bx) * 0.5;
+  const my = (arc.ay + arc.by) * 0.5;
+  for (const first of [true, false]) {
+    const trail = first ? swapTrailA : swapTrailB;
+    const tint = first ? arc.glowA : arc.glowB;
+    const light = first ? arc.colorA : arc.colorB;
+    drawTaperedCometRibbon(ctx, trail, width, tint, 0.86);
+    drawTaperedCometRibbon(ctx, trail, width * 0.4, light, 0.98);
+    drawTaperedCometRibbon(ctx, trail, width * 0.14, '#fff', 0.94);
+    for (let i = 1; i < trail.length - 2; i += full ? 2 : 4) {
+      const point = trail[i];
+      const r = width * (0.15 + i * 0.035) * Math.min(1, head * 4);
+      const offset = (i % 4 === 1 ? 0.21 : 0.36) * Math.sin(head * Math.PI);
+      const x = point.x + (point.x - mx) * offset;
+      const y = point.y + (point.y - my) * offset;
+      ctx.fillStyle = tint;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(x - r * 0.16, y - r * 0.2, r * 0.53, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 
-  // Synchronized mid-crossing kinetic glint right as the two candies pass each other
   const cross = computeSwapCrossingGlint(head, !!arc.isCombo);
   if (cross.active) {
-    const mx = (arc.ax + arc.bx) * 0.5;
-    const my = (arc.ay + arc.by) * 0.5;
     ctx.save();
     ctx.translate(mx, my);
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = fade * cross.alpha * (arc.isCombo ? 0.58 : 0.36);
-    drawSkyGlow(ctx, 0, 0, arc.cellSize * (arc.isCombo ? 0.78 : 0.52), arc.glowA);
-
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = fade * cross.alpha * 0.72;
-    ctx.strokeStyle = arc.glowB;
-    ctx.lineWidth = Math.max(1.8, arc.cellSize * (arc.isCombo ? 0.062 : 0.044));
-    ctx.beginPath();
-    ctx.arc(0, 0, arc.cellSize * cross.ringRadiusRatio * 1.12, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.globalAlpha = fade * cross.alpha * 0.88;
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = Math.max(1.2, arc.cellSize * 0.032);
-    ctx.beginPath();
-    ctx.arc(0, 0, arc.cellSize * cross.ringRadiusRatio, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.rotate(Math.atan2(arc.by - arc.ay, arc.bx - arc.ax) + (head - 0.5) * 3);
+    ctx.globalAlpha = fade * cross.alpha;
+    const radius = arc.cellSize * cross.ringRadiusRatio;
+    drawBurstArc(ctx, radius, width * 0.52, 1.1, arc.glowA, '#fff');
+    ctx.rotate(Math.PI);
+    drawBurstArc(ctx, radius, width * 0.52, 1.1, arc.glowB, '#fff');
 
     ctx.rotate(cross.rotation);
     ctx.globalCompositeOperation = 'lighter';

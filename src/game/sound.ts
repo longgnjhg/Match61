@@ -27,6 +27,9 @@ import {
   computeUiFoleySpec,
   computeVictoryFanfareRecipe,
   getWorldSfxTimbre,
+  SUGAR_SCATTER_SEC,
+  writeSugarScatter,
+  type SwapMotion,
   type WorldSfxTimbre,
 } from './sfxDesigner';
 import { haptics } from './haptics';
@@ -211,6 +214,10 @@ export const MUSIC_TRACK_THEMES: Array<{
 ];
 
 const SFX_KIND_CATEGORY: Record<string, SfxCategory> = {
+  'ui-demo': 'ui',
+  'cascade-demo': 'matches',
+  'obstacle-demo': 'specials',
+  'blast-demo': 'specials',
   click: 'ui',
   'filter-switch': 'ui',
   'level-select': 'ui',
@@ -294,9 +301,10 @@ const SFX_KIND_TRIM_DB: Readonly<Record<string, number>> = {
   'victory-firework': 5,
   match: 2.5,
   laser: 6,
-  lightning: 6,
+  lightning: 3,
   'cascade-milestone': 3,
   'obstacle-crack': 1.5,
+  'blast-demo': -4,
   explosion: -2.5,
   'color-bomb-detonate': -1,
   victory: -4,
@@ -1064,6 +1072,7 @@ class SoundEngine {
   private profileFilter: BiquadFilterNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private crackleBuffer: AudioBuffer | null = null;
+  private sugarBuffer: AudioBuffer | null = null;
 
   private muted = false;
   private musicEnabled = false;
@@ -1831,6 +1840,26 @@ class SoundEngine {
     src.stop(startTime + duration + 0.025);
   }
 
+  /** Reuse one short sample so a burst of grains only needs one source per clear. */
+  private playSugarScatter(
+    ctx: AudioContext, sfx: AudioNode, reverb: AudioNode | null, time: number, pan: number, level: number,
+  ): void {
+    if (this.sugarBuffer?.sampleRate !== ctx.sampleRate) {
+      this.sugarBuffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * SUGAR_SCATTER_SEC), ctx.sampleRate);
+      writeSugarScatter(this.sugarBuffer.getChannelData(0), ctx.sampleRate);
+    }
+    const src = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    const v = this.nextVariation(1);
+    const brightness = this.getProfileConfig().brightness;
+    src.buffer = this.sugarBuffer;
+    src.playbackRate?.setValueAtTime((0.68 + 0.32 * brightness) * v.filterMul, time);
+    gain.gain.setValueAtTime(level * v.gainMul * brightness, time);
+    src.connect(gain);
+    this.routeToBus(ctx, gain, sfx, pan, 0.09, reverb, this.sfxVolume);
+    src.start(time);
+  }
+
   /**
    * Glossy confectionery candy bubble pop: rapid upward resonant pitch scoop + crystalline 2nd harmonic ping
    * + crisp micro-air snap + subtle warm body anchor so every pop feels juicy and unmistakable.
@@ -1854,9 +1883,12 @@ class SoundEngine {
     const gain = ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(spec.startHz, startTime);
-    osc.frequency.exponentialRampToValueAtTime(spec.peakHz, startTime + Math.min(0.026, dur * 0.45));
+    const crest = startTime + 0.013;
+    osc.frequency.exponentialRampToValueAtTime(spec.peakHz, crest);
+    osc.frequency.exponentialRampToValueAtTime(spec.peakHz * 0.88, startTime + dur);
     gain.gain.setValueAtTime(0.0001, startTime);
-    gain.gain.linearRampToValueAtTime(peakGain * 1.12 * v.gainMul, startTime + 0.004);
+    gain.gain.linearRampToValueAtTime(peakGain * v.gainMul, startTime + 0.003);
+    gain.gain.exponentialRampToValueAtTime(peakGain * 0.52 * v.gainMul, crest);
     gain.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
     osc.connect(gain);
     this.routeToBus(ctx, gain, bus, pan, reverb, reverbBus, this.sfxVolume);
@@ -1867,9 +1899,10 @@ class SoundEngine {
     const ping = ctx.createOscillator();
     const pingGain = ctx.createGain();
     ping.type = 'sine';
-    ping.frequency.setValueAtTime(spec.harmonicHz, startTime + 0.002);
+    ping.frequency.setValueAtTime(spec.harmonicHz * 0.8, startTime + 0.002);
+    ping.frequency.exponentialRampToValueAtTime(Math.min(4400, spec.peakHz * 2.005), crest);
     pingGain.gain.setValueAtTime(0.0001, startTime + 0.002);
-    pingGain.gain.linearRampToValueAtTime(peakGain * 0.24 * this.getProfileConfig().brightness, startTime + 0.006);
+    pingGain.gain.linearRampToValueAtTime(peakGain * 0.35 * this.getProfileConfig().brightness, startTime + 0.005);
     pingGain.gain.exponentialRampToValueAtTime(0.0001, startTime + dur * 0.72);
     ping.connect(pingGain);
     this.routeToBus(ctx, pingGain, bus, Math.max(-0.8, Math.min(0.8, pan * 1.1)), reverb * 0.85, reverbBus, this.sfxVolume);
@@ -2439,6 +2472,7 @@ class SoundEngine {
     scale: number,
     startTime: number,
     strikeCount = 3,
+    level = 1,
   ): void {
     const strikes = computeElectricArcRecipe(strikeCount, scale);
     strikes.forEach((strike) => {
@@ -2452,7 +2486,7 @@ class SoundEngine {
         0.095,
         strike.crackleHz,
         2.1,
-        strike.gain * 1.05,
+        strike.gain * level * 1.05,
         strike.pan,
         0.3,
         reverbBus,
@@ -2481,7 +2515,7 @@ class SoundEngine {
       bp.frequency.exponentialRampToValueAtTime(680, t + 0.085);
 
       gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.linearRampToValueAtTime(strike.gain * 0.72, t + 0.004);
+      gain.gain.linearRampToValueAtTime(strike.gain * level * 0.72, t + 0.004);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.095);
 
       mod.connect(modGain);
@@ -2496,7 +2530,7 @@ class SoundEngine {
       mod.stop(t + 0.11);
 
       // 3. Bright crystalline target-impact chime
-      this.playFmMallet(ctx, sfxBus, reverbBus, strike.pingHz, t + 0.01, 0.19, strike.gain * 0.56, {
+      this.playFmMallet(ctx, sfxBus, reverbBus, strike.pingHz, t + 0.01, 0.19, strike.gain * level * 0.56, {
         pan: strike.pan,
         reverb: 0.36,
         delay: 0.14,
@@ -2575,7 +2609,7 @@ class SoundEngine {
 
   /** Call from a tap or key press: iPhones only let sound start from inside one. */
   unlock(): void {
-    if (this.musicEnabled && !this.musicPaused) this.ensureContext();
+    if (this.sfxVolume > 0.001 || (this.musicEnabled && !this.musicPaused)) this.ensureContext();
   }
 
   setMusicEnabled(enabled: boolean): void {
@@ -3650,46 +3684,59 @@ class SoundEngine {
     });
   }
 
-  playSwap(pan = 0): void {
+  playSwap(pan = 0, motion?: SwapMotion): void {
     if (!this.clickSwapSfxEnabled) return;
-    const audio = this.beginSfxEffect('swap', 128, SFX_PRIORITY.GAMEPLAY);
+    const audio = this.beginSfxEffect('swap', motion?.rejected ? 145 : 300, SFX_PRIORITY.GAMEPLAY);
     if (!audio) return;
-    const { ctx, sfx, reverb } = audio;
-    const now = ctx.currentTime;
+    this.playSwapGesture(audio.ctx, audio.sfx, audio.reverb, audio.ctx.currentTime, pan, motion);
+  }
+
+  private playSwapGesture(
+    ctx: AudioContext, sfx: AudioNode, reverb: AudioNode | null, now: number, pan: number, motion?: SwapMotion,
+  ): void {
     const v = this.nextVariation(0.75);
-    const spec = computeCandySwapSpec(pan, this.getSfxPitchScale() * v.pitchMul);
+    const spec = computeCandySwapSpec(pan, this.getSfxPitchScale() * v.pitchMul, motion);
+    const crossing = now + spec.crossingSec;
+    const settle = now + spec.settleSec;
+    const { center } = spec;
 
-    // 1. Stereo-crossing ascending candy glide
-    const low = ctx.createOscillator();
-    const lowGain = ctx.createGain();
-    low.type = 'sine';
-    low.frequency.setValueAtTime(spec.glideLowStartHz, now);
-    low.frequency.exponentialRampToValueAtTime(spec.glideLowEndHz, now + 0.07);
-    lowGain.gain.setValueAtTime(0.0001, now);
-    lowGain.gain.linearRampToValueAtTime(0.06 * v.gainMul, now + 0.007);
-    lowGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.092);
-    low.connect(lowGain);
-    this.routeToBus(ctx, lowGain, sfx, spec.panStart, 0.14, reverb, this.sfxVolume);
-    low.start(now);
-    low.stop(now + 0.108);
+    // The leading candy is louder. On vertical moves its pitch carries the direction.
+    for (const rising of [true, false]) {
+      const lead = rising !== spec.descending;
+      const startHz = rising ? spec.glideLowStartHz : spec.glideHighStartHz;
+      const endHz = rising ? spec.glideLowEndHz : spec.glideHighEndHz;
+      const peak = (lead ? 0.031 : 0.018) * v.gainMul;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(startHz, now);
+      osc.frequency.exponentialRampToValueAtTime(endHz, settle - 0.01);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(peak, now + 0.007);
+      gain.gain.linearRampToValueAtTime(peak * 0.7, crossing);
+      if (!motion?.rejected) gain.gain.linearRampToValueAtTime(peak * 0.25, settle - 0.026);
+      gain.gain.exponentialRampToValueAtTime(0.0001, settle);
+      osc.connect(gain);
 
-    // 2. Crossing counter-glide candy voice (creates unmistakable two-candy pass sensation)
-    const high = ctx.createOscillator();
-    const highGain = ctx.createGain();
-    high.type = 'sine';
-    high.frequency.setValueAtTime(spec.glideHighStartHz, now + 0.008);
-    high.frequency.exponentialRampToValueAtTime(spec.glideHighEndHz, now + 0.072);
-    highGain.gain.setValueAtTime(0.0001, now + 0.008);
-    highGain.gain.linearRampToValueAtTime(0.036 * v.gainMul, now + 0.016);
-    highGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.088);
-    high.connect(highGain);
-    this.routeToBus(ctx, highGain, sfx, spec.panEnd, 0.16, reverb, this.sfxVolume);
-    high.start(now + 0.008);
-    high.stop(now + 0.102);
+      const panner = ctx.createStereoPanner?.();
+      if (panner) {
+        const side = lead ? 1 : -1;
+        panner.pan.setValueAtTime(center + side * (spec.panStart - center), now);
+        panner.pan.linearRampToValueAtTime(center, crossing);
+        panner.pan.linearRampToValueAtTime(center + side * (spec.panEnd - center), settle - 0.01);
+        gain.connect(panner);
+      }
+      this.routeToBus(ctx, panner ?? gain, sfx, 0, 0.1, reverb, this.sfxVolume);
+      osc.start(now);
+      osc.stop(settle + 0.005);
+    }
 
-    // 3. Quick airy flick, then a wooden tap as the two candies settle
-    this.playFilteredNoise(ctx, sfx, now, spec.whooshDurationSec, 'bandpass', 900 * v.filterMul, 3400, 1.3, 0.085 * v.gainMul, pan, 0.14, reverb);
-    this.playMarimba(ctx, sfx, reverb, 659.25 * this.getSfxNoteScale(), now + 0.06, 0.075, 0.06, pan, 0.14);
+    this.playSwell(ctx, sfx, reverb, crossing - spec.whooshDurationSec, spec.whooshDurationSec,
+      spec.whooshEndHz * v.filterMul, 0.043 * v.gainMul, center, spec.whooshStartHz);
+    if (!motion?.rejected) {
+      const tick = spec.tickHz * this.getWorldScaleRatio() * SFX_NOTE_DROP;
+      this.playMarimba(ctx, sfx, reverb, tick, settle, 0.075, 0.047, spec.panEnd, 0.1);
+    }
   }
 
   playInvalidSwap(pan = 0): void {
@@ -3753,7 +3800,10 @@ class SoundEngine {
     return shared ? 0.6 : 1;
   }
 
-  playMatch(cascade: number, pan = 0, clearedCount = 3): void {
+  playMatch(
+    cascade: number, pan = 0, clearedCount = 3,
+    burst?: { pans: readonly number[]; releaseSec: number },
+  ): void {
     this.pulseCascadeEnergy(cascade);
     if (this.musicTimer !== null && !this.musicAudition && this.musicVolume > 0) {
       this.phrase = { notes: matchPhrase(cascade, clearedCount), index: 0, pan };
@@ -3773,34 +3823,35 @@ class SoundEngine {
       gain.connect(sfx);
       this.matchBoom = { at: now, gain };
       this.playBoom(ctx, gain, null, now, pan, {
-        level: 0.072,
+        level: Math.min(0.066, expr.subWeight),
         size: 0.94 + 0.08 * Math.min(5, clearedCount - 2),
         pitch: boomPitch(cascade),
       });
     }
 
-    // 2. Staggered glossy candy bubble pops across stereo field for juicy tactile snap
-    const popCount = Math.min(3, expr.popCount);
+    // Start the first pop immediately, then break the shell as the candy reaches peak swell.
+    const release = now + (burst?.releaseSec ?? 0.094);
     const run = matchArpeggio(cascade, clearedCount, scale);
+    const popCount = Math.min(expr.popCount, run.length);
+    const { popStaggerSec } = expr;
+    const large = clearedCount >= 4 || cascade >= 3;
     for (let i = 0; i < popCount; i++) {
-      const spread = popCount > 1 ? ((i / (popCount - 1)) * 2 - 1) * 0.34 : 0;
-      const popFreq = run[Math.min(run.length - 1, i)] * 1.02;
-      this.playBubblePop(
-        ctx,
-        sfx,
-        reverb,
-        popFreq,
-        now + i * expr.popStaggerSec,
-        0.056 + Math.min(0.022, (clearedCount - 3) * 0.008),
-        Math.max(-0.78, Math.min(0.78, pan + spread)),
-        Math.min(0.28, expr.reverbSend * 0.65),
-      );
+      const position = i / (popCount - 1);
+      const cells = burst?.pans;
+      const popPan = cells?.length
+        ? cells[Math.round(position * (cells.length - 1))]
+        : Math.max(-0.78, Math.min(0.78, pan + (position - 0.5) * 0.5));
+      const time = i === 0 ? now : release + (i - 2) * popStaggerSec;
+      this.playBubblePop(ctx, sfx, reverb, run[i] * 1.02, time,
+        i === 2 ? 0.082 : 0.062, popPan, Math.min(0.28, expr.reverbSend * 0.65));
     }
+    this.playSugarScatter(ctx, sfx, reverb, release, pan, large ? 0.094 : 0.056);
 
-    // 3. The match's climbing run with lush harmonic reverb/delay bloom
+    // Let the climbing mallets ring through the pops, with a glint on the last note.
+    const step = popStaggerSec * 1.65;
     run.forEach((hz, i) => {
       const top = i === run.length - 1;
-      this.playFmMallet(ctx, sfx, reverb, hz, now + 0.026 + i * 0.038, top ? 0.28 : 0.19, top ? 0.048 : 0.038, {
+      this.playFmMallet(ctx, sfx, reverb, hz, now + 0.018 + i * step, top ? 0.28 : 0.19, top ? 0.055 : 0.042, {
         pan: Math.max(-0.78, Math.min(0.78, pan + (i - (run.length - 1) * 0.5) * 0.2)),
         reverb: expr.reverbSend,
         delay: top ? expr.delaySend : expr.delaySend * 0.45,
@@ -3810,23 +3861,8 @@ class SoundEngine {
       });
     });
 
-    // 4. Sugar-crystal sparkle & upper shimmer halo on big matches (4+) or chains (3+)
-    if (clearedCount >= 4 || cascade >= 3) {
-      this.playCrackleBurst(
-        ctx,
-        sfx,
-        now + 0.012,
-        0.075,
-        3600 + Math.min(1800, cascade * 220),
-        2.1,
-        0.046 + Math.min(0.028, Math.max(0, clearedCount - 3) * 0.008),
-        pan,
-        Math.min(0.42, expr.reverbSend),
-        reverb,
-      );
-    }
     if (expr.shimmerGain > 0) {
-      this.playAcousticChime(ctx, sfx, reverb, harmonic.shimmerFreq, now + 0.042, 0.32, Math.min(0.046, expr.shimmerGain * 0.65), {
+      this.playAcousticChime(ctx, sfx, reverb, harmonic.shimmerFreq, now + run.length * step, 0.32, Math.min(0.046, expr.shimmerGain * 0.65), {
         pan: Math.max(-0.78, Math.min(0.78, -pan * 0.45)),
         reverb: Math.min(0.5, expr.reverbSend + 0.08),
         delay: expr.delaySend,
@@ -4092,6 +4128,7 @@ class SoundEngine {
   /** The opposite of a rush: air that rises in level and pitch, and stops where the hit lands. */
   private playSwell(
     ctx: AudioContext, sfx: AudioNode, reverb: AudioNode | null, time: number, duration: number, topHz: number, peak: number, pan: number,
+    startHz = 260,
   ): void {
     const src = ctx.createBufferSource();
     const band = ctx.createBiquadFilter();
@@ -4100,7 +4137,7 @@ class SoundEngine {
     src.loop = true;
     band.type = 'bandpass';
     band.Q.setValueAtTime(1.1, time);
-    band.frequency.setValueAtTime(260, time);
+    band.frequency.setValueAtTime(startHz, time);
     band.frequency.exponentialRampToValueAtTime(topHz, time + duration);
     gain.gain.value = 0.0001;
     gain.gain.setValueAtTime(peak * 0.08, time);
@@ -4178,11 +4215,12 @@ class SoundEngine {
     if (!audio) return;
     const { ctx, sfx, punch, reverb } = audio;
     const now = ctx.currentTime;
-    this.claimBoom(now);
-    this.playElectricArc(ctx, sfx, punch, reverb, this.getSfxNoteScale(), now, 3);
-    [1.7, 1.35, 1].forEach((pitch, i) => {
-      this.playBoom(ctx, sfx, reverb, now + i * 0.07, [-0.5, 0.5, 0][i], { level: 0.052 + i * 0.008, size: 0.65 + i * 0.2, pitch });
-    });
+    const share = this.claimBoom(now);
+    this.playElectricArc(ctx, sfx, punch, reverb, this.getSfxNoteScale(), now, 3, share);
+    // The final boom is centered in both channels and overlaps both earlier tails.
+    this.playBoom(ctx, sfx, reverb, now, -0.5, { level: 0.052 * share, size: 0.65, pitch: 1.7 });
+    this.playBoom(ctx, sfx, reverb, now + 0.07, 0.5, { level: 0.054 * share, size: 0.85, pitch: 1.35 });
+    this.playBoom(ctx, sfx, reverb, now + 0.14, 0, { level: 0.036 * share, size: 1.05 });
   }
 
   /** A round candy blast: deep boom + crisp foil crackle + shockwave air burst + upper sparkle flare. */
@@ -4222,6 +4260,7 @@ class SoundEngine {
       0.22,
       reverb,
     );
+    this.playSugarScatter(ctx, sfx, reverb, now + 0.082, pan, 0.11 * share);
     this.playAcousticChime(ctx, sfx, reverb, spec.sparkleHz * SFX_NOTE_DROP, now + 0.018, 0.28, spec.sparkleGain * share, {
       pan: Math.max(-0.78, Math.min(0.78, -pan * 0.35)),
       reverb: 0.42,
@@ -5214,13 +5253,12 @@ class SoundEngine {
    */
   playUiPreviewDemo(): void {
     if (this.muted) return;
-    const audio = this.beginSfxEffect('ui-demo', 560, SFX_PRIORITY.UI);
+    const audio = this.beginSfxEffect('ui-demo', 630, SFX_PRIORITY.UI);
     if (!audio) return;
     const { ctx, sfx, reverb } = audio;
     const now = ctx.currentTime;
     const scale = this.getSfxNoteScale();
     const click = computeUiFoleySpec('click', this.getSfxPitchScale());
-    const swap = computeCandySwapSpec(0, this.getSfxPitchScale());
 
     // 1. Crisp button tap
     this.playFilteredNoise(ctx, sfx, now, 0.013, 'bandpass', click.snapStartHz, click.snapEndHz, 2.6, click.snapGain, -0.35, 0.06, reverb);
@@ -5235,24 +5273,12 @@ class SoundEngine {
     // 2. Jelly-drop candy pickup
     this.playBubblePop(ctx, sfx, reverb, 440 * scale, now + 0.1, 0.095, -0.18, 0.14);
 
-    // 3. Stereo-crossing velvet swap
-    this.playFilteredNoise(ctx, sfx, now + 0.2, swap.whooshDurationSec, 'bandpass', swap.whooshStartHz, swap.whooshEndHz, 1.55, 0.056, 0, 0.18, reverb);
-    const glide = ctx.createOscillator();
-    const glideG = ctx.createGain();
-    glide.type = 'sine';
-    glide.frequency.setValueAtTime(swap.glideLowStartHz, now + 0.2);
-    glide.frequency.exponentialRampToValueAtTime(swap.glideLowEndHz, now + 0.27);
-    glideG.gain.setValueAtTime(0.0001, now + 0.2);
-    glideG.gain.linearRampToValueAtTime(0.09, now + 0.208);
-    glideG.gain.exponentialRampToValueAtTime(0.0001, now + 0.295);
-    glide.connect(glideG);
-    this.routeToBus(ctx, glideG, sfx, 0.05, 0.14, reverb, this.sfxVolume);
-    glide.start(now + 0.2);
-    glide.stop(now + 0.31);
+    // 3. The same two glides and landing as a board swap
+    this.playSwapGesture(ctx, sfx, reverb, now + 0.2, 0);
 
     // 4. Tactile candy settle thud + chime
-    this.playBubblePop(ctx, sfx, reverb, 587.33 * scale, now + 0.33, 0.088, 0.28, 0.16);
-    this.playAcousticChime(ctx, sfx, reverb, 783.99 * scale, now + 0.36, 0.14, 0.048, {
+    this.playBubblePop(ctx, sfx, reverb, 587.33 * scale, now + 0.44, 0.088, 0.28, 0.16);
+    this.playAcousticChime(ctx, sfx, reverb, 783.99 * scale, now + 0.47, 0.14, 0.048, {
       pan: 0.32,
       reverb: 0.24,
       brightness: 1.05,
@@ -5277,7 +5303,8 @@ class SoundEngine {
       const t = now + idx * 0.145;
       const pan = ((idx / 3) * 2 - 1) * 0.52;
       const harmonic = computeCascadeHarmonicProfile(cascade, scale);
-      this.playBoom(ctx, sfx, reverb, t, pan, { level: 0.09, pitch: boomPitch(cascade) });
+      this.playBoom(ctx, sfx, reverb, t, pan, { level: 0.06, pitch: boomPitch(cascade) });
+      this.playSugarScatter(ctx, sfx, reverb, t + 0.06, pan, 0.06 + idx * 0.01);
       this.playFmMallet(ctx, sfx, reverb, harmonic.rootFreq, t + 0.014, 0.3, 0.102, {
         pan,
         reverb: harmonic.reverbSend,

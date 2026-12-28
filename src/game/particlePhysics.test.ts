@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  candyTrailOffset,
   computeBubbleLifeState,
   computeCrystalGlintState,
   computeDropletMotionState,
@@ -11,6 +12,18 @@ import {
 } from './particlePhysics';
 import { GameVfxState } from './renderer';
 import { renderRoyalParticles } from './royalEffects';
+
+test('candy trails rewind the flight and start over at a bounce', () => {
+  const start = candyTrailOffset(120, -90, 800, 0.95, 0);
+  assert.equal(Math.hypot(start.x, start.y), 0);
+  // Without drag the path is a parabola, including at its apex.
+  const apex = candyTrailOffset(100, 0, 800, 1, 0.05);
+  assert.equal(apex.x, -5);
+  assert.ok(Math.abs(apex.y - 1) < 1e-8);
+  const drag = candyTrailOffset(100, 0, 800, 0.95, 0.05);
+  assert.ok(drag.x < apex.x && drag.y > apex.y);
+  assert.deepEqual(candyTrailOffset(100, 0, 800, 0.95, 1), candyTrailOffset(100, 0, 800, 0.95, 0.085));
+});
 
 test('computeBubbleLifeState wobbles organically in flight and triggers a crisp pop-ring burst at end of life', () => {
   const mid = computeBubbleLifeState(0.4, 0.22, 1.3);

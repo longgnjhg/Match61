@@ -684,38 +684,37 @@ export function drawSugarStar(ctx: Paint, radius: number, color: string, core: s
   if (echo > 0.05) fillGlint(ctx, radius * 0.63, -radius * 0.54, radius * 0.35 * echo, '#fff');
 }
 
-/** A rounded bulb narrows into a curved neck, then pulls free as a bead.
- * Local +X is the direction of travel. */
-export function drawSyrupJet(
-  ctx: Paint, reach: number, length: number, r: number, bend: number, color: string, light: string,
+/** A tapered sliver of sugar shell. The outer edge follows the moving rim.
+ * The cubic inside edge meets the rim at both tips and bows in by width. */
+export function drawBurstArc(
+  ctx: Paint, radius: number, width: number, halfAngle: number, color: string, highlight: string,
 ) {
-  const tip = reach + r;
-  const tail = reach - length - r;
-  const shoulder = reach - r * 0.55;
+  if (radius < 1 || width < 0.35 || halfAngle <= 0) return;
+  const x = radius * Math.cos(halfAngle);
+  const y = radius * Math.sin(halfAngle);
+  const shoulder = x + (radius - x - width) * 4 / 3;
   ctx.beginPath();
-  ctx.moveTo(tail, bend);
-  ctx.bezierCurveTo(tail + length * 0.55, bend - r * 0.22, shoulder, -r * 1.25, reach, -r);
-  ctx.bezierCurveTo(tip + r * 0.34, -r, tip + r * 0.34, r, reach, r);
-  ctx.bezierCurveTo(shoulder, r, tail + length * 0.45, bend + r * 0.16, tail, bend);
+  ctx.arc(0, 0, radius, -halfAngle, halfAngle);
+  ctx.bezierCurveTo(shoulder, y * 0.46, shoulder, -y * 0.46, x, -y);
   ctx.fillStyle = color;
   ctx.fill();
 
-  // A shaded lip and a thin reflection on the other shoulder.
   ctx.beginPath();
-  ctx.moveTo(tip, 0);
-  ctx.quadraticCurveTo(reach, r * 0.9, shoulder - length * 0.4, r * 0.38 + bend * 0.35);
-  ctx.quadraticCurveTo(tip, r * 1.72, tip, 0);
-  ctx.fillStyle = 'rgba(48, 13, 72, 0.21)';
-  ctx.fill();
+  ctx.arc(0, 0, radius, -halfAngle * 0.84, halfAngle * 0.6);
+  ctx.strokeStyle = highlight;
+  ctx.lineWidth = Math.max(0.65, width * 0.32);
+  ctx.stroke();
+}
 
+/** The long axis of a sprinkle rolls as it tumbles away from the shell. */
+export function drawSprinkle(ctx: Paint, x: number, y: number, r: number, angle: number, color: string) {
+  if (r < 0.4) return;
+  ctx.fillStyle = color;
   ctx.beginPath();
-  ctx.moveTo(reach - length * 0.64, bend * 0.54 - r * 0.26);
-  ctx.quadraticCurveTo(shoulder, -r * 1.15, reach + r * 0.48, -r * 0.36);
-  ctx.quadraticCurveTo(shoulder, -r * 0.3, reach - length * 0.64, bend * 0.54 - r * 0.26);
-  ctx.fillStyle = light;
+  ctx.ellipse(x, y, r * 1.8, r * 0.77, angle, 0, Math.PI * 2);
   ctx.fill();
-  ctx.beginPath();
-  ctx.arc(reach + r * 0.25, -r * 0.43, r * 0.24, 0, Math.PI * 2);
   ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.ellipse(x, y - r * 0.18, r * 1.1, r * 0.26, angle, 0, Math.PI * 2);
   ctx.fill();
 }

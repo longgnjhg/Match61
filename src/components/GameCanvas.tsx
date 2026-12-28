@@ -10,6 +10,7 @@ import {
 import React, { useEffect, useImperativeHandle, useRef } from 'react';
 import {
   AMBIENT_BACKDROP_MULTIPLIER,
+  ANIMATION_SPEED_SCALE,
   computeAutoPlayDelay,
   computeBoardWaveDelay,
   computeColumnCompressionWave,
@@ -33,6 +34,7 @@ import {
   computeSwapSettleSpring,
   swapDuration,
   PARTICLE_SIZE_MULTIPLIER,
+  POP_RELEASE,
   scaleAnimationDt,
   stepDampedSpring,
   stepDiagonalSlide,
@@ -1399,6 +1401,16 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
       }
     };
 
+    const playBoardMatch = (group: MatchGroup, clearedCount: number) => {
+      const { metrics, cascade, hurry } = simRef.current;
+      const pan = colToStereoPan(group.spawnPos.col, metrics.cols);
+      soundEngine.playMatch(cascade, pan, clearedCount, {
+        pans: group.cells.map(({ col }) => colToStereoPan(col, metrics.cols)),
+        releaseSec: POP_RELEASE / (ANIMATION_SPEED_SCALE * hurry),
+      });
+      return pan;
+    };
+
     const triggerSpecialBirthBloom = (matches: MatchGroup[]) => {
       const s = simRef.current;
       s.physicsActive = true;
@@ -1698,11 +1710,17 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
 
       const combo = detectCombo(cellA.candy, cellB.candy);
       const valid = isValidSwap(s.grid, a, b);
-      soundEngine.playSwap(colToStereoPan((a.col + b.col) * 0.5, s.metrics.cols));
 
       const seededProgress = Number.isFinite(initialProgress)
         ? Math.max(0, Math.min(0.22, initialProgress))
         : 0;
+      soundEngine.playSwap(colToStereoPan((a.col + b.col) * 0.5, s.metrics.cols), {
+        dx: b.col - a.col,
+        dy: b.row - a.row,
+        durationSec: swapDuration(combo !== null) / (ANIMATION_SPEED_SCALE * s.hurry),
+        progress: seededProgress,
+        rejected: !valid,
+      });
       if (valid) {
         const colorA = cellA.candy.color;
         const colorB = cellB.candy.color;
@@ -4624,8 +4642,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                     s.vfx.kickCamera((pair.b.col - pair.a.col) * 3.0, (pair.b.row - pair.a.row) * 3.0, 0.14);
                     s.vfx.punchCameraZoom('special-birth', 1);
                   }
-                  const matchPan = colToStereoPan(matches[0].spawnPos.col, curLevel.cols);
-                  soundEngine.playMatch(s.cascade, matchPan, res.clearedCount);
+                  const matchPan = playBoardMatch(matches[0], res.clearedCount);
                   const specialsCreated = matches.filter((m) => m.spawnSpecial !== 'none').length;
                   emitQuestDeltaFromEffects(res.effects, s.cascade, specialsCreated, false);
                   const spawnedSpecial = matches.find((m) => m.spawnSpecial !== 'none');
@@ -4958,8 +4975,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                   computeImpactHitstop('special-spawn', s.vfx.reducedMotion),
                 );
               }
-              const cascPan = colToStereoPan(matches[0].spawnPos.col, curLevel.cols);
-              soundEngine.playMatch(s.cascade, cascPan, res.clearedCount);
+              const cascPan = playBoardMatch(matches[0], res.clearedCount);
               if (s.cascade >= 3) {
                 soundEngine.playCascadeMilestone(s.cascade, cascPan);
               }

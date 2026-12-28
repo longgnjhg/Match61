@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { SUGAR_SCATTER_SEC, writeSugarScatter } from './sfxDesigner';
 import {
   computeCandySwapSpec,
   computeInvalidSwapSpec,
@@ -44,6 +45,38 @@ test('candy swap and invalid-swap specs deliver stereo crossing and rubbery reco
   assert.ok(recoil[1].offsetSec > recoil[0].offsetSec);
 });
 
+test('swap timing follows the drag, direction and remaining animation time', () => {
+  const motion = { dx: 1, dy: 0, durationSec: 0.2, progress: 0.2 };
+  const right = computeCandySwapSpec(0, 1, motion);
+  const left = computeCandySwapSpec(0, 1, { ...motion, dx: -1 });
+  assert.equal(left.panStart, -right.panStart);
+  assert.equal(left.panEnd, -right.panEnd);
+  assert.ok(Math.abs(right.crossingSec - 0.06) < 1e-6);
+  assert.ok(Math.abs(right.settleSec - 0.16) < 1e-6);
+  assert.ok(right.whooshDurationSec <= right.crossingSec);
+  const rejected = computeCandySwapSpec(0, 1, { ...motion, rejected: true });
+  assert.equal(rejected.panEnd, 0);
+  assert.ok(rejected.settleSec < right.settleSec);
+  const down = computeCandySwapSpec(0.4, 1, { dx: 0, dy: 1 });
+  assert.equal(down.panStart, down.panEnd);
+  assert.ok(down.descending);
+  assert.equal(computeCandySwapSpec(0.4, 1, { dx: 0, dy: -1 }).descending, false);
+});
+
+test('sugar fragments have a clean attack, smaller bounces and a silent end at device sample rates', () => {
+  for (const rate of [22050, 44100, 48000, 96000]) {
+    const samples = new Float32Array(Math.ceil(rate * SUGAR_SCATTER_SEC));
+    writeSugarScatter(samples, rate);
+    const peak = (part: Float32Array) => Math.max(...part.map(Math.abs));
+    const attack = peak(samples.subarray(0, Math.floor(rate * 0.02)));
+    const tail = peak(samples.subarray(Math.floor(rate * 0.08)));
+    assert.equal(samples[0], 0);
+    assert.equal(samples.at(-1), 0);
+    assert.ok(peak(samples) < 1 && attack > 0.3);
+    assert.ok(tail > 0.02 && tail < attack * 0.5);
+  }
+});
+
 test('obstacle shatter tails give each material family a distinct secondary release', () => {
   const families = ['crystal', 'shell', 'dense', 'pillow', 'gel'] as const;
   const kinds = new Set(families.map((fam) => computeObstacleShatterTail(fam, 0, 1).kind));
@@ -73,6 +106,9 @@ test('victory fanfare recipe escalates smoothly with timpani anchors and stereo 
 test('redesigned soundEngine voices including playUiPreviewDemo execute safely with mock AudioContext', () => {
   const pans: number[] = [];
   const freqs: number[] = [];
+  const starts: number[] = [];
+  const scatterStarts: number[] = [];
+  let now = 2;
   const makeParam = (initial = 0, onSet?: (v: number) => void) => ({
     value: initial,
     setValueAtTime(v: number) { this.value = v; onSet?.(v); return this; },
@@ -85,13 +121,16 @@ test('redesigned soundEngine voices including playUiPreviewDemo execute safely w
 
   class FakeCtx {
     state: AudioContextState = 'running';
-    currentTime = 2;
+    get currentTime() { return now; }
     sampleRate = 44100;
     destination = makeNode();
     resume() { return Promise.resolve(); }
     createGain() { return { ...makeNode(), gain: makeParam(1) }; }
     createOscillator() {
-      return { ...makeNode(), type: 'sine', frequency: makeParam(440, (v) => freqs.push(v)), start() {}, stop() {} };
+      return {
+        ...makeNode(), type: 'sine', frequency: makeParam(440, (v) => freqs.push(v)),
+        start(time: number) { starts.push(time); }, stop() {},
+      };
     }
     createBiquadFilter() {
       return { ...makeNode(), type: 'lowpass', frequency: makeParam(1000), Q: makeParam(1), gain: makeParam(0) };
@@ -116,7 +155,16 @@ test('redesigned soundEngine voices including playUiPreviewDemo execute safely w
       const data = Array.from({ length: ch }, () => new Float32Array(len));
       return { numberOfChannels: ch, length: len, sampleRate: sr, getChannelData: (c: number) => data[c] ?? data[0] };
     }
-    createBufferSource() { return { ...makeNode(), buffer: null, start() {}, stop() {} }; }
+    createBufferSource() {
+      return {
+        ...makeNode(),
+        buffer: null as AudioBuffer | null,
+        start(time: number) {
+          if (this.buffer?.length === Math.ceil(SUGAR_SCATTER_SEC * 44100)) scatterStarts.push(time);
+        },
+        stop() {},
+      };
+    }
   }
 
   const g = globalThis as unknown as { window?: Record<string, unknown> };
@@ -128,6 +176,37 @@ test('redesigned soundEngine voices including playUiPreviewDemo execute safely w
     (soundEngine as unknown as { ctx: unknown }).ctx = null;
     soundEngine.setMuted(false);
 
+    soundEngine.unlock();
+    pans.length = 0;
+    // Muting an individual mixer channel must also silence its studio samples.
+    for (const [category, preview] of [
+      ['ui', () => soundEngine.playUiPreviewDemo()],
+      ['matches', () => soundEngine.playCascadePreviewDemo()],
+      ['specials', () => soundEngine.playBlastPreviewDemo()],
+      ['specials', () => soundEngine.playObstaclePreviewDemo()],
+    ] as const) {
+      const volume = soundEngine.getSfxCategoryVolume(category);
+      try {
+        soundEngine.setSfxCategoryVolume(category, 0);
+        preview();
+        assert.equal(freqs.length, 0, category);
+      } finally {
+        soundEngine.setSfxCategoryVolume(category, volume);
+      }
+    }
+
+    soundEngine.playSwap(0, { dx: -1, dy: 0, rejected: true });
+    assert.deepEqual(starts, [now, now], 'A rejected swipe has two pitch glides and no landing note');
+    assert.deepEqual(pans.slice(0, 3), [0.26, 0, 0]);
+    pans.length = 0;
+    soundEngine.playSwap(0, { dx: 1, dy: 0, durationSec: 0.16 });
+    assert.deepEqual(pans.slice(0, 6), [-0.26, 0, 0.26, 0.26, 0, -0.26]);
+    assert.ok(starts.includes(now + 0.16), 'The tap lands at the end of the swap');
+
+    now++;
+    soundEngine.playMatch(1, 0.2, 3, { pans: [0, 0.2, 0.4], releaseSec: 0.061 });
+    assert.deepEqual(scatterStarts, [now + 0.061], 'The shell breaks at the visual release');
+    now++;
     soundEngine.playClick();
     soundEngine.playFilterSwitch();
     soundEngine.playCandySelect(2, 7);
