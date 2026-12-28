@@ -14,7 +14,8 @@ import {
   drawBlossomPetalSpark,
   drawBubblePopBurst,
   drawDropletBounceSplat,
-  drawDualLayerStarburst,
+  drawSugarStar,
+  drawSyrupJet,
   drawElectricMicroArc,
   drawFacetedSugarCrystal,
   drawFoilConfettiRibbon,
@@ -2404,7 +2405,7 @@ export function renderRoyalEffects(
           ctx.restore();
         }
       } else if (!vfx.reducedMotion) {
-        drawCandySplash(ctx, splash, u, vfx.particleLevel === 'full');
+        drawCandySplash(ctx, splash, u, splash.jetCount ?? (vfx.particleLevel === 'full' ? 5 : 3));
       }
     }
   }
@@ -2498,58 +2499,49 @@ export function renderRoyalEffects(
   }
 }
 
-/** A short flash opens into a broken rim of glaze that separates as the drops fly out. */
+/** Short jets fill the space between the faster, free-flying drops. */
 function drawCandySplash(
   ctx: CanvasRenderingContext2D,
   splash: GameVfxState['juiceSplashes'][number],
   u: number,
-  full: boolean,
+  jetCount: number,
 ) {
-  const t = u / 0.7;
+  const t = u / 0.66;
   if (t >= 1) return;
-  const { x, y, size, color, lightColor, seed } = splash;
-  const expand = 1 - (1 - t) ** 3;
+  const { x, y, size, color, lightColor, glowColor, seed } = splash;
   const alpha = ctx.globalAlpha;
+  const expand = 1 - (1 - t) ** 3;
+  const flash = Math.max(0, 1 - t * 2.1);
   ctx.save();
   ctx.translate(x, y);
-  if (t < 0.5) {
-    const flash = 1 - 2 * t;
+  if (flash > 0) {
     ctx.globalAlpha = alpha * flash;
-    drawSkyGlow(ctx, 0, 0, size * (0.45 + expand * 0.65), color);
-    drawSkyStar(ctx, 0, 0, size * (0.22 + flash * 0.32), seed + t, lightColor);
+    drawSkyGlow(ctx, 0, 0, size * (0.52 + expand * 0.58), glowColor);
   }
 
-  // Batch all the arcs into one path. Their rounded tips shrink to beads.
-  const count = full ? 6 : 4;
-  const step = (Math.PI * 2) / count;
-  const span = step * (0.025 + 0.82 * (1 - expand));
-  ctx.beginPath();
-  for (let i = 0; i < count; i++) {
+  // The head shoots out first. As the base catches up, the neck pinches
+  // off and the last beads fall a little under their own weight.
+  const step = Math.PI * 2 / jetCount;
+  const stretch = expand * (1 - t) ** 2;
+  ctx.globalAlpha = alpha * (1 - t * t) * 0.96;
+  ctx.save();
+  ctx.translate(0, size * t * (t * 0.35 - 0.18));
+  ctx.rotate(seed + step * 0.5);
+  for (let i = 0; i < jetCount; i++) {
     const scatter = Math.sin(seed + i * 2.4);
-    const start = seed + step * i + expand * (0.4 + scatter * 0.18);
-    const r = size * (0.16 + expand * (0.56 + 0.12 * scatter));
-    ctx.moveTo(Math.cos(start) * r, Math.sin(start) * r);
-    ctx.arc(0, 0, r, start, start + span * (1 - 0.38 * scatter));
+    const reach = size * (0.13 + expand * (0.58 + scatter * 0.15));
+    const radius = size * (0.092 + 0.02 * scatter) * (1 - 0.79 * t);
+    const length = size * stretch * (0.84 + 0.29 * scatter);
+    drawSyrupJet(ctx, reach, length, radius, length * scatter * 0.46, i % 2 ? glowColor : color, lightColor);
+    ctx.rotate(step);
   }
-  ctx.lineCap = 'round';
-  ctx.globalAlpha = alpha * (1 - t * t) * 0.88;
-  ctx.lineWidth = Math.max(1.4, size * (0.095 - 0.06 * t));
-  ctx.strokeStyle = color;
-  ctx.stroke();
-  ctx.lineWidth *= 0.48;
-  ctx.strokeStyle = lightColor;
-  ctx.stroke();
+  ctx.restore();
 
-  // Glistening glaze droplet beads flinging outward just past each arc tip
-  for (let i = 0; i < count; i++) {
-    const scatter = Math.sin(seed + i * 2.4);
-    const tipAng = seed + step * i + expand * (0.4 + scatter * 0.18) + span * (1 - 0.38 * scatter);
-    const br = size * (0.24 + expand * (0.64 + 0.12 * scatter));
-    ctx.globalAlpha = alpha * (1 - t * t) * 0.92;
-    ctx.fillStyle = i % 2 === 0 ? lightColor : color;
-    ctx.beginPath();
-    ctx.arc(Math.cos(tipAng) * br, Math.sin(tipAng) * br, Math.max(1.1, size * (0.068 - 0.04 * t)), 0, Math.PI * 2);
-    ctx.fill();
+  if (flash > 0) {
+    ctx.globalAlpha = alpha * Math.sqrt(flash);
+    drawSkyMote(ctx, 0, 0, size * 0.55, glowColor, '#fff');
+    ctx.rotate(Math.sin(seed) * 0.32 + t * 0.65);
+    drawSugarStar(ctx, size * (0.15 + 0.44 * flash), lightColor, '#fff');
   }
   ctx.restore();
 }
@@ -2775,17 +2767,19 @@ function drawLightPiece(ctx: CanvasRenderingContext2D, p: PooledParticle, left: 
   switch (p.kind) {
     case 'star-burst': {
       const tw = computeSparkleTwinkle(time, seed, left);
-      const starAlpha = clamp(p.alpha * Math.min(1, left * 1.65) * tw.twinkle, 0, 1);
-      if (starAlpha <= 0.01) return;
-      const baseR = p.size * 1.75 * sparkScale(left);
-      // Soft atmospheric star bloom beneath the razor-crisp dual-layer star
-      ctx.globalAlpha = clamp(starAlpha * 0.65, 0, 1);
-      drawSkyStar(ctx, p.x, p.y, baseR * 1.45, p.rotation, p.color);
+      const alpha = p.alpha * (reducedMotion ? 1 : 0.5 + tw.twinkle * 0.5);
+      if (alpha <= 0.01) return;
+      const r = p.size * 2.18 * sparkScale(left) * (reducedMotion ? 1 : tw.spikeScale);
       ctx.save();
       ctx.translate(p.x, p.y);
-      ctx.rotate(p.rotation);
-      ctx.globalAlpha = starAlpha;
-      drawDualLayerStarburst(ctx, baseR, tw.spikeScale, tw.crossAngle, p.color, edge);
+      ctx.globalAlpha = alpha * 0.65;
+      drawSkyGlow(ctx, 0, 0, r * 1.6, p.color);
+      // Keep the long points nearly upright. A second glint opens just
+      // as the main one contracts, without consuming another pool slot.
+      ctx.rotate(reducedMotion ? 0 : Math.sin(p.rotation) * 0.44);
+      const echo = reducedMotion ? 0 : Math.max(0, 1 - Math.abs(left - 0.66) * 4);
+      ctx.globalAlpha = alpha;
+      drawSugarStar(ctx, r, p.color, edge, echo);
       ctx.restore();
       break;
     }

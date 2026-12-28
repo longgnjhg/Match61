@@ -663,71 +663,59 @@ export function drawElectricMicroArc(
   ctx.stroke();
 }
 
-/**
- * Crisp jewel-like dual-layer 4-point starburst with counter-rotated secondary sparkle cross
- * and bright white pinpoint core.
- */
-export function drawDualLayerStarburst(
-  ctx: Paint,
-  radius: number,
-  spikeScale: number,
-  crossAngle: number,
-  color: string,
-  coreColor = '#ffffff',
-) {
-  if (!Number.isFinite(radius) || radius <= 0.35) return;
-  const reach = radius * Math.max(0.6, Math.min(1.5, Number.isFinite(spikeScale) ? spikeScale : 1));
-  const waist = Math.max(0.55, reach * 0.19);
-
-  // Secondary counter-rotated sparkle cross (softer diamond rays)
-  const prevAlpha = ctx.globalAlpha;
-  ctx.save();
-  ctx.rotate(Number.isFinite(crossAngle) ? crossAngle : Math.PI * 0.25);
-  ctx.globalAlpha = Math.max(0, Math.min(1, prevAlpha * 0.55));
-  const r2 = reach * 0.64;
-  const w2 = Math.max(0.45, r2 * 0.22);
+/** Concave sugar glint with longer vertical points and a bright, inset heart. */
+function fillGlint(ctx: Paint, x: number, y: number, r: number, color: string) {
+  const w = r * 0.76;
+  const pinch = r * 0.08;
   ctx.fillStyle = color;
   ctx.beginPath();
-  ctx.moveTo(0, -r2);
-  ctx.lineTo(w2, -w2);
-  ctx.lineTo(r2, 0);
-  ctx.lineTo(w2, w2);
-  ctx.lineTo(0, r2);
-  ctx.lineTo(-w2, w2);
-  ctx.lineTo(-r2, 0);
-  ctx.lineTo(-w2, -w2);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-
-  // Primary needle-sharp 4-point star
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(0, -reach);
-  ctx.lineTo(waist, -waist);
-  ctx.lineTo(reach, 0);
-  ctx.lineTo(waist, waist);
-  ctx.lineTo(0, reach);
-  ctx.lineTo(-waist, waist);
-  ctx.lineTo(-reach, 0);
-  ctx.lineTo(-waist, -waist);
-  ctx.closePath();
-  ctx.fill();
-
-  // Crisp hot inner core star
-  const coreR = reach * 0.58;
-  const coreW = Math.max(0.4, coreR * 0.24);
-  ctx.fillStyle = coreColor;
-  ctx.beginPath();
-  ctx.moveTo(0, -coreR);
-  ctx.lineTo(coreW, -coreW);
-  ctx.lineTo(coreR, 0);
-  ctx.lineTo(coreW, coreW);
-  ctx.lineTo(0, coreR);
-  ctx.lineTo(-coreW, coreW);
-  ctx.lineTo(-coreR, 0);
-  ctx.lineTo(-coreW, -coreW);
-  ctx.closePath();
+  ctx.moveTo(x, y - r);
+  ctx.quadraticCurveTo(x + pinch, y - pinch, x + w, y);
+  ctx.quadraticCurveTo(x + pinch, y + pinch, x, y + r);
+  ctx.quadraticCurveTo(x - pinch, y + pinch, x - w, y);
+  ctx.quadraticCurveTo(x - pinch, y - pinch, x, y - r);
   ctx.fill();
 }
 
+export function drawSugarStar(ctx: Paint, radius: number, color: string, core: string, echo = 0) {
+  if (radius <= 0.35) return;
+  fillGlint(ctx, 0, 0, radius, color);
+  fillGlint(ctx, 0, 0, radius * 0.74, core);
+  if (echo > 0.05) fillGlint(ctx, radius * 0.63, -radius * 0.54, radius * 0.35 * echo, '#fff');
+}
+
+/** A rounded bulb narrows into a curved neck, then pulls free as a bead.
+ * Local +X is the direction of travel. */
+export function drawSyrupJet(
+  ctx: Paint, reach: number, length: number, r: number, bend: number, color: string, light: string,
+) {
+  const tip = reach + r;
+  const tail = reach - length - r;
+  const shoulder = reach - r * 0.55;
+  ctx.beginPath();
+  ctx.moveTo(tail, bend);
+  ctx.bezierCurveTo(tail + length * 0.55, bend - r * 0.22, shoulder, -r * 1.25, reach, -r);
+  ctx.bezierCurveTo(tip + r * 0.34, -r, tip + r * 0.34, r, reach, r);
+  ctx.bezierCurveTo(shoulder, r, tail + length * 0.45, bend + r * 0.16, tail, bend);
+  ctx.fillStyle = color;
+  ctx.fill();
+
+  // A shaded lip and a thin reflection on the other shoulder.
+  ctx.beginPath();
+  ctx.moveTo(tip, 0);
+  ctx.quadraticCurveTo(reach, r * 0.9, shoulder - length * 0.4, r * 0.38 + bend * 0.35);
+  ctx.quadraticCurveTo(tip, r * 1.72, tip, 0);
+  ctx.fillStyle = 'rgba(48, 13, 72, 0.21)';
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(reach - length * 0.64, bend * 0.54 - r * 0.26);
+  ctx.quadraticCurveTo(shoulder, -r * 1.15, reach + r * 0.48, -r * 0.36);
+  ctx.quadraticCurveTo(shoulder, -r * 0.3, reach - length * 0.64, bend * 0.54 - r * 0.26);
+  ctx.fillStyle = light;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(reach + r * 0.25, -r * 0.43, r * 0.24, 0, Math.PI * 2);
+  ctx.fillStyle = '#fff';
+  ctx.fill();
+}

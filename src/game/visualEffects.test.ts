@@ -107,6 +107,74 @@ test('a match staggers its spray and keeps both candy tones at each density', ()
   }
 });
 
+test('clear jets and drops interleave even after unrelated particles have advanced the pool', () => {
+  for (const level of ['reduced', 'full'] as const) {
+    const vfx = new GameVfxState();
+    vfx.particleLevel = level;
+    vfx.spawnParticle(0, 0, 0, 0, 2, '#fff', 0.5, 'crumb');
+    vfx.ingestEffects([2, 3, 4].map(col => ({ type: 'clear', row: 3, col, color: 'red' })), metrics, 0);
+    assert.equal(vfx.activeParticleCount - 1, level === 'full' ? 45 : 23);
+    for (const splash of vfx.juiceSplashes) {
+      const drops = vfx.particles.filter(p => p.active && p.kind === 'jelly-droplet' &&
+        Math.hypot(p.x - splash.x, p.y - splash.y) < metrics.cellSize * 0.5);
+      assert.equal(drops.length, splash.jetCount);
+      assert.ok(drops.length >= 2);
+      const step = 2 * Math.PI / drops.length;
+      // One drop per sector, leaving the halfway angles free for syrup jets.
+      drops.forEach((p, i) => {
+        const a = Math.atan2(p.y - splash.y, p.x - splash.x);
+        assert.ok(Math.cos(a - splash.seed - i * step) > Math.cos(step * 0.1));
+      });
+    }
+  }
+});
+
+test('swap sparks follow each candy through horizontal and vertical crossings', () => {
+  const a = { row: 3, col: 3 };
+  for (const level of ['reduced', 'full'] as const) {
+    for (const b of [{ row: 3, col: 4 }, { row: 2, col: 3 }]) {
+      const vfx = new GameVfxState();
+      vfx.particleLevel = level;
+      vfx.spawnSwapArc(a, b, 'blue', 'red', metrics);
+      const launch = vfx.activeParticleCount;
+      const arc = vfx.swapArcs[0];
+      vfx.step(0.09, metrics);
+      const jets = vfx.particles.slice(launch, vfx.activeParticleCount);
+      const x = (arc.ax + arc.bx) / 2;
+      const y = (arc.ay + arc.by) / 2;
+      for (const color of [CANDY_PALETTE.blue.glow, CANDY_PALETTE.red.glow]) {
+        const fan = jets.filter(p => p.color === color);
+        assert.equal(fan.length, level === 'full' ? 3 : 2);
+        assert.ok(fan.some(p => p.kind === 'star-burst'));
+        assert.ok(fan.some(p => p.kind === 'jelly-droplet'));
+        for (const p of fan) {
+          const side = color === CANDY_PALETTE.blue.glow ? 1 : -1;
+          const dx = (b.row - a.row) * side;
+          const dy = (b.col - a.col) * side;
+          assert.ok((p.x - x) * dx + (p.y - y) * dy > 0);
+          assert.ok(p.vx * dx + p.vy * dy > 0);
+        }
+      }
+    }
+  }
+});
+
+test('quiet settings suppress touch, drag, launch, crossing and landing particles', () => {
+  for (const reducedMotion of [true, false]) {
+    const vfx = new GameVfxState();
+    vfx.particleLevel = reducedMotion ? 'full' : 'off';
+    vfx.reducedMotion = reducedMotion;
+    const a = { row: 3, col: 3 };
+    const b = { row: 4, col: 3 };
+    vfx.spawnCandyTouchSparkle(195, 275, 'blue');
+    vfx.spawnDragTrailSparkle(195, 290, 0, 15, 'blue');
+    vfx.spawnSwapArc(a, b, 'blue', 'red', metrics);
+    vfx.step(0.1, metrics);
+    vfx.spawnSwapSettleSpark(a, b, 'red', 'blue', metrics);
+    assert.equal(vfx.activeParticleCount, 0);
+  }
+});
+
 test('reduced motion keeps the tile flash without the moving match spray', () => {
   const vfx = new GameVfxState();
   vfx.reducedMotion = true;

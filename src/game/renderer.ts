@@ -579,6 +579,8 @@ interface ActiveSwapArc {
 }
 
 interface ActiveJuiceSplash {
+  /** Leave unset for small after-blasts without a matching droplet spray. */
+  jetCount?: number;
   x: number;
   y: number;
   size: number;
@@ -617,13 +619,14 @@ export const CANDY_PALETTE: Record<
 };
 
 const POOL_SIZE = 1024;
-// Kind, count before density scaling, min/max speed in cells/s, size, gravity, release lag in seconds.
+// Units are cells and seconds. Fast syrup stretches out first, then heavier
+// chips fall through the spray while the lighter sparkles hang in the air.
 const CLEAR_SPRAY = [
-  ['jelly-droplet', 10, 2.8, 7.4, 0.135, 2.8, 0],
-  ['sugar-crystal', 6, 1.5, 4.6, 0.13, 10.4, 0.012],
-  ['star-burst', 6, 1.4, 4.1, 0.14, 2, 0.052],
-  ['candy-shard', 4, 1.6, 4.2, 0.11, 11, 0.018],
-  ['glow-ember', 4, 0.2, 0.9, 0.1, 1.1, 0.08],
+  { kind: 'jelly-droplet', count: 10, speed: 5.8, size: 0.19, gravity: 6, drag: 0.943, lag: 0, life: 0.4 },
+  { kind: 'sugar-crystal', count: 6, speed: 3.6, size: 0.15, gravity: 12, drag: 0.966, lag: 0.016, life: 0.46 },
+  { kind: 'star-burst', count: 6, speed: 4.1, size: 0.175, gravity: 1.2, drag: 0.922, lag: 0.048, life: 0.38 },
+  { kind: 'candy-shard', count: 4, speed: 3.2, size: 0.13, gravity: 14, drag: 0.963, lag: 0.024, life: 0.42 },
+  { kind: 'glow-ember', count: 4, speed: 1.4, size: 0.095, gravity: -2.5, drag: 0.955, lag: 0.09, life: 0.51 },
 ] as const;
 
 export const MAX_CONCURRENT_PRACTICAL_EFFECTS = 7;
@@ -925,16 +928,17 @@ export class GameVfxState {
     }
   }
 
-  // Distribute glints around the rim even when the pool samples every fourth particle.
+  // Space the visible glints around the rim, including at reduced density.
   spawnCandyTouchSparkle(
     x: number, y: number, candyColor: CandyColor, isSpecial = false, cellSize = 50,
   ): void {
-    if (this.particleLevel === 'off') return;
+    const stride = computeParticleSpawnStride(this.particleLevel);
+    if (!stride || this.reducedMotion) return;
     const pal = CANDY_PALETTE[candyColor];
-    const count = isSpecial ? 16 : 12;
+    const count = (isSpecial ? 16 : 12) / stride;
     const phase = Math.random() * Math.PI * 2;
     for (let i = 0; i < count; i++) {
-      const angle = phase + i * 2.399963;
+      const angle = phase + i * Math.PI * 2 / count;
       const dx = Math.cos(angle);
       const dy = Math.sin(angle);
       const speed = cellSize * (1.1 + Math.random() * 0.65);
@@ -946,7 +950,7 @@ export class GameVfxState {
         bright ? '#ffffff' : isSpecial ? '#ffe36a' : pal.light,
         0.29 + Math.random() * 0.12,
         bright ? 'star-burst' : 'sugar-crystal',
-        { gravity: cellSize * 2.6, drag: 0.93, secondaryColor: isSpecial ? '#ffb52e' : pal.glow },
+        { gravity: cellSize * 2.6, drag: 0.93, secondaryColor: isSpecial ? '#ffb52e' : pal.glow, keepAll: true },
       );
     }
   }
@@ -956,7 +960,7 @@ export class GameVfxState {
     isComboPreview = false, cellSize = 50,
   ): void {
     const distance = Math.hypot(dx, dy);
-    if (this.particleLevel === 'off' || distance === 0) return;
+    if (this.reducedMotion || this.particleLevel === 'off' || distance === 0) return;
     const pal = CANDY_PALETTE[candyColor];
     const ux = dx / distance;
     const uy = dy / distance;
@@ -2062,13 +2066,13 @@ export class GameVfxState {
     color: CandyColor,
     isSpecialBurst = false,
     delay = 0,
-  ): void {
+  ): ActiveJuiceSplash | undefined {
     if (this.particleLevel === 'off') return;
     if (this.juiceSplashes.length >= 64) {
       this.juiceSplashes.shift();
     }
     const pal = CANDY_PALETTE[color];
-    this.juiceSplashes.push({
+    const splash = {
       x,
       y,
       size,
@@ -2080,12 +2084,68 @@ export class GameVfxState {
       isSpecialBurst,
       life: -(this.impactDelay + Math.max(0, delay)),
       maxLife: isSpecialBurst ? 0.56 : 0.48,
-    });
+    };
+    this.juiceSplashes.push(splash);
+    return splash;
   }
 
-  /**
-   * Spawns silky curved motion-blur silk trails & vibrant particle bursts connecting two swapping candies.
-   */
+  /** Two mirrored fans peel away from the swap, then settle at the new rims. */
+  private spawnSwapFan(
+    pos: GridPos, other: GridPos, color: CandyColor, metrics: BoardMetrics, combo: boolean, landing: boolean,
+  ): void {
+    if (this.reducedMotion || this.particleLevel === 'off') return;
+    const s = metrics.cellSize;
+    const cx = metrics.originX + (pos.col + 0.5) * s;
+    const cy = metrics.originY + (pos.row + 0.5) * s;
+    const heading = Math.atan2(pos.row - other.row, pos.col - other.col);
+    const pal = CANDY_PALETTE[color];
+    const count = (this.particleLevel === 'full' ? 5 : 2) + (combo ? 1 : 0);
+    const reach = landing ? 0.36 : 0.22;
+    for (let i = 0; i < count; i++) {
+      const fraction = i / (count - 1) - 0.5;
+      const angle = heading + fraction * (landing ? 2.9 : 2.1) + (Math.random() - 0.5) * 0.16;
+      const dx = Math.cos(angle);
+      const dy = Math.sin(angle);
+      const star = i === 0 || (combo && i === count - 1);
+      const kind = star ? 'star-burst' : i % 2 ? 'jelly-droplet' : 'sugar-crystal';
+      const speed = s * (landing ? 1.2 : 2.3) * (combo ? 1.25 : 1) * (0.85 + Math.random() * 0.3);
+      this.spawnParticle(
+        cx + dx * s * reach, cy + dy * s * reach,
+        dx * speed, dy * speed - s * 0.34,
+        s * (star ? 0.135 : 0.103), star ? (combo ? '#ffce48' : pal.glow) : pal.main,
+        (landing ? 0.21 : 0.28) + Math.random() * 0.07, kind,
+        { gravity: s * (star ? 1 : 4), drag: 0.925, secondaryColor: star ? '#fff' : pal.light, keepAll: true },
+      );
+    }
+  }
+
+  /** At the crossing the two candies pass on opposite sides of the seam.
+   * Use the same pose as the ribbon so each jet follows its candy's colour. */
+  private spawnSwapCrossing(arc: ActiveSwapArc): void {
+    if (this.reducedMotion || this.particleLevel === 'off') return;
+    const s = arc.cellSize;
+    const delta = { row: (arc.by - arc.ay) / s, col: (arc.bx - arc.ax) / s };
+    const { lead, partner } = computeSwapArcState(0.5, { row: 0, col: 0 }, delta, arc.isCombo);
+    const heading = Math.atan2(partner.y - lead.y, partner.x - lead.x);
+    const count = this.particleLevel === 'reduced' ? 2 : arc.isCombo ? 4 : 3;
+    for (const first of [true, false]) {
+      const pose = first ? partner : lead;
+      const light = first ? arc.colorA : arc.colorB;
+      const glow = first ? arc.glowA : arc.glowB;
+      for (let i = 0; i < count; i++) {
+        const angle = heading + (first ? 0 : Math.PI) + (i / (count - 1) - 0.5) * 1.25;
+        const speed = s * (arc.isCombo ? 3.7 : 2.8) * (0.85 + 0.3 * Math.random());
+        const kind = i === 0 ? 'star-burst' : i === 3 ? 'petal-spark' : 'jelly-droplet';
+        this.spawnParticle(
+          arc.ax + pose.x * s, arc.ay + pose.y * s,
+          Math.cos(angle) * speed, Math.sin(angle) * speed - s * 0.35,
+          s * (i === 0 ? 0.14 : 0.115), glow, 0.27 + i * 0.026, kind,
+          { gravity: s * (i === 0 ? 0.8 : 5), drag: 0.93, secondaryColor: i === 0 ? '#fff' : light, keepAll: true },
+        );
+      }
+    }
+  }
+
   spawnSwapArc(
     a: GridPos,
     b: GridPos,
@@ -2118,68 +2178,10 @@ export class GameVfxState {
       maxLife: duration + 0.055,
     });
 
-    const dx = bx - ax;
-    const dy = by - ay;
-    const baseAngle = Math.atan2(dy, dx);
-    const perCandyCount = isCombo ? 10 : 8;
-    const emitters = [
-      { x: ax, y: ay, pal: palA, dir: baseAngle + Math.PI },
-      { x: bx, y: by, pal: palB, dir: baseAngle },
-    ];
-    for (const em of emitters) {
-      for (let i = 0; i < perCandyCount; i++) {
-        const frac = perCandyCount > 1 ? i / (perCandyCount - 1) - 0.5 : 0;
-        const spread = frac * 1.95 + (Math.random() - 0.5) * 0.28;
-        const ang = em.dir + spread;
-        const spd = (isCombo ? 72 : 54) + Math.random() * (isCombo ? 105 : 88);
-        const kind: ParticleKind =
-          i % 4 === 0
-            ? 'star-burst'
-            : i % 4 === 1
-              ? 'sugar-crystal'
-              : i % 4 === 2
-                ? 'glow-ember'
-                : 'jelly-droplet';
-        this.spawnParticle(
-          em.x + (Math.random() - 0.5) * 10,
-          em.y + (Math.random() - 0.5) * 10,
-          Math.cos(ang) * spd,
-          Math.sin(ang) * spd - 16,
-          kind === 'star-burst'
-            ? (isCombo ? 5.6 : 4.6) + Math.random() * 2.6
-            : (isCombo ? 4.4 : 3.6) + Math.random() * 2.6,
-          i % 4 === 0 ? '#ffffff' : i % 2 === 0 ? em.pal.glow : em.pal.light,
-          0.34 + Math.random() * 0.16,
-          kind,
-          {
-            gravity: kind === 'glow-ember' ? -58 : 135,
-            drag: 0.91,
-            secondaryColor: isCombo ? '#fef08a' : '#ffffff',
-          },
-        );
-      }
-      // Glossy jelly splash micro-beads flicked tangentially as candies peel apart
-      for (const side of [-1, 1] as const) {
-        const jAng = em.dir + Math.PI * 0.5 * side + (Math.random() - 0.5) * 0.45;
-        const jSpd = (isCombo ? 84 : 62) + Math.random() * 58;
-        this.spawnParticle(
-          em.x,
-          em.y,
-          Math.cos(jAng) * jSpd,
-          Math.sin(jAng) * jSpd - 18,
-          (isCombo ? 5.2 : 4.2) + Math.random() * 2.2,
-          em.pal.main,
-          0.36 + Math.random() * 0.14,
-          'jelly-droplet',
-          { gravity: 240, drag: 0.94, secondaryColor: em.pal.light },
-        );
-      }
-    }
+    this.spawnSwapFan(a, b, colorA, metrics, isCombo, false);
+    this.spawnSwapFan(b, a, colorB, metrics, isCombo, false);
   }
 
-  /**
-   * Spawns crisp celebratory settle rings, sugar crystals & starbursts when a valid swap bounces into place.
-   */
   spawnSwapSettleSpark(
     a: GridPos,
     b: GridPos,
@@ -2188,48 +2190,8 @@ export class GameVfxState {
     metrics: BoardMetrics,
     isCombo = false,
   ): void {
-    const slots = [
-      { pos: a, pal: CANDY_PALETTE[colorAtA] },
-      { pos: b, pal: CANDY_PALETTE[colorAtB] },
-    ];
-    const sparksPerSlot = isCombo ? 11 : 8;
-    for (const slot of slots) {
-      const cx = metrics.originX + (slot.pos.col + 0.5) * metrics.cellSize;
-      const cy = metrics.originY + (slot.pos.row + 0.5) * metrics.cellSize;
-      for (let i = 0; i < sparksPerSlot; i++) {
-        const ang = (Math.PI * 2 * i) / sparksPerSlot + Math.PI * 0.25 + (Math.random() - 0.5) * 0.26;
-        const spd = (isCombo ? 74 : 56) + Math.random() * (isCombo ? 96 : 74);
-        const kind: ParticleKind =
-          i % 3 === 0 ? 'star-burst' : i % 3 === 1 ? 'sugar-crystal' : 'petal-spark';
-        this.spawnParticle(
-          cx + Math.cos(ang) * 4,
-          cy + Math.sin(ang) * 4,
-          Math.cos(ang) * spd,
-          Math.sin(ang) * spd - 18,
-          (isCombo ? 4.4 : 3.6) + Math.random() * 2.4,
-          i % 3 === 0 ? '#ffffff' : i % 2 === 0 ? slot.pal.light : slot.pal.glow,
-          0.28 + Math.random() * 0.14,
-          kind,
-          { gravity: 88, drag: 0.9, secondaryColor: isCombo ? '#fde047' : slot.pal.glow },
-        );
-      }
-      // Tactile micro jelly droplets popping off each settled candy rim
-      for (let j = 0; j < 2; j++) {
-        const jAng = -Math.PI * 0.5 + (j === 0 ? -0.75 : 0.75) + (Math.random() - 0.5) * 0.35;
-        const jSpd = (isCombo ? 88 : 66) + Math.random() * 52;
-        this.spawnParticle(
-          cx,
-          cy,
-          Math.cos(jAng) * jSpd,
-          Math.sin(jAng) * jSpd - 14,
-          (isCombo ? 5.0 : 4.1) + Math.random() * 1.8,
-          j === 0 ? slot.pal.main : slot.pal.glow,
-          0.34 + Math.random() * 0.14,
-          'jelly-droplet',
-          { gravity: 280, drag: 0.95, secondaryColor: slot.pal.light },
-        );
-      }
-    }
+    this.spawnSwapFan(a, b, colorAtA, metrics, isCombo, true);
+    this.spawnSwapFan(b, a, colorAtB, metrics, isCombo, true);
   }
 
   /**
@@ -3339,6 +3301,9 @@ export class GameVfxState {
       this.recentBlastImpulses.splice(0, this.recentBlastImpulses.length - 48);
     }
 
+    // Carry fractional slots between fans so the whole match shares one
+    // rounded budget, independent of the pool's sampling of unrelated effects.
+    let sprayRemainder = 0.5;
     let flyerSeq = 0;
     for (let effIdx = 0; effIdx < effects.length; effIdx++) {
       const eff = effects[effIdx];
@@ -3419,63 +3384,46 @@ export class GameVfxState {
 
         if (snap) this.spawnPoppingCandy(pt.x, pt.y, metrics.cellSize, snap.color, snap.special, undefined, undefined, stripedDelay);
         this.pushTileFlash(eff.row, eff.col, pal.light, CLEAR_TILE_FLASH_DURATION, CLEAR_TILE_FLASH_DELAY + stripedDelay);
-        if (this.reducedMotion || this.particleLevel === 'off') continue;
-        // Ordinary matches get an individual juice splash.
-        this.spawnJuiceSplash(
-          pt.x,
-          pt.y,
-          metrics.cellSize,
-          eff.color ?? 'yellow',
-          Boolean(snap && snap.special !== 'none'),
-          stripedDelay,
-        );
-
-        // Streaks fly out of the break, crystals and stars tumble after them, and a few embers drift down.
-        // Large clears use fewer sparks each, so they do not turn into a blur.
+        if (this.reducedMotion) continue;
         const unit = metrics.cellSize;
-        let phase = Math.random() * Math.PI * 2;
-        const share = Math.max(0.5, Math.min(1, 8 / Math.max(1, clearCount))) * boostCount;
-        const stride = computeParticleSpawnStride(this.particleLevel);
-        for (const [kind, count, slow, fast, size, gravity, lag] of CLEAR_SPRAY) {
-          // Offset successive fans so the later glints emerge between the drops.
-          phase += Math.PI * (3 - Math.sqrt(5));
-          const some = Math.max(2, Math.round(count * share));
-          for (let i = 0; i < some; i++) {
-            const ang = phase + ((i + Math.random() * 0.8) / some) * Math.PI * 2;
-            const spd = unit * (slow + Math.random() * (fast - slow));
-            const effectiveKind: ParticleKind =
-              kind === 'star-burst' && (clearCount >= 4 || this.feverIntensity > 0.35) && i % 3 === 2
-                ? 'petal-spark'
-                : kind;
-            // Alternating on i alone always picks the same tint at strides 2 and 4.
-            const vivid = Math.floor(i / stride) % 2 === 0;
-            const color =
-              effectiveKind === 'star-burst' && i % 3 === 0
-                ? '#fef08a'
-                : effectiveKind === 'jelly-droplet' || effectiveKind === 'candy-shard'
-                  ? vivid
-                    ? pal.main
-                    : pal.glow
-                  : vivid
-                    ? pal.glow
-                    : pal.light;
+        const splash = this.spawnJuiceSplash(
+          pt.x, pt.y, unit, eff.color ?? 'yellow', Boolean(snap && snap.special !== 'none'), stripedDelay,
+        );
+        if (!splash) continue;
+
+        // Lay out the *visible* particles, so even two drops fly to opposite
+        // sides. Rotate the next material into the gaps left by the last one.
+        const share = Math.max(0.5, Math.min(1, 8 / clearCount)) * boostCount;
+        const density = share / computeParticleSpawnStride(this.particleLevel);
+        let phase = splash.seed;
+        for (const layer of CLEAR_SPRAY) {
+          sprayRemainder += layer.count * density;
+          const count = Math.floor(sprayRemainder);
+          sprayRemainder -= count;
+          if (layer.kind === 'jelly-droplet') splash.jetCount = Math.max(2, count);
+          const star = layer.kind === 'star-burst';
+          const glazed = layer.kind === 'jelly-droplet' || layer.kind === 'candy-shard';
+          for (let i = 0; i < count; i++) {
+            const angle = phase + (i + Math.random() * 0.12 - 0.06) * Math.PI * 2 / count;
+            const dx = Math.cos(angle);
+            const dy = Math.sin(angle);
+            const speed = unit * layer.speed * (0.8 + Math.random() * 0.4);
+            const petal = star && i === count - 1 && count > 1 && (clearCount >= 4 || this.feverIntensity > 0.35);
+            const tint = i % 2 ? pal.glow : glazed ? pal.main : pal.light;
+            const color = star && i === 0 ? '#ffce48' : tint;
             this.spawnParticle(
-              pt.x + Math.cos(ang) * unit * 0.15,
-              pt.y + Math.sin(ang) * unit * 0.15,
-              Math.cos(ang) * spd,
-              Math.sin(ang) * spd - gravity * unit * 0.12,
-              unit * size * (0.8 + Math.random() * 0.6),
-              color,
-              0.36 + Math.random() * 0.34,
-              effectiveKind,
+              pt.x + dx * unit * 0.16, pt.y + dy * unit * 0.16,
+              dx * speed, dy * speed - unit * (layer.kind === 'glow-ember' ? 1 : layer.gravity * 0.12),
+              unit * layer.size * (0.85 + Math.random() * 0.3), color,
+              layer.life * (0.9 + Math.random() * 0.2), petal ? 'petal-spark' : layer.kind,
               {
-                delay: POP_RELEASE + stripedDelay + lag,
-                gravity: gravity * unit,
-                drag: 0.955,
-                secondaryColor: effectiveKind === 'jelly-droplet' || effectiveKind === 'candy-shard' ? pal.light : '#ffffff',
+                delay: POP_RELEASE + stripedDelay + layer.lag + (star ? i * 0.026 : 0),
+                gravity: unit * layer.gravity, drag: layer.drag,
+                secondaryColor: glazed ? pal.light : '#ffffff', keepAll: true,
               },
             );
           }
+          phase += Math.PI * (3 - Math.sqrt(5));
         }
       } else if (eff.type === 'laser-h' || eff.type === 'laser-v') {
         const pal = eff.color ? CANDY_PALETTE[eff.color] : CANDY_PALETTE.red;
@@ -4505,57 +4453,7 @@ export class GameVfxState {
       const u = Math.min(1, arc.life / swapDuration(!!arc.isCombo));
       if (u >= 0.5 && !arc.midBurstSpawned) {
         arc.midBurstSpawned = true;
-        const mx = (arc.ax + arc.bx) * 0.5;
-        const my = (arc.ay + arc.by) * 0.5;
-        const comboBoost = arc.isCombo ? 1.3 : 1;
-        const burstCount = arc.isCombo ? 14 : 10;
-        for (let k = 0; k < burstCount; k++) {
-          const ang = (Math.PI * 2 * k) / burstCount + (Math.random() - 0.5) * 0.3;
-          const spd = (66 + Math.random() * 98) * comboBoost;
-          const kind: ParticleKind =
-            k % 4 === 0
-              ? 'star-burst'
-              : k % 4 === 1
-                ? 'sugar-crystal'
-                : k % 4 === 2
-                  ? 'petal-spark'
-                  : 'glow-ember';
-          this.spawnParticle(
-            mx,
-            my,
-            Math.cos(ang) * spd,
-            Math.sin(ang) * spd - 16,
-            (kind === 'star-burst' ? 5.2 : 4.0) * comboBoost + Math.random() * 2.4,
-            k % 3 === 0 ? '#ffffff' : k % 2 === 0 ? arc.glowA : arc.glowB,
-            0.32 + Math.random() * 0.16,
-            kind,
-            {
-              gravity: kind === 'glow-ember' ? -55 : 120,
-              drag: 0.9,
-              secondaryColor: arc.isCombo ? '#fef08a' : '#ffffff',
-            },
-          );
-        }
-        // Vibrant candy-colored jelly droplets flicked from the midpoint crossing seam
-        for (let j = 0; j < 4; j++) {
-          const jAng = (Math.PI * 2 * j) / 4 + Math.PI * 0.25 + (Math.random() - 0.5) * 0.35;
-          const jSpd = (78 + Math.random() * 84) * comboBoost;
-          this.spawnParticle(
-            mx,
-            my,
-            Math.cos(jAng) * jSpd,
-            Math.sin(jAng) * jSpd - 22,
-            (4.8 + Math.random() * 2.6) * comboBoost,
-            j % 2 === 0 ? arc.glowA : arc.glowB,
-            0.36 + Math.random() * 0.16,
-            'jelly-droplet',
-            {
-              gravity: 270,
-              drag: 0.94,
-              secondaryColor: j % 2 === 0 ? arc.colorA : arc.colorB,
-            },
-          );
-        }
+        this.spawnSwapCrossing(arc);
       }
       return arc.life < arc.maxLife;
     });
