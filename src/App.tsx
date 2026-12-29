@@ -54,6 +54,7 @@ import {
 import { getLevelBonusCoins, getLevelById, getLevelDifficulty } from './game/levels';
 import { comebackSpecials, extendLosingStreak, undoLastLoss, type LosingStreak } from './game/comeback';
 import { haptics } from './game/haptics';
+import { claimSave } from './game/saveOwner';
 import { createSharedSave } from './game/sharedSave';
 import { resolveGlobalShortcutAction } from './game/shortcuts';
 import {
@@ -545,6 +546,8 @@ function SugarCrestApp() {
   }, []);
   const progressRef = useRef(progress);
   progressRef.current = progress;
+  const shellStateRef = useRef(shellState);
+  shellStateRef.current = shellState;
 
   // Sync body dataset state, dynamic tab title & music pause state
   useEffect(() => {
@@ -775,9 +778,32 @@ function SugarCrestApp() {
         await writeToCloud(updated, action);
         if (action === 'leaderboard') void refreshLeaderboard();
       },
-      onProfile: (remote, authName) =>
-        setProgress((prev) => mergeRemotePlayerProfile(prev, remote, authName)),
+      onProfile: (remote, authName) => {
+        setProgress((prev) => mergeRemotePlayerProfile(prev, remote, authName));
+        // The title screen offers the level reached on another device, not this one's.
+        const reached = remote?.highestLevel ?? 1;
+        if (shellStateRef.current === 'title' && reached > progressRef.current.highestLevel) {
+          setCurrentLevelId(reached);
+        }
+      },
     }),
+  );
+  /** Signing in as someone else brings up their own save, not the last player's. */
+  const openCloud = useCallback(
+    (account: User) => {
+      const replaced = claimSave(STORAGE_KEY, account.uid);
+      // Another tab may have switched accounts already, before this one heard of its save.
+      if (replaced || sharedProgress.changed()) {
+        const own = loadSavedProgress();
+        saveProgressLocally(own);
+        sharedProgress.saved();
+        progressRef.current = own;
+        setProgress(own);
+        if (shellStateRef.current === 'title') setCurrentLevelId(own.highestLevel);
+      }
+      return cloudSync.open(account.uid, account.displayName);
+    },
+    [cloudSync, sharedProgress],
   );
   useEffect(() => {
     const retry = () => void cloudSync.retry();
@@ -792,13 +818,13 @@ function SugarCrestApp() {
       setUser(authUser);
       if (authUser) {
         setAuthError(null);
-        void cloudSync.open(authUser.uid, authUser.displayName);
+        void openCloud(authUser);
       } else {
         cloudSync.close();
       }
     });
     return unsub;
-  }, [cloudSync, gameLoaded]);
+  }, [cloudSync, gameLoaded, openCloud]);
 
   // Everything daily is worked out again when the date changes under an open game.
   const today = useUtcDay();
@@ -1712,7 +1738,7 @@ function SugarCrestApp() {
     try {
       const signedUser = await signInWithGoogle();
       if (signedUser) {
-        const loaded = await cloudSync.open(signedUser.uid, signedUser.displayName);
+        const loaded = await openCloud(signedUser);
         // Unread, the profile is fetched again with the next save.
         if (!loaded) return;
         const merged = mergeRemotePlayerProfile(
@@ -1725,7 +1751,7 @@ function SugarCrestApp() {
     } catch (err) {
       setAuthError(describeSignInError(err));
     }
-  }, [cloudSync]);
+  }, [cloudSync, openCloud]);
 
   const handleSignOut = useCallback(async () => {
     await signOutPlayer();

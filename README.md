@@ -42,6 +42,8 @@ Useful URL parameters while developing: `?autostart=1&level=20&tutorial=0` opens
 | `src/game/haptics.ts` | Vibration patterns, keyed by sound effect |
 | `src/game/cloudSave.ts`, `src/firebase.ts` | What is saved to Firestore, and how |
 | `src/game/cloudSync.ts` | When it is saved: after the cloud profile is read, in order, with retries |
+| `src/game/saveOwner.ts` | Keeps each account's save apart on a shared device |
+| `src/game/sharedSave.ts` | Keeps two open tabs from overwriting each other's save |
 | `src/cloud.ts` | The app's one way into `src/firebase.ts`; import cloud functions from here |
 
 ## Cloud saves and leaderboard
