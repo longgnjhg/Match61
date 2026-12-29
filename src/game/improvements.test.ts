@@ -565,8 +565,7 @@ test('computeSwapArcState exhibits springy overshoot mid-late arc, settles clean
 test('computeSwapSettleSpring and computeRevertBounceState produce elastic spring squash and backward recoil', () => {
   const horiz = computeSwapSettleSpring({ row: 2, col: 2 }, { row: 2, col: 3 }, false);
   const horizCombo = computeSwapSettleSpring({ row: 2, col: 2 }, { row: 2, col: 3 }, true);
-  assert.ok(horiz.leadScaleX < 1 && horiz.leadScaleY > 1, 'Horizontal settle compresses X and puffs Y');
-  assert.ok(horiz.leadScaleVx > 0 && horiz.leadScaleVy < 0, 'Spring velocities push back toward rest');
+  assert.ok(horiz.leadScaleVx < 0 && horiz.leadScaleVy > 0, 'Horizontal settle compresses X and puffs Y');
   assert.ok(Math.abs(horizCombo.leadBlastVx) > Math.abs(horiz.leadBlastVx), 'Combo settle kicks harder');
 
   // Invalid revert bounce lunges forward, flags impact at >= 0.38, overshoots backward past home, and settles at u=1

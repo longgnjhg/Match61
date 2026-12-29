@@ -1079,6 +1079,27 @@ export function shuffleBoard(
     }
   }
 
+  // A random order rarely avoids every match on a big board, so trade away the few it has.
+  const matchedCells = () => findMatches(grid).reduce((sum, match) => sum + match.cells.length, 0);
+  let matched = matchedCells();
+  for (let step = 0; step < 400; step++) {
+    if (matched === 0 && findValidMoves(grid).length > 0) return true;
+    const lined = findMatches(grid).flatMap((match) => match.cells);
+    const spot = lined.length > 0 ? lined[Math.floor(rng() * lined.length)] : null;
+    const from =
+      movableCells.find((cell) => cell.row === spot?.row && cell.col === spot.col) ??
+      movableCells[Math.floor(rng() * movableCells.length)];
+    const to = movableCells[Math.floor(rng() * movableCells.length)];
+    const trade = () => {
+      [from.candy!.color, to.candy!.color] = [to.candy!.color, from.candy!.color];
+    };
+    trade();
+    const now = matchedCells();
+    // Without a match in the way, any trade that makes none may bring a move.
+    if (now <= matched) matched = now;
+    else trade();
+  }
+
   // Rearranging the existing colors found nothing (too few of any one color, or blockers in the
   // way), so redraw them from the colors in play instead of leaving the player without a move.
   const palette = [...new Set(colors)];

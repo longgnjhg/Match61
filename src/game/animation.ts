@@ -445,20 +445,12 @@ export interface SwapArcResult {
 }
 
 export interface SwapSettleSpringImpulse {
-  leadScaleX: number;
-  leadScaleY: number;
   leadScaleVx: number;
   leadScaleVy: number;
-  partnerScaleX: number;
-  partnerScaleY: number;
   partnerScaleVx: number;
   partnerScaleVy: number;
-  leadBlastX: number;
-  leadBlastY: number;
   leadBlastVx: number;
   leadBlastVy: number;
-  partnerBlastX: number;
-  partnerBlastY: number;
   partnerBlastVx: number;
   partnerBlastVy: number;
 }
@@ -522,8 +514,8 @@ export function computeSwapArcState(
 }
 
 /**
- * Computes volume-preserving springy jelly settle bounce and directional slot-snap rebound
- * applied when a valid swap finishes landing into its destination tiles.
+ * The jelly squash and nudge as a valid swap lands. The arc has just brought both candies to rest,
+ * so this only pushes the springs: a new scale or offset here would show as a one-frame jump.
  */
 export function computeSwapSettleSpring(
   a: GridPos,
@@ -534,32 +526,67 @@ export function computeSwapSettleSpring(
   // Candy now sitting at `a` arrived from `b`; candy at `b` arrived from `a`.
   const dirToA = isHoriz ? Math.sign(a.col - b.col) || -1 : Math.sign(a.row - b.row) || -1;
   const boost = isCombo ? 1.32 : 1.0;
-
-  // Compress slightly along travel axis and puff perpendicularly, then kick elastic spring back
-  const leadSquash = 0.19 * boost;
-  const partnerSquash = 0.145 * boost;
-  const leadVel = 3.2 * boost;
-  const partnerVel = 2.45 * boost;
-  const microOffset = 0.065 * boost;
-  const microKick = 2.1 * boost;
+  // Compress along the travel axis and puff out across it.
+  const lead = 4.6 * boost;
+  const partner = 3.5 * boost;
+  const nudge = 1.3 * boost;
 
   return {
-    leadScaleX: isHoriz ? 1 - leadSquash * 0.78 : 1 + leadSquash,
-    leadScaleY: isHoriz ? 1 + leadSquash : 1 - leadSquash * 0.78,
-    leadScaleVx: isHoriz ? leadVel : -leadVel,
-    leadScaleVy: isHoriz ? -leadVel : leadVel,
-    partnerScaleX: isHoriz ? 1 - partnerSquash * 0.78 : 1 + partnerSquash,
-    partnerScaleY: isHoriz ? 1 + partnerSquash : 1 - partnerSquash * 0.78,
-    partnerScaleVx: isHoriz ? partnerVel : -partnerVel,
-    partnerScaleVy: isHoriz ? -partnerVel : partnerVel,
-    leadBlastX: isHoriz ? dirToA * microOffset : 0,
-    leadBlastY: isHoriz ? 0 : dirToA * microOffset,
-    leadBlastVx: isHoriz ? -dirToA * microKick : 0,
-    leadBlastVy: isHoriz ? 0 : -dirToA * microKick,
-    partnerBlastX: isHoriz ? -dirToA * microOffset * 0.85 : 0,
-    partnerBlastY: isHoriz ? 0 : -dirToA * microOffset * 0.85,
-    partnerBlastVx: isHoriz ? dirToA * microKick * 0.85 : 0,
-    partnerBlastVy: isHoriz ? 0 : dirToA * microKick * 0.85,
+    leadScaleVx: isHoriz ? -lead * 0.78 : lead,
+    leadScaleVy: isHoriz ? lead : -lead * 0.78,
+    partnerScaleVx: isHoriz ? -partner * 0.78 : partner,
+    partnerScaleVy: isHoriz ? partner : -partner * 0.78,
+    leadBlastVx: isHoriz ? dirToA * nudge : 0,
+    leadBlastVy: isHoriz ? 0 : dirToA * nudge,
+    partnerBlastVx: isHoriz ? -dirToA * nudge * 0.85 : 0,
+    partnerBlastVy: isHoriz ? 0 : -dirToA * nudge * 0.85,
+  };
+}
+
+export const SHUFFLE_GLIDE_SECONDS = 0.44;
+
+export interface ShuffleGlide {
+  /** Where the candy sets off from, in cells. */
+  from: { x: number; y: number };
+  /** Seconds since the shuffle, below zero while it waits its turn. */
+  time: number;
+}
+
+/**
+ * Where each shuffled candy comes from. A shuffle hands the colors around and leaves the pieces in
+ * their cells, so each piece is paired with a cell that held its new color, and seems to travel.
+ * Null when the shuffle had to make new colors and no such cell is left.
+ */
+export function planShuffleGlides(
+  before: ReadonlyArray<GridPos & { color: string }>,
+  after: ReadonlyArray<GridPos & { color: string }>,
+): Array<GridPos | null> {
+  const homes = new Map<string, GridPos[]>();
+  for (const { color, row, col } of before) {
+    const cells = homes.get(color);
+    if (cells) cells.push({ row, col });
+    else homes.set(color, [{ row, col }]);
+  }
+  // Last in, first out: candies cross the board rather than shift to the next cell.
+  return after.map(({ color }) => homes.get(color)?.pop() ?? null);
+}
+
+/** One candy's place on its curved way to its new cell, bowing around the middle of the board. */
+export function computeShuffleGlide(
+  time: number,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+): { x: number; y: number; scale: number; done: boolean } {
+  const u = Math.max(0, Math.min(1, time / SHUFFLE_GLIDE_SECONDS));
+  const ease = u * u * u * (u * (u * 6 - 15) + 10);
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const bow = Math.sin(ease * Math.PI) * 0.2;
+  return {
+    x: from.x + dx * ease - dy * bow,
+    y: from.y + dy * ease + dx * bow,
+    scale: 1 - Math.sin(ease * Math.PI) * 0.2,
+    done: u >= 1,
   };
 }
 
