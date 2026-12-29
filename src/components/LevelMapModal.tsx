@@ -912,7 +912,7 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
                   type="button"
                   aria-current={isCurrent ? 'location' : undefined}
                   onClick={() => scrollToChapter(`chapter-${ch.id}`)}
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 min-h-[34px] py-1 text-[11px] font-bold whitespace-nowrap tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 sm:min-h-[28px] sm:px-1.5 sm:py-0.5 sm:text-[10.5px] ${
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 min-h-[34px] py-1 text-[11px] font-bold whitespace-nowrap tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 sm:pointer-fine:min-h-[28px] sm:px-1.5 sm:py-0.5 sm:text-[10.5px] ${
                     prog.mastered
                       ? 'border-amber-300/65 bg-amber-500/18 text-amber-100 shadow-[0_0_10px_rgba(251,191,36,0.28)] hover:bg-amber-500/28'
                       : isCurrent
@@ -932,7 +932,7 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
             <button
               type="button"
               onClick={() => scrollToChapter('endless')}
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-fuchsia-400/25 bg-fuchsia-500/12 px-2 min-h-[34px] py-1 text-[11px] font-bold whitespace-nowrap text-fuchsia-200 transition-colors hover:bg-fuchsia-500/22 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-300 sm:min-h-[28px] sm:px-1.5 sm:py-0.5 sm:text-[10.5px]"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-fuchsia-400/25 bg-fuchsia-500/12 px-2 min-h-[34px] py-1 text-[11px] font-bold whitespace-nowrap text-fuchsia-200 transition-colors hover:bg-fuchsia-500/22 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-300 sm:pointer-fine:min-h-[28px] sm:px-1.5 sm:py-0.5 sm:text-[10.5px]"
             >
               <span>Endless</span>
             </button>

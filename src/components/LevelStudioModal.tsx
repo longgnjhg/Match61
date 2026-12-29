@@ -530,7 +530,7 @@ export const LevelStudioModal: React.FC<LevelStudioModalProps> = ({
                       key={tpl.id}
                       type="button"
                       onClick={() => handleLoadTemplate(tpl.id)}
-                      className={`shrink-0 rounded-xl border min-h-7 px-2 py-0.5 text-[11px] font-bold transition-colors whitespace-nowrap ${subtleBtnClass}`}
+                      className={`shrink-0 rounded-xl border min-h-[34px] px-2 py-0.5 text-[11px] font-bold transition-colors whitespace-nowrap ${subtleBtnClass}`}
                     >
                       {tpl.name}
                     </button>
@@ -874,7 +874,7 @@ export const LevelStudioModal: React.FC<LevelStudioModalProps> = ({
                                 <span className="h-4 w-4 rounded-md border border-dashed border-slate-400 bg-transparent" />
                               )}
                               {spec.isDoubleIce && (
-                                <span className="absolute -right-1 -bottom-0.5 rounded bg-sky-500 px-0.5 text-[9px] font-black text-white">
+                                <span className="absolute -right-1 -bottom-0.5 rounded bg-sky-700 px-0.5 text-[10px] font-black text-white">
                                   2×
                                 </span>
                               )}

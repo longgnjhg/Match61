@@ -18,63 +18,53 @@ function useSvgIds(prefix: string) {
   return (name: string) => `${prefix}-${name}-${raw}`;
 }
 
+/**
+ * An icon as one ready-made picture. A screen that repeats an icon hundreds of times (the Level
+ * Map has 300 stars) would otherwise spend most of its opening time building their parts.
+ */
+const svgPicture = (parts: string) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28">${parts}</svg>`)}`;
+
+const PictureIcon: React.FC<{ src: string; className: string }> = ({ src, className }) => (
+  <img src={src} alt="" aria-hidden="true" draggable={false} decoding="sync" className={className} />
+);
+
+const STAR_OUTLINE =
+  'M14 2.1 L17.6 9.1 L25.3 10.3 L19.7 15.8 L21 23.5 L14 19.8 L7 23.5 L8.3 15.8 L2.7 10.3 L10.4 9.1 Z';
+
+const FILLED_STAR = svgPicture(`
+  <linearGradient id="g" x1="0.12" y1="0" x2="0.88" y2="1"><stop offset="0" stop-color="#fffbeb"/><stop offset="0.28" stop-color="#fde047"/><stop offset="0.68" stop-color="#f59e0b"/><stop offset="1" stop-color="#b45309"/></linearGradient>
+  <linearGradient id="f" x1="0.2" y1="0" x2="0.8" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.72"/><stop offset="1" stop-color="#fef08a" stop-opacity="0.15"/></linearGradient>
+  <path d="${STAR_OUTLINE}" fill="url(#g)" stroke="#78350f" stroke-width="1.75" stroke-linejoin="round"/>
+  <path d="M14 4.2 L16.5 9.8 L22.4 10.7 L17.8 14.7 L14 13.4 L10.2 14.7 L5.6 10.7 L11.5 9.8 Z" fill="url(#f)"/>
+  <path d="M14 13.4 L19.4 21.8 L14 18.6 L8.6 21.8 Z" fill="#92400e" opacity="0.22"/>
+  <ellipse cx="11.4" cy="9.9" rx="1.75" ry="1.15" transform="rotate(-24 11.4 9.9)" fill="#fff"/>
+  <circle cx="15.4" cy="7.4" r="0.85" fill="#fff" opacity="0.9"/>`);
+
+const emptyStar = (top: string, bottom: string, edge: string, inner: string) => svgPicture(`
+  <linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" ${top}/><stop offset="1" ${bottom}/></linearGradient>
+  <path d="${STAR_OUTLINE}" fill="url(#g)" stroke="${edge}" stroke-width="1.75" stroke-linejoin="round"/>
+  <path d="M14 5.4 L16.2 9.9 L21.1 10.7 L17.6 14.1 L18.4 19 L14 16.7 L9.6 19 L10.4 14.1 L6.9 10.7 L11.8 9.9 Z" fill="none" stroke="${inner}" stroke-width="1" stroke-linejoin="round"/>`);
+
+const EMPTY_STAR_ON_DARK = emptyStar(
+  'stop-color="#1e293b" stop-opacity="0.92"', 'stop-color="#0f172a" stop-opacity="0.95"',
+  '#64748b', 'rgba(148,163,184,0.32)',
+);
+const EMPTY_STAR_ON_LIGHT = emptyStar(
+  'stop-color="#581c87" stop-opacity="0.4"', 'stop-color="#3b0764" stop-opacity="0.28"',
+  'rgba(255,255,255,0.88)', 'rgba(255,255,255,0.42)',
+);
+
 export const HudStarIcon: React.FC<{
   filled: boolean;
   isDark?: boolean;
   className?: string;
-}> = ({ filled, isDark = false, className = 'h-4 w-4' }) => {
-  const id = useSvgIds('star');
-  return (
-    <svg viewBox="0 0 28 28" className={`opacity-100 ${className}`} aria-hidden="true">
-      <defs>
-        <linearGradient id={id('gold')} x1="0.12" y1="0" x2="0.88" y2="1">
-          <stop offset="0%" stopColor="#fffbeb" />
-          <stop offset="28%" stopColor="#fde047" />
-          <stop offset="68%" stopColor="#f59e0b" />
-          <stop offset="100%" stopColor="#b45309" />
-        </linearGradient>
-        <linearGradient id={id('goldFacet')} x1="0.2" y1="0" x2="0.8" y2="1">
-          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.72" />
-          <stop offset="100%" stopColor="#fef08a" stopOpacity="0.15" />
-        </linearGradient>
-        <linearGradient id={id('empty')} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={isDark ? '#1e293b' : '#581c87'} stopOpacity={isDark ? 0.92 : 0.4} />
-          <stop offset="100%" stopColor={isDark ? '#0f172a' : '#3b0764'} stopOpacity={isDark ? 0.95 : 0.28} />
-        </linearGradient>
-      </defs>
-      <path
-        d="M14 2.1 L17.6 9.1 L25.3 10.3 L19.7 15.8 L21 23.5 L14 19.8 L7 23.5 L8.3 15.8 L2.7 10.3 L10.4 9.1 Z"
-        fill={filled ? `url(#${id('gold')})` : `url(#${id('empty')})`}
-        stroke={filled ? '#78350f' : isDark ? '#64748b' : 'rgba(255,255,255,0.88)'}
-        strokeWidth="1.75"
-        strokeLinejoin="round"
-      />
-      {filled ? (
-        <>
-          <path
-            d="M14 4.2 L16.5 9.8 L22.4 10.7 L17.8 14.7 L14 13.4 L10.2 14.7 L5.6 10.7 L11.5 9.8 Z"
-            fill={`url(#${id('goldFacet')})`}
-          />
-          <path
-            d="M14 13.4 L19.4 21.8 L14 18.6 L8.6 21.8 Z"
-            fill="#92400e"
-            opacity="0.22"
-          />
-          <ellipse cx="11.4" cy="9.9" rx="1.75" ry="1.15" transform="rotate(-24 11.4 9.9)" fill="#ffffff" />
-          <circle cx="15.4" cy="7.4" r="0.85" fill="#ffffff" opacity="0.9" />
-        </>
-      ) : (
-        <path
-          d="M14 5.4 L16.2 9.9 L21.1 10.7 L17.6 14.1 L18.4 19 L14 16.7 L9.6 19 L10.4 14.1 L6.9 10.7 L11.8 9.9 Z"
-          fill="none"
-          stroke={isDark ? 'rgba(148,163,184,0.32)' : 'rgba(255,255,255,0.42)'}
-          strokeWidth="1"
-          strokeLinejoin="round"
-        />
-      )}
-    </svg>
-  );
-};
+}> = ({ filled, isDark = false, className = 'h-4 w-4' }) => (
+  <PictureIcon
+    src={filled ? FILLED_STAR : isDark ? EMPTY_STAR_ON_DARK : EMPTY_STAR_ON_LIGHT}
+    className={`opacity-100 ${className}`}
+  />
+);
 
 export const FeverFlameIcon: React.FC<{
   variant?: 'gold' | 'streak';
@@ -977,25 +967,17 @@ export const TreasureChestIcon: React.FC<{
   );
 };
 
-export const PadlockGemIcon: React.FC<{ className?: string }> = ({ className = 'h-4 w-4' }) => {
-  const id = useSvgIds('padlock-gem');
-  return (
-    <svg viewBox="0 0 28 28" aria-hidden="true" className={`shrink-0 ${className}`}>
-      <defs>
-        <linearGradient id={id('body')} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#e2e8f0" />
-          <stop offset="55%" stopColor="#94a3b8" />
-          <stop offset="100%" stopColor="#475569" />
-        </linearGradient>
-      </defs>
-      <path d="M9.4 12.6 V9.4 C9.4 6.6 11.4 4.6 14 4.6 C16.6 4.6 18.6 6.6 18.6 9.4 V12.6" fill="none" stroke="#cbd5e1" strokeWidth="2.8" strokeLinecap="round" />
-      <rect x="6" y="12" width="16" height="12.4" rx="3.8" fill={`url(#${id('body')})`} stroke="#334155" strokeWidth="1.5" />
-      <circle cx="14" cy="17.4" r="2" fill="#1e293b" />
-      <path d="M14 18.8 V21.4" stroke="#1e293b" strokeWidth="1.9" strokeLinecap="round" />
-      <rect x="8.2" y="13.6" width="5.4" height="1.5" rx="0.75" fill="rgba(255,255,255,0.52)" />
-    </svg>
-  );
-};
+const PADLOCK = svgPicture(`
+  <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e2e8f0"/><stop offset="0.55" stop-color="#94a3b8"/><stop offset="1" stop-color="#475569"/></linearGradient>
+  <path d="M9.4 12.6 V9.4 C9.4 6.6 11.4 4.6 14 4.6 C16.6 4.6 18.6 6.6 18.6 9.4 V12.6" fill="none" stroke="#cbd5e1" stroke-width="2.8" stroke-linecap="round"/>
+  <rect x="6" y="12" width="16" height="12.4" rx="3.8" fill="url(#g)" stroke="#334155" stroke-width="1.5"/>
+  <circle cx="14" cy="17.4" r="2" fill="#1e293b"/>
+  <path d="M14 18.8 V21.4" stroke="#1e293b" stroke-width="1.9" stroke-linecap="round"/>
+  <rect x="8.2" y="13.6" width="5.4" height="1.5" rx="0.75" fill="rgba(255,255,255,0.52)"/>`);
+
+export const PadlockGemIcon: React.FC<{ className?: string }> = ({ className = 'h-4 w-4' }) => (
+  <PictureIcon src={PADLOCK} className={`shrink-0 ${className}`} />
+);
 
 export const FilterFunnelGemIcon: React.FC<{ className?: string }> = ({ className = 'h-4 w-4' }) => {
   const id = useSvgIds('filter-gem');
