@@ -37,7 +37,8 @@ interface GraphicsMenuModalProps {
   settings: GraphicsSettings;
   visualTheme: VisualThemeId;
   onChangeSettings: (next: GraphicsSettings) => void;
-  onOpenParticleStudio: () => void;
+  /** Left out for players: the studio is for whoever designs the look. */
+  onOpenParticleStudio?: () => void;
   onClose: () => void;
 }
 
@@ -358,7 +359,7 @@ export const GraphicsMenuModal: React.FC<GraphicsMenuModalProps> = ({
               </div>
             </div>
 
-            <button
+            {onOpenParticleStudio && <button
               type="button"
               data-testid="graphics-particle-studio"
               onClick={onOpenParticleStudio}
@@ -366,7 +367,7 @@ export const GraphicsMenuModal: React.FC<GraphicsMenuModalProps> = ({
             >
               <Wand2 className="h-4 w-4" />
               <span>Particle Studio: change how effects look</span>
-            </button>
+            </button>}
 
             {/* Target Frame Rate */}
             <div>

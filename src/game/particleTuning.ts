@@ -77,6 +77,24 @@ export const SHIPPED_TUNING: ParticleTuning = {
 
 const STORAGE_KEY = 'royal-crush-particle-tuning';
 
+const STUDIO_KEY = 'royal-crush-particle-studio';
+
+/**
+ * Players do not see the Particle Studio. Opening the game once with ?studio=1 turns it on for
+ * that device, and ?studio=0 turns it off again.
+ */
+export function isParticleStudioOn(): boolean {
+  if (typeof window === 'undefined') return false;
+  const asked = new URLSearchParams(window.location.search).get('studio');
+  try {
+    if (asked === '1') window.localStorage.setItem(STUDIO_KEY, '1');
+    if (asked === '0') window.localStorage.removeItem(STUDIO_KEY);
+    return window.localStorage.getItem(STUDIO_KEY) === '1';
+  } catch {
+    return asked === '1';
+  }
+}
+
 /** Keeps the parts of `raw` that make sense, so an old or hand-typed code cannot break an effect. */
 export function sanitizeParticleTuning(raw: unknown): ParticleTuning {
   const clean: ParticleTuning = {};
@@ -127,6 +145,8 @@ export function tuningOf(id: ParticleElementId): Readonly<ElementTuning> {
 export function loadParticleTuning(): ParticleTuning {
   // Tests run outside a browser, and check the effects as they were designed
   if (typeof window === 'undefined') return {};
+  // Without the studio there is no way to undo a look, so everybody else gets the shipped one
+  if (!isParticleStudioOn()) return SHIPPED_TUNING;
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
     return (saved && parseParticleTuning(saved)) || SHIPPED_TUNING;
