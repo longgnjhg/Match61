@@ -22,6 +22,7 @@ import {
   computeFallAirMotion,
   computeHoverSpringImpulse,
   computeLandingBounce,
+  squashVelocity,
   computeLandingLateralRipple,
   computeNeighborRipple,
   computeRevertBounceState,
@@ -840,19 +841,27 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
       }
     };
 
+    const kickScaleSpring = (id: number, vxDelta: number, vyDelta: number) => {
+      const { scaleVelocities } = simRef.current;
+      const prev = scaleVelocities.get(id);
+      scaleVelocities.set(id, {
+        vx: (prev?.vx ?? 0) + vxDelta,
+        vy: (prev?.vy ?? 0) + vyDelta,
+      });
+    };
+
+    /** Squashes a candy by this much, over a few frames. */
+    const squashCandy = (id: number, x: number, y: number) => {
+      const { scaleVelocities } = simRef.current;
+      const prev = scaleVelocities.get(id);
+      scaleVelocities.set(id, { vx: squashVelocity(x, prev?.vx), vy: squashVelocity(y, prev?.vy) });
+    };
+
     const applyExplosionForcesToGrid = (effects: ResolutionEffect[]) => {
       const s = simRef.current;
       s.physicsActive = true;
       const rows = s.grid.length;
       const cols = s.grid[0]?.length ?? 0;
-
-      const kickScaleSpring = (id: number, vxDelta: number, vyDelta: number) => {
-        const prev = s.scaleVelocities.get(id);
-        s.scaleVelocities.set(id, {
-          vx: (prev?.vx ?? 0) + vxDelta,
-          vy: (prev?.vy ?? 0) + vyDelta,
-        });
-      };
 
       for (const eff of effects) {
         if (eff.type === 'explosion') {
@@ -870,9 +879,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
             piece.blastVx = (piece.blastVx ?? 0) + imp.dvx;
             piece.blastVy = (piece.blastVy ?? 0) + imp.dvy;
             piece.blastRotVel = (piece.blastRotVel ?? 0) + imp.dRotVel;
-            piece.scaleX = Math.min(1.45, piece.scaleX + imp.scaleKick);
-            piece.scaleY = Math.max(0.7, piece.scaleY - imp.scaleKick * 0.55);
-            kickScaleSpring(piece.id, imp.scaleKick * 7.5, -imp.scaleKick * 7.5);
+            squashCandy(piece.id, imp.scaleKick * 1.18, -imp.scaleKick * 0.73);
           }
         } else if (eff.type === 'laser-h' || eff.type === 'laser-v') {
           // Perpendicular acoustic wake rattling candies flanking the laser corridor
@@ -889,15 +896,11 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
               if (isH) {
                 piece.blastVy = (piece.blastVy ?? 0) + side * 2.55 * falloff;
                 piece.blastRotVel = (piece.blastRotVel ?? 0) + (idx % 2 === 0 ? 1 : -1) * 0.85 * falloff;
-                piece.scaleX = Math.min(1.24, piece.scaleX + 0.09 * falloff);
-                piece.scaleY = Math.max(0.82, piece.scaleY - 0.08 * falloff);
-                kickScaleSpring(piece.id, 1.8 * falloff, -1.8 * falloff);
+                squashCandy(piece.id, 0.12 * falloff, -0.11 * falloff);
               } else {
                 piece.blastVx = (piece.blastVx ?? 0) + side * 2.55 * falloff;
                 piece.blastRotVel = (piece.blastRotVel ?? 0) + side * 0.95 * falloff;
-                piece.scaleX = Math.max(0.82, piece.scaleX - 0.08 * falloff);
-                piece.scaleY = Math.min(1.24, piece.scaleY + 0.09 * falloff);
-                kickScaleSpring(piece.id, -1.8 * falloff, 1.8 * falloff);
+                squashCandy(piece.id, -0.11 * falloff, 0.12 * falloff);
               }
             }
           }
@@ -1480,8 +1483,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                 neighbor.blastVx = (neighbor.blastVx ?? 0) + imp.dvx;
                 neighbor.blastVy = (neighbor.blastVy ?? 0) + imp.dvy;
                 neighbor.blastRotVel = (neighbor.blastRotVel ?? 0) + imp.rotKick;
-                neighbor.scaleX = Math.min(1.18, neighbor.scaleX + imp.scaleKick);
-                neighbor.scaleY = Math.max(0.86, neighbor.scaleY - imp.scaleKick * 0.8);
+                squashCandy(neighbor.id, imp.scaleKick, -imp.scaleKick * 0.8);
               }
             }
           }
@@ -1516,8 +1518,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
           neighbor.blastVx = (neighbor.blastVx ?? 0) + imp.dvx * 0.65;
           neighbor.blastVy = (neighbor.blastVy ?? 0) + imp.dvy * 0.65;
           neighbor.blastRotVel = (neighbor.blastRotVel ?? 0) + imp.dRotVel * 0.5;
-          neighbor.scaleX = Math.min(1.24, neighbor.scaleX + imp.scaleKick * 0.45);
-          neighbor.scaleY = Math.max(0.84, neighbor.scaleY - imp.scaleKick * 0.28);
+          squashCandy(neighbor.id, imp.scaleKick * 0.45, -imp.scaleKick * 0.28);
         }
       }
     };
@@ -2093,8 +2094,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
               adj.blastVx = (adj.blastVx ?? 0) + imp.dvx;
               adj.blastVy = (adj.blastVy ?? 0) + imp.dvy;
               adj.blastRotVel = (adj.blastRotVel ?? 0) + imp.rotKick;
-              adj.scaleX = Math.min(1.22, adj.scaleX + imp.scaleKick);
-              adj.scaleY = Math.max(0.82, adj.scaleY - imp.scaleKick * 0.85);
+              squashCandy(adj.id, imp.scaleKick, -imp.scaleKick * 0.85);
             }
           }
         }
@@ -4223,19 +4223,13 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                     if (slideSpeed > 1.6) {
                       const catchNorm = Math.min(1, slideSpeed / 12);
                       const dirSign = prevSlideVx >= 0 ? 1 : -1;
-                      c.scaleX = Math.max(0.84, c.scaleX - 0.1 * catchNorm);
-                      c.scaleY = Math.min(1.18, c.scaleY + 0.1 * catchNorm);
                       c.blastVx = (c.blastVx ?? 0) + dirSign * 0.045 * catchNorm;
                       c.blastRotVel = (c.blastRotVel ?? 0) - dirSign * 0.72 * catchNorm;
-                      const prevSv = s.scaleVelocities.get(c.id);
-                      s.scaleVelocities.set(c.id, {
-                        vx: (prevSv?.vx ?? 0) + 2.4 * catchNorm,
-                        vy: (prevSv?.vy ?? 0) - 2.4 * catchNorm,
-                      });
+                      squashCandy(c.id, -0.1 * catchNorm, 0.1 * catchNorm);
                     }
                   } else {
                     s.slideVelocities.set(c.id, slide.vx);
-                    c.rotation = slide.tiltRad;
+                    c.rotation += (slide.tiltRad - c.rotation) * (1 - Math.exp(-simDt * 24));
                     anyFalling = true;
                   }
                 } else {
@@ -4258,10 +4252,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                     const contactCol = c.x;
                     const bounce = computeLandingBounce(impact);
                     // Volume-preserving tactile squash + elastic vertical micro-rebound
-                    c.scaleX = bounce.scaleX;
-                    c.scaleY = bounce.scaleY;
                     s.scaleVelocities.set(c.id, { vx: bounce.scaleVx, vy: bounce.scaleVy });
-                    c.blastY = (c.blastY ?? 0) + bounce.dipY;
                     c.blastVy = (c.blastVy ?? 0) + bounce.dipVy;
 
                     // 3-tier volume-preserving elastic jelly compression wave rippling down the resting column
@@ -4271,14 +4262,8 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                       const below = s.grid[c.row + offset]?.[c.col]?.candy;
                       // Compression travels only through pieces already in contact.
                       if (!below || Math.abs(below.y - below.row) >= 0.02 || s.entryDelays.has(below.id)) break;
-                      below.scaleX = Math.min(1.28, below.scaleX + wave.scaleXDelta);
-                      below.scaleY = Math.max(0.76, below.scaleY + wave.scaleYDelta);
                       below.blastRotVel = (below.blastRotVel ?? 0) + wave.shearRotKick;
-                      const prevSv = s.scaleVelocities.get(below.id);
-                      s.scaleVelocities.set(below.id, {
-                        vx: (prevSv?.vx ?? 0) + wave.scaleVelKick,
-                        vy: (prevSv?.vy ?? 0) - wave.scaleVelKick,
-                      });
+                      squashCandy(below.id, wave.scaleXDelta, wave.scaleYDelta);
                     }
                     // Lateral gelatin shear ripple into immediate left/right neighbors on solid touchdowns
                     if (impact > 0.28) {
@@ -4289,8 +4274,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                           if (lat) {
                             side.blastVx = (side.blastVx ?? 0) + lat.dvx;
                             side.blastRotVel = (side.blastRotVel ?? 0) + lat.rotKick;
-                            side.scaleX = Math.max(0.84, side.scaleX + lat.scaleXDelta);
-                            side.scaleY = Math.min(1.18, side.scaleY + lat.scaleYDelta);
+                            squashCandy(side.id, lat.scaleXDelta, lat.scaleYDelta);
                           }
                         }
                       }
@@ -4313,7 +4297,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                     c.scaleX = c.scaleX + (air.stretchX - c.scaleX) * blend;
                     c.scaleY = c.scaleY + (air.stretchY - c.scaleY) * blend;
                     if (!s.slideVelocities.has(c.id)) {
-                      c.rotation = air.airTiltRad;
+                      c.rotation += (air.airTiltRad - c.rotation) * blend;
                     }
                     if (c.special !== 'none' && fall.velocity > 5.5 && Math.random() < simDt * 14) {
                       const sx = s.metrics.originX + (c.x + 0.5) * s.metrics.cellSize;
@@ -4419,8 +4403,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                 neighbor.blastVx = (neighbor.blastVx ?? 0) + imp.dvx * 0.7;
                 neighbor.blastVy = (neighbor.blastVy ?? 0) + imp.dvy * 0.7;
                 neighbor.blastRotVel = (neighbor.blastRotVel ?? 0) + imp.rotKick * 0.65;
-                neighbor.scaleX = Math.min(1.16, neighbor.scaleX + imp.scaleKick * 0.75);
-                neighbor.scaleY = Math.max(0.88, neighbor.scaleY - imp.scaleKick * 0.65);
+                squashCandy(neighbor.id, imp.scaleKick * 0.75, -imp.scaleKick * 0.65);
               }
             }
             if (candyAtA && candyAtB) {
@@ -5493,9 +5476,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                 const landedCandy = s.grid[item.row]?.[item.col]?.candy;
                 if (landedCandy && landedCandy.special !== 'drop-target') {
                   landedCandy.special = item.stripedType;
-                  landedCandy.scaleX = 1.34;
-                  landedCandy.scaleY = 0.72;
-                  s.scaleVelocities.set(landedCandy.id, { vx: -4.2, vy: 5.4 });
+                  squashCandy(landedCandy.id, 0.28, -0.24);
                 }
                 s.physicsActive = true;
                 for (let dr = -1; dr <= 1; dr++) {

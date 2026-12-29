@@ -2709,9 +2709,9 @@ test('objective flyers smoothly scale from 1.2 down to 0.7 and ambient backdrop 
   // Landing bounce preserves volume (widens X, compresses Y) and scales with impact
   const softLand = computeLandingBounce(0.25);
   const hardLand = computeLandingBounce(0.95);
-  assert.ok(softLand.scaleX > 1 && softLand.scaleY < 1);
-  assert.ok(hardLand.scaleX > softLand.scaleX && hardLand.scaleY < softLand.scaleY);
-  assert.ok(hardLand.dipVy < softLand.dipVy);
+  assert.ok(softLand.scaleVx > 0 && softLand.scaleVy < 0);
+  assert.ok(hardLand.scaleVx > softLand.scaleVx && hardLand.scaleVy < softLand.scaleVy);
+  assert.ok(hardLand.dipVy > softLand.dipVy);
 
   // Neighbor jelly ripple pushes outward smoothly and vanishes past maxRadius
   const nearRip = computeNeighborRipple(1, 0, 1.85, 0.34);
