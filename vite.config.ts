@@ -11,6 +11,22 @@ export default defineConfig(() => {
   return {
     base,
     plugins: [
+      // Link previews need a full address, so the tags are only added where the site's is known.
+      {
+        name: 'link-preview',
+        transformIndexHtml() {
+          const site = process.env.SITE_URL;
+          if (!site) return [];
+          const image = new URL('assets/exported-images/link-preview.jpg', site).href;
+          return [
+            {tag: 'meta', attrs: {property: 'og:url', content: site}},
+            {tag: 'meta', attrs: {property: 'og:image', content: image}},
+            {tag: 'meta', attrs: {property: 'og:image:width', content: '1200'}},
+            {tag: 'meta', attrs: {property: 'og:image:height', content: '630'}},
+            {tag: 'meta', attrs: {property: 'og:image:alt', content: 'Royal Crush, a match-3 candy puzzle game'}},
+          ];
+        },
+      },
       react(),
       tailwindcss(),
       VitePWA({
