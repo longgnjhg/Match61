@@ -43,6 +43,48 @@ test('refunds settle on the total refunded, however often or early they arrive',
   assert.equal(await balance('ann'), 0);
 });
 
+test('winning a dispute returns the coins it took, in whatever order the notices arrive', async () => {
+  const notify = (type: 'created' | 'closed', status: string, payment = 'pi_1', id = 'dp_1') =>
+    handleStripeEvent(db, {
+      type: `charge.dispute.${type}`,
+      data: { object: { id, status, payment_intent: payment } },
+    } as Stripe.Event);
+
+  await creditOrder(db, order);
+  await notify('created', 'needs_response');
+  await notify('created', 'needs_response');
+  assert.equal(await balance('ann'), 0);
+  await notify('closed', 'won');
+  await notify('closed', 'won');
+  assert.equal(await balance('ann'), 1000);
+  // The opening notice delivered again, late.
+  await notify('created', 'needs_response');
+  assert.equal(await balance('ann'), 1000);
+
+  // A refund made meanwhile stays taken.
+  await notify('created', 'needs_response', 'pi_1', 'dp_2');
+  await refundOrder(db, 'pi_1', 0.4);
+  assert.equal(await balance('ann'), 0);
+  await notify('closed', 'won', 'pi_1', 'dp_2');
+  assert.equal(await balance('ann'), 600);
+
+  // Lost: nothing comes back.
+  await notify('created', 'needs_response', 'pi_1', 'dp_3');
+  await notify('closed', 'lost', 'pi_1', 'dp_3');
+  assert.equal(await balance('ann'), 0);
+
+  // Dispute notices that beat the payment's own.
+  await notify('created', 'warning_needs_response', 'pi_2', 'dp_4');
+  await creditOrder(db, { ...order, orderId: 'pi_2', uid: 'bob' });
+  assert.equal(await balance('bob'), 0);
+  await notify('closed', 'warning_closed', 'pi_2', 'dp_4');
+  assert.equal(await balance('bob'), 1000);
+  await notify('closed', 'won', 'pi_3', 'dp_5');
+  await notify('created', 'needs_response', 'pi_3', 'dp_5');
+  await creditOrder(db, { ...order, orderId: 'pi_3', uid: 'cat' });
+  assert.equal(await balance('cat'), 1000);
+});
+
 test('a spend is charged once per request and never beyond the balance', async () => {
   await creditOrder(db, order);
   assert.equal(await spendCoins(db, 'ann', 'request-1', 600), 400);

@@ -2,7 +2,7 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import type Stripe from 'stripe';
 import { findPack } from './catalog.js';
-import { creditOrder, refundOrder } from './wallet.js';
+import { closeDispute, creditOrder, openDispute, refundOrder } from './wallet.js';
 
 const idOf = (ref: string | { id: string } | null): string | null =>
   typeof ref === 'string' ? ref : (ref?.id ?? null);
@@ -37,8 +37,17 @@ export async function handleStripeEvent(db: Firestore, event: Stripe.Event): Pro
       return;
     }
     case 'charge.dispute.created': {
-      const paymentId = idOf(event.data.object.payment_intent);
-      if (paymentId) await refundOrder(db, paymentId, 1);
+      const dispute = event.data.object;
+      const paymentId = idOf(dispute.payment_intent);
+      if (paymentId) await openDispute(db, paymentId, dispute.id);
+      return;
+    }
+    case 'charge.dispute.closed': {
+      const dispute = event.data.object;
+      const paymentId = idOf(dispute.payment_intent);
+      // `warning_closed`: a bank's inquiry that ended without becoming a chargeback.
+      const won = dispute.status === 'won' || dispute.status === 'warning_closed';
+      if (paymentId) await closeDispute(db, paymentId, dispute.id, won);
       return;
     }
   }

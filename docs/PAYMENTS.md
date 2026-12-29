@@ -10,7 +10,8 @@ is hidden unless the game is built with `VITE_PAYMENTS_ENABLED=true`.
 - Earned coins are spent first. Bought coins pay for shop boosters and extra moves, not Lucky
   Wheel spins: paid random rewards bring loot-box and gambling rules with them.
 - A payment is credited once, however many times it is reported. Refunds and disputes take the
-  coins back; the balance can go negative if they were already spent.
+  coins back; the balance can go negative if they were already spent. Winning a Stripe dispute
+  returns the coins it took, except any that were also refunded.
 - The web checkout leaves the page, so a run in progress is kept for an hour and comes back
   afterwards (`src/game/heldRun.ts`). `APP_URL` must be the same origin players play on.
 - The starter pack (`STARTER_PACK`) is sold once per account, as a first purchase only: the server
@@ -41,8 +42,8 @@ The packs and prices in `functions/src/catalog.ts` are **placeholders**. Change 
 
 5. `npm --prefix functions install`, then `npm run deploy:payments`.
 6. In Stripe, add a webhook to the deployed `stripeWebhook` URL for
-   `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`
-   and `charge.dispute.created`. Set `STRIPE_WEBHOOK_SECRET` to its `whsec_…` value and deploy
+   `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`,
+   `charge.dispute.created` and `charge.dispute.closed`. Set `STRIPE_WEBHOOK_SECRET` to its `whsec_…` value and deploy
    again.
 7. Add the game's domain to Firebase Authentication's authorised domains if it is not there.
 8. Build with `VITE_PAYMENTS_ENABLED=true` (for GitHub Pages, a repository variable of that
