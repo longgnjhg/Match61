@@ -4748,6 +4748,8 @@ test('Modals maintain dialog accessibility, mobile subtitles, crisp Close labels
       user: null,
       progress: createDefaultProgress(),
       authError: null,
+      paidCoins: 0,
+      onDeleteAccount: async () => true,
       onSignIn: () => {},
       onSignOut: () => {},
       onRefresh: () => {},

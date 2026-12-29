@@ -16,6 +16,11 @@ export const signInWithGoogle = async (): Promise<User | null> => firebaseCloud.
 
 export const signOutPlayer = async (): Promise<void> => firebaseCloud.signOutPlayer();
 
+export const confirmPlayerIdentity = async (): Promise<void> =>
+  firebaseCloud.confirmPlayerIdentity();
+
+export const deletePlayerAccount = async (): Promise<void> => firebaseCloud.deletePlayerAccount();
+
 export const fetchGlobalLeaderboard = (): Promise<LeaderboardEntry[]> =>
   firebaseCloud.fetchGlobalLeaderboard().catch(() => []);
 

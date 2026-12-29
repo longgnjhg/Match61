@@ -2,6 +2,8 @@ import type { TargetGuide } from './game/targetGuide';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
+  confirmPlayerIdentity,
+  deletePlayerAccount,
   fetchGlobalLeaderboard,
   fetchPlayerProfile,
   signInWithGoogle,
@@ -10,7 +12,7 @@ import {
   writeToCloud,
 } from './cloud';
 import { clearKeptRun, saveHeldRun, saveKeptRun, takeHeldRun, takeKeptRun, type HeldRun } from './game/heldRun';
-import { createCloudSync, describeSignInError } from './game/cloudSync';
+import { createCloudSync, describeDeleteError, describeSignInError } from './game/cloudSync';
 import { useCoinWallet } from './hooks/useCoinWallet';
 import { applyShopPurchase, splitCoinSpend } from './game/payments';
 import { PAYMENTS_ENABLED } from './store';
@@ -54,7 +56,7 @@ import {
 import { getLevelBonusCoins, getLevelById, getLevelDifficulty } from './game/levels';
 import { comebackSpecials, extendLosingStreak, undoLastLoss, type LosingStreak } from './game/comeback';
 import { haptics } from './game/haptics';
-import { claimSave } from './game/saveOwner';
+import { claimSave, releaseSave } from './game/saveOwner';
 import { createSharedSave } from './game/sharedSave';
 import { resolveGlobalShortcutAction } from './game/shortcuts';
 import {
@@ -820,7 +822,7 @@ function SugarCrestApp() {
         setAuthError(null);
         void openCloud(authUser);
       } else {
-        cloudSync.close();
+        void cloudSync.close();
       }
     });
     return unsub;
@@ -1758,6 +1760,26 @@ function SugarCrestApp() {
     setUser(null);
   }, []);
 
+  /** True once the account is gone. The progress stays on this device, without the player's name. */
+  const handleDeleteAccount = useCallback(async (): Promise<boolean> => {
+    setAuthError(null);
+    try {
+      await confirmPlayerIdentity();
+      // A save still on its way would bring the deleted profile back.
+      await cloudSync.close();
+      await deletePlayerAccount();
+    } catch (err) {
+      setAuthError(describeDeleteError(err));
+      if (user) void cloudSync.open(user.uid, user.displayName);
+      return false;
+    }
+    releaseSave();
+    setUser(null);
+    setProgress((prev) => ({ ...prev, displayName: createDefaultProgress().displayName }));
+    void refreshLeaderboard();
+    return true;
+  }, [cloudSync, refreshLeaderboard, user]);
+
   const handleUpdateDisplayName = useCallback(
     (newName: string) => {
       setProgress((prev) => {
@@ -2543,6 +2565,8 @@ function SugarCrestApp() {
             visualTheme={visualTheme}
             onSignIn={() => void handleSignIn()}
             onSignOut={() => void handleSignOut()}
+            paidCoins={paidCoins}
+            onDeleteAccount={handleDeleteAccount}
             onRefresh={() => void refreshLeaderboard()}
             onUpdateDisplayName={handleUpdateDisplayName}
             onClaimAchievement={handleClaimAchievement}

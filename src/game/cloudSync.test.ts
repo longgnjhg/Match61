@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createCloudSync, describeSignInError, type CloudWrite, type RemoteProfile } from './cloudSync';
+import { createCloudSync, describeDeleteError, describeSignInError, type CloudWrite, type RemoteProfile } from './cloudSync';
 import { createDefaultProgress } from './rewards';
 import type { PlayerProgress } from './types';
 
@@ -87,7 +87,7 @@ test('one account never receives what was waiting for another', async () => {
   const { sync, writes, profiles } = setup((uid) => new Promise((resolve) => (answers[uid] = resolve)));
   void sync.open('a', null);
   void sync.save(at(9), 'progress');
-  sync.close();
+  void sync.close();
   await sync.save(at(9), 'progress');
   const opened = sync.open('b', null);
   answers.a({ highestLevel: 70 });
@@ -102,4 +102,27 @@ test('closing the sign-in window is not an error, and others read as plain words
   assert.equal(describeSignInError({ code: 'auth/popup-closed-by-user' }), null);
   assert.match(describeSignInError({ code: 'auth/popup-blocked' }) ?? '', /pop-ups/);
   assert.doesNotMatch(describeSignInError(new Error('Firebase: Error (auth/x).')) ?? '', /Firebase/);
+});
+
+test('closing waits for a write under way, so nothing lands after an account is deleted', async () => {
+  const { sync, writes, state } = setup(async () => null);
+  await sync.open('a', null);
+  let finish = () => {};
+  state.write = () => new Promise((resolve) => (finish = resolve));
+  void sync.save(at(2), 'progress', 'leaderboard');
+  await new Promise((resolve) => setImmediate(resolve));
+  let closed = false;
+  const closing = sync.close().then(() => (closed = true));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(closed, false);
+  finish();
+  await closing;
+  // The leaderboard write that was still waiting is dropped.
+  assert.deepEqual(writes, [['progress', 2]]);
+});
+
+test('backing out of deleting an account is not an error', () => {
+  assert.equal(describeDeleteError({ code: 'auth/popup-closed-by-user' }), null);
+  assert.match(describeDeleteError({ code: 'auth/user-mismatch' }) ?? '', /different Google account/);
+  assert.match(describeDeleteError(new Error('x')) ?? '', /could not be deleted/);
 });

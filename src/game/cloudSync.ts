@@ -26,6 +26,7 @@ export function createCloudSync(backend: CloudBackend) {
   let loading: Promise<{ remote: RemoteProfile } | null> | null = null;
   let pending: { progress: PlayerProgress; actions: Set<CloudWrite> } | null = null;
   let draining = false;
+  let writing: Promise<unknown> = Promise.resolve();
 
   /** Reads the profile once per sign-in. Resolves to null when it could not be read. */
   function load(): Promise<{ remote: RemoteProfile } | null> {
@@ -66,7 +67,8 @@ export function createCloudSync(backend: CloudBackend) {
         const failed = new Set<CloudWrite>();
         for (const action of job.actions) {
           if (account !== owner) break;
-          await backend.write(job.progress, action).catch(() => failed.add(action));
+          writing = backend.write(job.progress, action).catch(() => failed.add(action));
+          await writing;
         }
         if (account === owner && failed.size > 0) {
           // Saves made meanwhile are newer, so only the names of the failed writes carry over.
@@ -93,10 +95,12 @@ export function createCloudSync(backend: CloudBackend) {
       }
       return load();
     },
-    close(): void {
+    /** Drops what is unsent. Resolves once no write is under way either. */
+    async close(): Promise<void> {
       account = null;
       loading = null;
       pending = null;
+      await writing;
     },
     /** Does nothing while signed out. */
     save(progress: PlayerProgress, ...actions: CloudWrite[]): Promise<void> {
@@ -125,5 +129,21 @@ export function describeSignInError(error: unknown): string | null {
       return 'No connection. Check your internet and try again.';
     default:
       return 'Unable to sign in with Google right now.';
+  }
+}
+
+/** What to tell the player when their account could not be deleted. Null when they backed out. */
+export function describeDeleteError(error: unknown): string | null {
+  switch ((error as { code?: unknown } | null)?.code) {
+    case 'auth/user-mismatch':
+      return 'That is a different Google account. Choose the one you are signed in with.';
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+    case 'auth/user-cancelled':
+    case 'auth/popup-blocked':
+    case 'auth/network-request-failed':
+      return describeSignInError(error);
+    default:
+      return 'Your account could not be deleted. Check your connection and try again.';
   }
 }

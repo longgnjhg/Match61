@@ -1,10 +1,12 @@
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import {
   connectAuthEmulator,
+  deleteUser,
   getAuth,
   signInAnonymously,
   GoogleAuthProvider,
   onAuthStateChanged,
+  reauthenticateWithPopup,
   signInWithPopup,
   signOut,
   type User,
@@ -12,6 +14,7 @@ import {
 import {
   collection,
   connectFirestoreEmulator,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -210,6 +213,29 @@ export async function signInWithGoogle(): Promise<User | null> {
 
 export async function signOutPlayer(): Promise<void> {
   await signOut(auth);
+}
+
+/** Has the player sign in once more. Google only lets a recent sign-in delete an account. */
+export async function confirmPlayerIdentity(): Promise<void> {
+  requireOnline();
+  if (!auth.currentUser) throw new Error('Not signed in.');
+  await reauthenticateWithPopup(auth.currentUser, googleProvider);
+}
+
+/**
+ * Deletes the leaderboard entry, the cloud save and then the account, which also signs out.
+ * The account goes last, as nothing else may delete the other two: a failure can be tried again.
+ */
+export async function deletePlayerAccount(): Promise<void> {
+  requireOnline();
+  const user = auth.currentUser;
+  if (!user) throw new Error('Not signed in.');
+  const firestore = resolveDb();
+  if (!firestore) throw new Error('Firestore is unavailable.');
+  for (const path of ['leaderboard', 'players']) {
+    await withNetworkRetry(() => deleteDoc(doc(firestore, path, user.uid)));
+  }
+  await deleteUser(user);
 }
 
 export async function fetchGlobalLeaderboard(): Promise<LeaderboardEntry[]> {

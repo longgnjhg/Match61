@@ -37,3 +37,12 @@ export function claimSave(saveKey: string, uid: string, store: Store = localStor
     return false;
   }
 }
+
+/** The account is gone: its save stays here as a guest's, for whoever signs in next. */
+export function releaseSave(store: Store = localStorage): void {
+  try {
+    store.removeItem(OWNER_KEY);
+  } catch {
+    // Storage is blocked, so there was no owner to forget.
+  }
+}
