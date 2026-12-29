@@ -485,8 +485,8 @@ export const SHOP_ITEMS: ShopItem[] = [
   {
     id: 'royalBundle',
     name: 'Royal Crest Bundle',
-    description: 'Restock +1 of every single booster for far less than buying them one by one.',
-    price: 975,
+    description: 'Restock +1 of every single booster for less than buying them one by one.',
+    price: 1290,
     grants: {
       hammer: 1,
       colorBomb: 1,
