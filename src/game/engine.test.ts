@@ -1142,14 +1142,14 @@ test('Booster Shop purchases and +5 Extra Moves continue validate coins and upda
   assert.equal(boughtHammer!.updated.coins, 300);
   assert.equal(boughtHammer!.updated.boosters.hammer, start.boosters.hammer + 1);
 
-  // Royal bundle costs 975 coins -> rejected when only 300 coins left
+  // Royal bundle costs 1290 coins -> rejected when only 300 coins left
   assert.equal(purchaseShopItem(boughtHammer!.updated, 'royalBundle'), null);
 
-  // With 1200 coins, Royal bundle grants +1 of all 5 boosters
-  const rich = { ...start, coins: 1200 };
+  // With 1500 coins, Royal bundle grants +1 of all 5 boosters
+  const rich = { ...start, coins: 1500 };
   const boughtBundle = purchaseShopItem(rich, 'royalBundle');
   assert.ok(boughtBundle !== null);
-  assert.equal(boughtBundle!.updated.coins, 225);
+  assert.equal(boughtBundle!.updated.coins, 210);
   assert.equal(boughtBundle!.updated.boosters.hammer, start.boosters.hammer + 1);
   assert.equal(boughtBundle!.updated.boosters.colorBomb, start.boosters.colorBomb + 1);
   assert.equal(boughtBundle!.updated.boosters.stripeBrush, start.boosters.stripeBrush + 1);
@@ -1796,7 +1796,7 @@ test('Candy UFO booster targets priority tiles safely, drops & detonates 3 Wrapp
   assert.equal(boughtUfo!.updated.coins, start.coins - 420);
   assert.equal(boughtUfo!.updated.boosters.candyUfo, start.boosters.candyUfo + 1);
 
-  const rich = { ...start, coins: 1200 };
+  const rich = { ...start, coins: 1500 };
   const bundle = purchaseShopItem(rich, 'royalBundle');
   assert.equal(bundle!.updated.boosters.candyUfo, start.boosters.candyUfo + 1);
 

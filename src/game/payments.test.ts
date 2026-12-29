@@ -55,7 +55,7 @@ test('the shop points at the cheapest pack that covers the gap, not the dearest'
 
 test('the bundle advertises the saving it really gives', () => {
   const bundle = SHOP_ITEMS.find((item) => item.id === 'royalBundle')!;
-  // 975 against 1,720 for the six boosters one by one.
-  assert.equal(bundleSaving(bundle), 43);
+  // 1,290 against 1,720 for the six boosters one by one.
+  assert.equal(bundleSaving(bundle), 25);
   assert.equal(bundleSaving(SHOP_ITEMS.find((item) => item.id === 'hammer')!), 0);
 });
