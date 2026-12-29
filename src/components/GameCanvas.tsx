@@ -1488,7 +1488,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
       cols: number,
       lessonPanel = 0,
     ): BoardMetrics => {
-      const insets = measureHudLayoutInsets(w, h);
+      let insets = measureHudLayoutInsets(w, h);
       let metrics = computeBoardMetrics(w, h, rows, cols, lessonPanel, insets);
       if (typeof document !== 'undefined') {
         const nextBottomOffset = `${computeHudBottomOffset(metrics.cellSize)}px`;
@@ -1497,8 +1497,13 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
           document.documentElement.style.setProperty('--hud-bottom-offset', nextBottomOffset);
           const updatedInsets = measureHudLayoutInsets(w, h);
           if (updatedInsets) {
+            insets = updatedInsets;
             metrics = computeBoardMetrics(w, h, rows, cols, lessonPanel, updatedInsets);
           }
+        }
+        // Lesson cards rest on the dock (.practice-coach in index.css), wherever it ends up.
+        if (insets?.bottom) {
+          document.documentElement.style.setProperty('--hud-dock-top', `${Math.ceil(insets.bottom)}px`);
         }
       }
       return metrics;

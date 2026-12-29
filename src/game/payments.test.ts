@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { applyShopPurchase, COIN_PACKS, packBonuses, smallestPackFor, splitCoinSpend, STARTER_PACK } from './payments';
-import { SHOP_ITEMS } from './rewards';
+import { bundleSaving, SHOP_ITEMS } from './rewards';
 import type { PlayerProgress } from './types';
 
 const progress = (coins: number) =>
@@ -51,4 +51,11 @@ test('the shop points at the cheapest pack that covers the gap, not the dearest'
   assert.equal(smallestPackFor(120, true), 'coins_1000');
   assert.equal(smallestPackFor(0), null);
   assert.equal(smallestPackFor(99999), null);
+});
+
+test('the bundle advertises the saving it really gives', () => {
+  const bundle = SHOP_ITEMS.find((item) => item.id === 'royalBundle')!;
+  // 975 against 1,720 for the six boosters one by one.
+  assert.equal(bundleSaving(bundle), 43);
+  assert.equal(bundleSaving(SHOP_ITEMS.find((item) => item.id === 'hammer')!), 0);
 });

@@ -4783,7 +4783,9 @@ export function computeBoardMetrics(
 
 /** Lesson panels sit above the dock on phones and tablets, and beside the board on wide screens. */
 export function lessonPanelReserve(viewportW: number): number {
-  return viewportW < 1024 ? 104 : 0;
+  if (viewportW >= 1024) return 0;
+  // From 640px the card also shows a tip, which makes it taller.
+  return viewportW < 640 ? 104 : 156;
 }
 
 export function lerpBoardMetrics(from: BoardMetrics, to: BoardMetrics, uRaw: number): BoardMetrics {
