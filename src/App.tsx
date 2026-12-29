@@ -54,6 +54,7 @@ import {
 import { getLevelBonusCoins, getLevelById, getLevelDifficulty } from './game/levels';
 import { comebackSpecials, extendLosingStreak, undoLastLoss, type LosingStreak } from './game/comeback';
 import { haptics } from './game/haptics';
+import { createSharedSave } from './game/sharedSave';
 import { resolveGlobalShortcutAction } from './game/shortcuts';
 import {
   getTutorialForLevel,
@@ -69,6 +70,7 @@ import {
 import {
   buildCustomLevelConfig,
   createDraftFromTemplate,
+  CUSTOM_LEVELS_STORAGE_KEY,
   decodeCustomLevelCode,
   deleteSavedCustomLevel,
   loadSavedCustomLevels,
@@ -741,14 +743,20 @@ function SugarCrestApp() {
   }, [graphicsSettings]);
 
   // Persist local progress whenever it changes
+  const [sharedProgress] = useState(() => createSharedSave(STORAGE_KEY));
   useEffect(() => {
     saveProgressLocally(progress);
-  }, [progress]);
+    sharedProgress.saved();
+  }, [progress, sharedProgress]);
+  useEffect(() => sharedProgress.watch(() => setProgress(loadSavedProgress())), [sharedProgress]);
 
   // Persist saved custom workshop levels
+  const [sharedLevels] = useState(() => createSharedSave(CUSTOM_LEVELS_STORAGE_KEY));
   useEffect(() => {
     saveCustomLevels(savedCustomLevels);
-  }, [savedCustomLevels]);
+    sharedLevels.saved();
+  }, [savedCustomLevels, sharedLevels]);
+  useEffect(() => sharedLevels.watch(() => setSavedCustomLevels(loadSavedCustomLevels())), [sharedLevels]);
 
   const refreshLeaderboard = useCallback(async () => {
     setLeaderboardLoading(true);
