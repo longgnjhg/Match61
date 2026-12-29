@@ -198,6 +198,7 @@ test('redesigned soundEngine voices including playUiPreviewDemo execute safely w
     soundEngine.playSwap(0, { dx: -1, dy: 0, rejected: true });
     assert.deepEqual(starts, [now, now], 'A rejected swipe has two pitch glides and no landing note');
     assert.deepEqual(pans.slice(0, 3), [0.26, 0, 0]);
+    now++;
     pans.length = 0;
     soundEngine.playSwap(0, { dx: 1, dy: 0, durationSec: 0.16 });
     assert.deepEqual(pans.slice(0, 6), [-0.26, 0, 0.26, 0.26, 0, -0.26]);

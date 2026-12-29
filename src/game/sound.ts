@@ -7,6 +7,7 @@
 // - 5 physical material obstacle resonators + dedicated electric arc & aerodynamic stripe-slice engines
 // - Sample-accurate 8-bar (128-step) humanized swing adaptive soundtrack with detuned stereo Rhodes pads
 
+import { ANIMATION_SPEED_SCALE, SHUFFLE_GLIDE_SECONDS } from './animation';
 import { HAMMER_STRIKE_DELAY } from './practicalEffects';
 import {
   classifyComboFoley,
@@ -223,7 +224,6 @@ const SFX_KIND_CATEGORY: Record<string, SfxCategory> = {
   'level-select': 'ui',
   'candy-select': 'ui',
   'tile-hover': 'ui',
-  'candy-land': 'ui',
   swap: 'ui',
   'invalid-swap': 'ui',
   'wheel-tick': 'ui',
@@ -284,7 +284,6 @@ const SFX_KIND_TRIM_DB: Readonly<Record<string, number>> = {
   'level-select': 1,
   'candy-select': 9,
   'tile-hover': 7,
-  'candy-land': 9,
   swap: 6.5,
   'swap-queued': 7,
   'wheel-tick': 14,
@@ -370,7 +369,26 @@ export function softenNoiseHz(hz: number): number {
 /** A match and a blast closer together than this are one event to the player. */
 const BLAST_HANDOVER_SECONDS = 0.08;
 
-export const MAX_CONCURRENT_AUDIO_EFFECTS = 3;
+/** Room for a busy move to be heard in full without turning into noise. */
+export const MAX_CONCURRENT_AUDIO_EFFECTS = 4;
+
+/** Taps and hovers step aside sooner, so they never crowd a busy moment. */
+const MAX_BEFORE_QUIET_EFFECTS_YIELD = 3;
+
+/** One sound asked for twice within this time is one event; two copies would only play louder. */
+const REPEAT_WINDOW_MS = 30;
+
+/** How much overtone each soft blocker gets, so that all blockers come out alike on a phone. */
+const PHONE_BODY_LEVEL = { shell: 0.38, dense: 0.36, pillow: 0.34 } as const;
+
+/**
+ * A shuffle's run of notes climbs while the candies glide and the taps fall as they arrive:
+ * the far corner sets off a tenth of a second (at game speed) after the near one.
+ */
+const SHUFFLE_GLIDE = SHUFFLE_GLIDE_SECONDS / ANIMATION_SPEED_SCALE;
+const SHUFFLE_RUN_STEP = SHUFFLE_GLIDE / 11;
+const SHUFFLE_LAND_FROM = SHUFFLE_GLIDE * 0.85;
+const SHUFFLE_LAND_STEP = 0.1 / ANIMATION_SPEED_SCALE / 4;
 
 /** Different blocker materials that may crack together; leaves voices free for the match itself. */
 const MAX_OBSTACLE_BURST_LAYERS = 3;
@@ -407,13 +425,13 @@ const RING_OUT_FROM = 0.7;
 function heldPriority(slot: ActiveSfxSlot, nowMs: number): number {
   const ringingOut = nowMs >= slot.startMs + (slot.endMs - slot.startMs) * RING_OUT_FROM;
   return ringingOut && slot.priority < SFX_PRIORITY.FANFARE
-    ? Math.min(slot.priority, SFX_PRIORITY.GAMEPLAY)
+    ? Math.min(slot.priority, SFX_PRIORITY.TICK)
     : slot.priority;
 }
 
 /**
- * Enforces a strict concurrency ceiling of MAX_CONCURRENT_AUDIO_EFFECTS simultaneous SFX.
- * Expired sounds are pruned automatically; if full, only strictly higher-priority SFX can
+ * Enforces a strict concurrency ceiling of MAX_CONCURRENT_AUDIO_EFFECTS simultaneous SFX, and a
+ * lower one for UI and ambient sounds. Expired sounds are pruned automatically; if full, only strictly higher-priority SFX can
  * smoothly voice-steal the lowest-priority/oldest active slot. A sound that is ringing out
  * counts as low priority, so a quick run of blasts keeps every hit.
  */
@@ -456,9 +474,16 @@ export class SfxConcurrencyLimiter {
     this.slots = [];
   }
 
+  private hasRoom(priority: number): boolean {
+    const limit = priority <= SFX_PRIORITY.UI
+      ? Math.min(this.maxConcurrent, MAX_BEFORE_QUIET_EFFECTS_YIELD)
+      : this.maxConcurrent;
+    return this.slots.length < limit;
+  }
+
   canAcquire(priority: number, nowMs: number): boolean {
     this.prune(nowMs);
-    if (this.slots.length < this.maxConcurrent) return true;
+    if (this.hasRoom(priority)) return true;
     for (let i = 0; i < this.slots.length; i++) {
       if (priority > heldPriority(this.slots[i], nowMs)) return true;
     }
@@ -474,7 +499,7 @@ export class SfxConcurrencyLimiter {
   ): ActiveSfxSlot | null {
     this.prune(nowMs);
     const safeDur = Math.max(10, durationMs);
-    if (this.slots.length < this.maxConcurrent) {
+    if (this.hasRoom(priority)) {
       const slot: ActiveSfxSlot = {
         id: this.nextId++,
         kind,
@@ -1308,7 +1333,8 @@ class SoundEngine {
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
     }
-    if (this.ctx.state === 'suspended') {
+    // iPhones report 'interrupted' after a call or Siri, which TypeScript does not list
+    if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') {
       this.ctx.resume().catch(() => {});
     }
     if (!this.masterGain || !this.sfxBus || !this.punchBus || !this.musicBus || !this.musicDuckGain) {
@@ -1561,6 +1587,9 @@ class SoundEngine {
     const nowMs = now * 1000;
 
     if (!this.sfxLimiter.canAcquire(priority, nowMs)) {
+      return null;
+    }
+    if (this.sfxLimiter.getActiveSlots().some((slot) => slot.kind === kind && nowMs - slot.startMs < REPEAT_WINDOW_MS)) {
       return null;
     }
 
@@ -2388,6 +2417,14 @@ class SoundEngine {
     this.routeToBus(ctx, thumpGain, punchBus, pan * 0.4, spec.reverb * 0.25, reverbBus, this.sfxVolume);
     thump.start(startTime);
     thump.stop(startTime + spec.durationSec * 0.78 + 0.02);
+
+    // The softer, lower blockers all but vanish on a phone without their overtones
+    if (spec.family !== 'crystal' && spec.family !== 'gel') {
+      this.playPhoneBody(ctx, sfxBus, reverbBus, startTime, pan, {
+        fromHz: spec.thumpHz * 3 * v.pitchMul, toHz: spec.thumpHz * 1.9, glideSec: 0.1,
+        durationSec: spec.durationSec * 0.74, level: PHONE_BODY_LEVEL[spec.family] * v.gainMul,
+      });
+    }
 
     // 4. 3 tuned modal partials defining material character (crisp up to 4800 Hz for genuine glass/shell shimmer)
     spec.modes.forEach((mode, idx) => {
@@ -3588,21 +3625,6 @@ class SoundEngine {
     }
   }
 
-  private lastLandSoundMs = 0;
-
-  /** Soft wooden patter as candies drop into place; one tap at most per few frames, never over anything else. */
-  playCandyLand(col = 3, cols = 7, impact = 0.6): void {
-    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    if (nowMs - this.lastLandSoundMs < 45) return;
-    this.lastLandSoundMs = nowMs;
-    const audio = this.beginSfxEffect('candy-land', 60, SFX_PRIORITY.AMBIENT);
-    if (!audio) return;
-    const { ctx, sfx, reverb } = audio;
-    const step = Math.max(0, Math.min(4, Math.round(col) % 5));
-    const level = 0.022 + 0.026 * Math.max(0, Math.min(1, impact));
-    this.playMarimba(ctx, sfx, reverb, DIATONIC_CASCADE_LADDER[step] * this.getSfxScale(), ctx.currentTime, 0.055, level, colToStereoPan(col, cols), 0.08);
-  }
-
   playObjectiveCollect(pan = 0): void {
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (nowMs - this.lastObjTickMs < 52) return;
@@ -4175,26 +4197,38 @@ class SoundEngine {
     tone.start(time);
     tone.stop(end + 0.02);
 
-    // Phone speakers cannot play a tone this deep. Its overtones, which they can, let the ear fill it in.
+    this.playPhoneBody(ctx, sfx, reverb, time, pan, {
+      fromHz: 114 * pitch * v.pitchMul, toHz: 44 * pitch, glideSec: 0.18 * size, durationSec: 0.27 * size, level: peak * 1.1,
+    });
+    this.playFilteredNoise(ctx, sfx, time, 0.2 * size, 'lowpass', 1100 * pitch, 650, 0.6, peak * 2.6, pan, 0.06, reverb);
+  }
+
+  /** Phone speakers cannot play a deep tone. Its overtones, which they can, let the ear fill it in. */
+  private playPhoneBody(
+    ctx: AudioContext, sfx: AudioNode, reverb: AudioNode | null, time: number, pan: number,
+    { fromHz, toHz, glideSec, durationSec, level }: {
+      fromHz: number; toHz: number; glideSec: number; durationSec: number; level: number;
+    },
+  ): void {
+    const end = time + durationSec;
     const overtones = ctx.createOscillator();
     const band = ctx.createBiquadFilter();
-    const overGain = ctx.createGain();
+    const gain = ctx.createGain();
     overtones.type = 'sawtooth';
-    overtones.frequency.setValueAtTime(114 * pitch * v.pitchMul, time);
-    overtones.frequency.exponentialRampToValueAtTime(44 * pitch, time + 0.18 * size);
+    overtones.frequency.setValueAtTime(fromHz, time);
+    overtones.frequency.exponentialRampToValueAtTime(toHz, time + glideSec);
     band.type = 'bandpass';
     band.Q.setValueAtTime(0.8, time);
     band.frequency.setValueAtTime(620, time);
     band.frequency.exponentialRampToValueAtTime(380, end);
-    overGain.gain.setValueAtTime(0.0001, time);
-    overGain.gain.linearRampToValueAtTime(peak * 1.1, time + 0.003);
-    overGain.gain.exponentialRampToValueAtTime(0.0001, end);
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.linearRampToValueAtTime(level, time + 0.003);
+    gain.gain.exponentialRampToValueAtTime(0.0001, end);
     overtones.connect(band);
-    band.connect(overGain);
-    this.routeToBus(ctx, overGain, sfx, pan, 0.05, reverb, this.sfxVolume);
+    band.connect(gain);
+    this.routeToBus(ctx, gain, sfx, pan, 0.05, reverb, this.sfxVolume);
     overtones.start(time);
     overtones.stop(end + 0.02);
-    this.playFilteredNoise(ctx, sfx, time, 0.2 * size, 'lowpass', 1100 * pitch, 650, 0.6, peak * 2.6, pan, 0.06, reverb);
   }
 
   playLaser(pan = 0): void {
@@ -4436,30 +4470,40 @@ class SoundEngine {
     });
   }
 
+  /** Soft taps as the shuffled candies reach their new cells, from one corner of the board to the other. */
+  private playShuffleLanding(ctx: AudioContext, sfx: AudioNode, reverb: AudioNode | null, now: number, level: number): void {
+    const scale = this.getSfxNoteScale();
+    [523.25, 659.25, 587.33, 783.99, 1046.5].forEach((hz, i) => {
+      this.playMarimba(ctx, sfx, reverb, hz * scale, now + SHUFFLE_LAND_FROM + i * SHUFFLE_LAND_STEP, i === 4 ? 0.2 : 0.09,
+        level * (i === 4 ? 1.25 : 1), -0.4 + i * 0.2, 0.2);
+    });
+  }
+
   playShuffle(): void {
-    const audio = this.beginSfxEffect('shuffle', 400, SFX_PRIORITY.MATCH);
+    const audio = this.beginSfxEffect('shuffle', 700, SFX_PRIORITY.MATCH);
     if (!audio) return;
     const { ctx, sfx, reverb } = audio;
     const now = ctx.currentTime;
     const scale = this.getSfxNoteScale();
 
     // Velvet stereo candy-tumble sweep + wooden clatter beneath the ascending chimes
-    this.playFilteredNoise(ctx, sfx, now, 0.22, 'bandpass', 780, 2900, 1.25, 0.078, -0.35, 0.24, reverb);
-    this.playFilteredNoise(ctx, sfx, now + 0.12, 0.2, 'bandpass', 2600, 920, 1.35, 0.068, 0.35, 0.24, reverb);
+    this.playFilteredNoise(ctx, sfx, now, 0.34, 'bandpass', 780, 2900, 1.25, 0.078, -0.35, 0.24, reverb);
+    this.playFilteredNoise(ctx, sfx, now + 0.2, 0.34, 'bandpass', 2600, 920, 1.35, 0.068, 0.35, 0.24, reverb);
 
     const notes = [329.63, 392.0, 440.0, 493.88, 523.25, 587.33, 659.25, 783.99];
     notes.forEach((n, idx) => {
       const pan = ((idx / (notes.length - 1)) * 2 - 1) * 0.58;
-      this.playAcousticChime(ctx, sfx, reverb, n * scale, now + idx * 0.026, 0.16, 0.068, {
+      this.playAcousticChime(ctx, sfx, reverb, n * scale, now + idx * SHUFFLE_RUN_STEP, 0.16, 0.068, {
         pan,
         reverb: 0.28,
         delay: idx >= 4 ? 0.12 : 0,
         brightness: 1.0,
       });
       if (idx % 2 === 0) {
-        this.playMarimba(ctx, sfx, reverb, n * scale, now + idx * 0.028, 0.08, 0.044, pan, 0.14);
+        this.playMarimba(ctx, sfx, reverb, n * scale, now + idx * SHUFFLE_RUN_STEP, 0.08, 0.044, pan, 0.14);
       }
     });
+    this.playShuffleLanding(ctx, sfx, reverb, now, 0.062);
   }
 
   // --- Celebratory Fanfares, Fireworks, Rewards & Arcade Cues ---
@@ -4688,6 +4732,8 @@ class SoundEngine {
       brightness: urgent ? 1.08 : 0.88,
       pitchBend: urgent ? 1.08 : 0.94,
     });
+    // A wooden clock tick that a small speaker carries over the music
+    this.playMarimba(ctx, sfx, reverb, baseFreq * 2, now, 0.07, urgent ? 0.09 : 0.1, 0, 0.12);
     if (urgent) {
       const pulse = ctx.createOscillator();
       const pGain = ctx.createGain();
@@ -4963,8 +5009,9 @@ class SoundEngine {
 
     if (boosterId === 'lollipop' || boosterId === 'hammer') {
       // The swing, then a woody thwack and candy shatter as the mallet lands
-      const hit = now + HAMMER_STRIKE_DELAY;
-      this.playSwell(ctx, sfx, reverb, now, HAMMER_STRIKE_DELAY, 1180, 0.32, pan);
+      const swing = HAMMER_STRIKE_DELAY / ANIMATION_SPEED_SCALE;
+      const hit = now + swing;
+      this.playSwell(ctx, sfx, reverb, now, swing, 1180, 0.32, pan);
       this.playBoom(ctx, sfx, reverb, hit, pan, { level: 0.14, size: 0.85 });
       this.playFilteredNoise(ctx, punch, hit, 0.045, 'bandpass', 1800, 620, 2.0, 0.11, pan, 0.18, reverb);
       this.playMarimba(ctx, sfx, reverb, 392.0 * scale, hit, 0.15, 0.088, pan, 0.18);
@@ -5372,6 +5419,11 @@ class SoundEngine {
     this.routeToBus(ctx, gain, punch, 0, 0.14, reverb, this.sfxVolume);
     osc.start(now);
     osc.stop(now + 0.28);
+    if (!heavy) {
+      this.playPhoneBody(ctx, sfx, reverb, now, 0, {
+        fromHz: 480 * scale, toHz: 260 * scale, glideSec: 0.12, durationSec: 0.17, level: 0.42,
+      });
+    }
     this.playCrackleBurst(ctx, sfx, now + 0.008, heavy ? 0.14 : 0.09, 3200, 1.5, heavy ? 0.135 : 0.088, 0, 0.24, reverb);
     this.playAcousticChime(ctx, sfx, reverb, (heavy ? 311.13 : 261.63) * scale, now + 0.01, heavy ? 0.22 : 0.14, heavy ? 0.068 : 0.044, {
       pan: heavy ? -0.18 : 0,
@@ -5484,7 +5536,7 @@ class SoundEngine {
 
   /** Airy pentatonic harp glissando with gentle wind-chime breeze for serene free shuffles in Zen Sugar Garden. */
   playZenShuffle(): void {
-    const audio = this.beginSfxEffect('zen-shuffle', 320, SFX_PRIORITY.UI, 'ui');
+    const audio = this.beginSfxEffect('zen-shuffle', 700, SFX_PRIORITY.GAMEPLAY, 'ui');
     if (!audio) return;
     const { ctx, sfx, reverb } = audio;
     const now = ctx.currentTime;
@@ -5492,13 +5544,14 @@ class SoundEngine {
     this.playFilteredNoise(ctx, sfx, now, 0.36, 'bandpass', 1100, 3200, 1.1, 0.036, -0.25, 0.42, reverb);
     const pentatonic = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
     pentatonic.forEach((hz, idx) => {
-      this.playAcousticChime(ctx, sfx, reverb, hz * scale, now + idx * 0.042, 0.3, 0.058, {
+      this.playAcousticChime(ctx, sfx, reverb, hz * scale, now + idx * SHUFFLE_RUN_STEP * 1.3, 0.3, 0.058, {
         pan: -0.35 + idx * 0.14,
         reverb: 0.46,
         delay: idx >= 3 ? 0.16 : 0,
         brightness: 0.96,
       });
     });
+    this.playShuffleLanding(ctx, sfx, reverb, now, 0.04);
   }
 }
 

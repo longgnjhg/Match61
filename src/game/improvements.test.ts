@@ -190,6 +190,9 @@ import {
   computeSelectSpringImpulse,
   computeSpecialKineticAura,
   computeSpecialShockwavePush,
+  stepDampedSpring,
+  computeLandingBounce,
+  squashVelocity,
   computeSwapArcState,
   computeSwapSettleSpring,
   computeSwapSilkProfile,
@@ -7034,4 +7037,34 @@ test('falling candies straighten before impact without changing speed', () => {
   assert.equal(contact.stretchY, 1);
   assert.equal(contact.airTiltRad, 0);
   assert.equal(contact.speedNorm, air.speedNorm);
+});
+
+test('a landing and a passing swap change size smoothly, frame by frame', () => {
+  // The scale spring as the board runs it, at 60 frames a second
+  const spring = (velocity: number) => {
+    const sizes = [1];
+    let v = velocity;
+    for (let i = 0; i < 40; i++) {
+      const step = stepDampedSpring(sizes[i], v, 1, 360, 19.5, 0.8 / 60, 0.2, 1.62);
+      sizes.push(step.value);
+      v = step.velocity;
+    }
+    return sizes;
+  };
+  const biggestStep = (sizes: number[]) => Math.max(...sizes.slice(1).map((x, i) => Math.abs(x - sizes[i])));
+  const landing = spring(computeLandingBounce(0.9).scaleVx);
+  assert.ok(biggestStep(landing) < 0.09, `landing step ${biggestStep(landing)}`);
+  assert.ok(Math.max(...landing) > 1.13 && Math.max(...landing) < 1.2, 'and still squashes well');
+  assert.ok(Math.abs(Math.max(...spring(squashVelocity(0.1))) - 1.1) < 0.015);
+
+  for (const combo of [false, true]) {
+    const sizes: number[] = [];
+    for (let u = 0; u < 1; u += 0.8 / 60 / swapDuration(combo)) {
+      sizes.push(computeSwapArcState(u, { row: 0, col: 0 }, { row: 0, col: 1 }, combo).lead.scaleX);
+    }
+    // Stretch out, then back: no flicker of extra turns
+    const turns = sizes.slice(2).filter((x, i) => (x - sizes[i + 1]) * (sizes[i + 1] - sizes[i]) < 0).length;
+    assert.ok(turns <= 2, `turns ${turns}: ${sizes}`);
+    assert.ok(biggestStep([...sizes, 1]) < 0.13, `swap step ${sizes}`);
+  }
 });

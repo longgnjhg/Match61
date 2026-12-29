@@ -15,6 +15,9 @@ export const LIGHTNING_BOLT_START_SCALE = 0.7;
 export const LIGHTNING_BOLT_THICKNESS_SCALE = 0.6;
 export const COLOR_BOMB_LIGHTNING_THICKNESS_SCALE = 1.0;
 
+/** Size of every bolt on the board, its glow and its bends, next to the full-size design. */
+export const BOARD_BOLT_SIZE = 0.55;
+
 /** Rainbow bolts step through this many hues so glow sprites stay cacheable. */
 export const RAINBOW_STEPS = 30;
 

@@ -308,6 +308,19 @@ export function stepDampedSpring(
   return { value: x, velocity: v, settled: false };
 }
 
+/** Push on a candy's scale spring per unit of squash it should reach at its fullest. */
+const SQUASH_PUSH = 42;
+/** The hardest push, a squash of about 0.28; blasts that overlap would otherwise flatten a candy. */
+const MAX_SQUASH_PUSH = 12;
+
+/**
+ * The scale velocity that carries a candy to `squash` over the next few frames. Setting the size
+ * itself instead would show as a jump.
+ */
+export function squashVelocity(squash: number, velocity = 0): number {
+  return Math.max(-MAX_SQUASH_PUSH, Math.min(MAX_SQUASH_PUSH, velocity + squash * SQUASH_PUSH));
+}
+
 export interface GravityFallResult {
   y: number;
   velocity: number;
@@ -374,31 +387,21 @@ export function stepGravityFall(
 }
 
 export interface LandingBounceResult {
-  scaleX: number;
-  scaleY: number;
   scaleVx: number;
   scaleVy: number;
-  dipY: number;
   dipVy: number;
 }
 
 /**
- * Volume-preserving touchdown jelly bounce scaled by fall impact norm [0..1].
- * Produces crisp elastic squash on touchdown with buoyant vertical micro-rebound.
+ * Volume-preserving touchdown jelly bounce scaled by fall impact norm [0..1]: the candy presses
+ * wide and low into its cell and springs back. It only pushes, so the squash grows from the contact.
  */
 export function computeLandingBounce(impactNormRaw: number): LandingBounceResult {
   const impact = Math.max(0.15, Math.min(1, impactNormRaw));
-  // Start the squash at contact and let spring velocity finish the compression.
-  const squash = 0.16 * impact;
-  const scaleX = 1 + squash;
-  const scaleY = 1 / (1 + squash * 1.04);
   return {
-    scaleX,
-    scaleY,
-    scaleVx: 3.4 * impact,
-    scaleVy: -2.85 * impact,
-    dipY: (1 - scaleY) * 0.42,
-    dipVy: -1.45 * impact,
+    scaleVx: squashVelocity(0.19 * impact),
+    scaleVy: squashVelocity(-0.17 * impact),
+    dipVy: 1.2 * impact,
   };
 }
 
@@ -461,7 +464,7 @@ export function swapDuration(combo: boolean): number {
 
 /**
  * Tactile springy over-under swap choreography:
- * 1) Brief takeoff coil (u < 0.16)
+ * 1) Slight takeoff coil (u < 0.28)
  * 2) Lively over-under arc with travel stretch & clear foreground/background depth
  * 3) Expressive back-out spring overshoot (u in [0.64, 0.98]) that snaps cleanly to 1.0 at u = 1
  */
@@ -484,12 +487,10 @@ export function computeSwapArcState(
   const isHoriz = from.row === to.row;
   const dirSign = isHoriz ? Math.sign(to.col - from.col) || 1 : Math.sign(to.row - from.row) || 1;
 
-  // Brief takeoff coil (u < 0.16), energetic travel stretch mid-flight, and crisp arrival catch-squash (u > 0.78)
-  const takeoffCoil = u < 0.16 ? Math.sin((u / 0.16) * Math.PI) ** 2 * 0.095 : 0;
+  // Slight takeoff coil, then travel stretch mid-flight. The squash on arrival is the settle spring's.
+  const takeoffCoil = u < 0.28 ? Math.sin((u / 0.28) * Math.PI) ** 2 * 0.05 : 0;
   const travelStretch = Math.pow(arcEnv, 1.2) * (isCombo ? 0.16 : 0.13);
-  const catchSquash =
-    u > 0.78 && u < 1 ? Math.sin(((u - 0.78) / 0.22) * Math.PI) ** 2 * (isCombo ? 0.14 : 0.105) : 0;
-  const netAxisStretch = travelStretch - takeoffCoil - catchSquash;
+  const netAxisStretch = travelStretch - takeoffCoil;
 
   const leadScale = 1 + arcEnv * (isCombo ? 0.22 : 0.185);
   const partnerScale = 1 - arcEnv * (isCombo ? 0.125 : 0.115);
@@ -1708,7 +1709,6 @@ export function stepDiagonalSlide(
 export interface ColumnCompressionWave {
   scaleXDelta: number;
   scaleYDelta: number;
-  scaleVelKick: number;
   shearRotKick: number;
 }
 
@@ -1729,7 +1729,6 @@ export function computeColumnCompressionWave(
   return {
     scaleXDelta: cushion,
     scaleYDelta: -cushion * 0.92,
-    scaleVelKick: 0.85 * impact * velGain,
     shearRotKick: (tierOffset % 2 === 1 ? 1 : -1) * 0.055 * impact * velGain,
   };
 }

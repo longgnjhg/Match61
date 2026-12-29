@@ -101,7 +101,7 @@ test('a lesson panel never overlaps the board on phones, and closing it glides b
 });
 
 test('everyday sounds are lifted and blasts are not', () => {
-  for (const kind of ['swap', 'candy-land', 'low-moves-tick', 'objective-collect']) {
+  for (const kind of ['swap', 'low-moves-tick', 'objective-collect']) {
     assert.ok(sfxTrimGain(kind) > 2 && sfxTrimGain(kind) < 6, kind);
   }
   assert.ok(sfxTrimGain('explosion') < 1);
