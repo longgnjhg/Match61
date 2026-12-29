@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { claimSave } from './saveOwner';
+import { claimSave, releaseSave } from './saveOwner';
 
 function memoryStore() {
   const data = new Map<string, string>();
@@ -36,5 +36,14 @@ test('a save that cannot be put aside is left as it is', () => {
   claimSave('save', 'ann', store);
   const full = { ...store, setItem: () => { throw new Error('quota'); } };
   assert.equal(claimSave('save', 'bob', full), false);
+  assert.equal(store.getItem('save'), 'ann');
+});
+
+test('a save whose account was deleted is a guest save again', () => {
+  const store = memoryStore();
+  store.setItem('save', 'ann');
+  claimSave('save', 'ann', store);
+  releaseSave(store);
+  assert.equal(claimSave('save', 'ann-again', store), false);
   assert.equal(store.getItem('save'), 'ann');
 });

@@ -39,6 +39,10 @@ interface LeaderboardModalProps {
   visualTheme?: VisualThemeId;
   onSignIn: () => void;
   onSignOut: () => void;
+  /** Bought coins, which are lost with the account. */
+  paidCoins: number;
+  /** Resolves to true once the account is gone. */
+  onDeleteAccount: () => Promise<boolean>;
   onRefresh: () => void;
   onUpdateDisplayName: (name: string) => void;
   onClaimAchievement: (achievementId: string) => AchievementDefinition | null;
@@ -76,6 +80,8 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
   visualTheme = DEFAULT_VISUAL_THEME,
   onSignIn,
   onSignOut,
+  paidCoins,
+  onDeleteAccount,
   onRefresh,
   onUpdateDisplayName,
   onClaimAchievement,
@@ -91,7 +97,13 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
   const [nameInput, setNameInput] = useState(progress.displayName);
   const [nameSaved, setNameSaved] = useState(false);
   const [claimedBanner, setClaimedBanner] = useState<string | null>(null);
+  const [deletion, setDeletion] = useState<'none' | 'asking' | 'deleting' | 'done'>('none');
   const saveTimerRef = useRef<number>(0);
+
+  const handleConfirmDelete = async () => {
+    setDeletion('deleting');
+    setDeletion((await onDeleteAccount()) ? 'done' : 'none');
+  };
 
   useEffect(() => {
     setNameInput(progress.displayName);
@@ -371,6 +383,15 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                     <SignOutGemIcon className="h-3.5 w-3.5" />
                     Sign Out
                   </button>
+                  {deletion === 'none' && (
+                    <button
+                      type="button"
+                      onClick={() => setDeletion('asking')}
+                      className="min-h-[34px] px-1.5 py-1.5 text-xs font-bold whitespace-nowrap text-rose-300 underline underline-offset-2 hover:text-rose-200"
+                    >
+                      Delete Account
+                    </button>
+                  )}
                 </div>
               ) : Capacitor.isNativePlatform() ? (
                 // Google's sign-in window cannot open inside the app.
@@ -388,6 +409,41 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                 </button>
               )}
             </div>
+
+            {user && (deletion === 'asking' || deletion === 'deleting') && (
+              <div role="alert" className="border-b border-rose-400/40 bg-rose-950/70 px-4 py-3 text-xs font-semibold text-rose-100 sm:px-5">
+                <p>
+                  Delete your account for good? This removes your cloud save and your leaderboard
+                  entry
+                  {paidCoins > 0 && `, and you lose the ${paidCoins.toLocaleString()} coins you bought`}.
+                  Your progress stays on this device. Google will ask you to sign in once more.
+                </p>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={deletion === 'deleting'}
+                    onClick={() => void handleConfirmDelete()}
+                    className="min-h-[34px] rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-rose-500 disabled:opacity-60"
+                  >
+                    {deletion === 'deleting' ? 'Deleting…' : 'Yes, Delete It'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deletion === 'deleting'}
+                    onClick={() => setDeletion('none')}
+                    className="min-h-[34px] rounded-xl border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-white/20 disabled:opacity-60"
+                  >
+                    Keep My Account
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {!user && deletion === 'done' && (
+              <p role="status" className="bg-emerald-950/70 px-4 py-2 text-xs font-semibold text-emerald-200 sm:px-5">
+                Your account has been deleted.
+              </p>
+            )}
 
             {authError && (
               <div className={`px-4 py-2 text-xs font-semibold sm:px-5 ${isDark ? 'bg-rose-950/70 text-rose-200' : 'bg-rose-50 text-rose-700'}`}>

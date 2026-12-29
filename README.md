@@ -57,6 +57,11 @@ npx firebase-tools login
 npm run deploy:firestore -- --project <your-project-id>
 ```
 
+Signed-in players can delete their account from the leaderboard. That removes `leaderboard/{uid}`,
+`players/{uid}` and the sign-in itself; payment records (`wallets`, `orders`, `spends`) stay, as only
+the server may touch them. A second device that is still signed in can save again for up to an hour,
+until its sign-in expires.
+
 ## Android
 
 The `android/` project is generated on demand (and not committed). Local builds create and configure
