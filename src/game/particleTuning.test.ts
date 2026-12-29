@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { buildScene, PARTICLE_SCENES, playScene, type ParticleSceneId } from './particleScenes';
-import { applyParticleTuning, parseParticleTuning, sanitizeParticleTuning } from './particleTuning';
+import { applyParticleTuning, parseParticleTuning, sanitizeParticleTuning, SHIPPED_TUNING } from './particleTuning';
 import { GameVfxState } from './renderer';
 
 const METRICS = { originX: 10, originY: 10, cellSize: 50, boardWidth: 300, boardHeight: 300, rows: 6, cols: 6 };
@@ -48,6 +48,10 @@ test('a code keeps only settings that make sense', () => {
   assert.equal(parseParticleTuning('hello'), null);
   assert.equal(parseParticleTuning('[1]'), null);
   assert.deepEqual(parseParticleTuning('{"crumb":{"amount":0}}'), { crumb: { amount: 0 } });
+});
+
+test('the look every player gets is a valid code', () => {
+  assert.deepEqual(sanitizeParticleTuning(SHIPPED_TUNING), SHIPPED_TUNING);
 });
 
 test('every preview scene sets something off', () => {

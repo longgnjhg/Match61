@@ -61,7 +61,19 @@ export type ParticleTuning = Partial<Record<ParticleElementId, Partial<ElementTu
 export const PARTICLE_ELEMENT_IDS = Object.keys(PARTICLE_ELEMENTS) as ParticleElementId[];
 
 /** The look every player gets. Paste a code copied from the Particle Studio here to ship it. */
-export const SHIPPED_TUNING: ParticleTuning = {};
+export const SHIPPED_TUNING: ParticleTuning = {
+  'candy-piece': { amount: 1.95, size: 0.8, opacity: 0.4 },
+  'jelly-droplet': { amount: 0 },
+  'sugar-crystal': { amount: 0 },
+  'candy-shard': { amount: 0 },
+  'star-burst': { amount: 0 },
+  'confetti-ribbon': { amount: 0 },
+  'petal-spark': { amount: 0 },
+  'glow-ember': { amount: 0, size: 1.35 },
+  'lightning-spark': { amount: 0, size: 0.2 },
+  'smoke-puff': { amount: 0 },
+  lightning: { size: 1.5 },
+};
 
 const STORAGE_KEY = 'royal-crush-particle-tuning';
 
@@ -113,8 +125,10 @@ export function tuningOf(id: ParticleElementId): Readonly<ElementTuning> {
 }
 
 export function loadParticleTuning(): ParticleTuning {
+  // Tests run outside a browser, and check the effects as they were designed
+  if (typeof window === 'undefined') return {};
   try {
-    const saved = typeof window === 'undefined' ? null : window.localStorage.getItem(STORAGE_KEY);
+    const saved = window.localStorage.getItem(STORAGE_KEY);
     return (saved && parseParticleTuning(saved)) || SHIPPED_TUNING;
   } catch {
     return SHIPPED_TUNING;
