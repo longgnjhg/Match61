@@ -37,6 +37,7 @@ interface GraphicsMenuModalProps {
   settings: GraphicsSettings;
   visualTheme: VisualThemeId;
   onChangeSettings: (next: GraphicsSettings) => void;
+  onOpenParticleStudio: () => void;
   onClose: () => void;
 }
 
@@ -77,6 +78,7 @@ export const GraphicsMenuModal: React.FC<GraphicsMenuModalProps> = ({
   settings,
   visualTheme,
   onChangeSettings,
+  onOpenParticleStudio,
   onClose,
 }) => {
   const exitRef = useExitGhost<HTMLDivElement>('popup');
@@ -355,6 +357,16 @@ export const GraphicsMenuModal: React.FC<GraphicsMenuModalProps> = ({
                 })}
               </div>
             </div>
+
+            <button
+              type="button"
+              data-testid="graphics-particle-studio"
+              onClick={onOpenParticleStudio}
+              className={`-mt-1 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border-2 px-3.5 py-2 text-xs font-extrabold transition-all duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 ${neon.secondaryBtnClass}`}
+            >
+              <Wand2 className="h-4 w-4" />
+              <span>Particle Studio: change how effects look</span>
+            </button>
 
             {/* Target Frame Rate */}
             <div>

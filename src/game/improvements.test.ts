@@ -4783,7 +4783,7 @@ test('GraphicsMenuModal, DailyRewardsModal, LevelMapModal, and Rush HUD follow w
     React.createElement(GraphicsMenuModal, {
       settings: DEFAULT_GRAPHICS_SETTINGS,
       visualTheme: 'classic',
-      onChangeSettings: () => {},
+      onOpenParticleStudio: () => {}, onChangeSettings: () => {},
       onClose: () => {},
     }),
   );

@@ -27,6 +27,7 @@ import type {
 } from './components/GameCanvas';
 import { ObjectiveIcon } from './components/GameIcons';
 import { GraphicsMenuModal } from './components/GraphicsMenuModal';
+import { ParticleStudioModal } from './components/ParticleStudioModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { LevelMapModal } from './components/LevelMapModal';
 import { LevelStudioModal } from './components/LevelStudioModal';
@@ -199,6 +200,7 @@ type ActiveModal =
   | 'studio'
   | 'themes'
   | 'graphics'
+  | 'particles'
   | 'daily'
   | 'shop'
   | 'leaderboard'
@@ -2461,7 +2463,19 @@ function SugarCrestApp() {
             settings={graphicsSettings}
             visualTheme={visualTheme}
             onChangeSettings={setGraphicsSettings}
+            onOpenParticleStudio={() => {
+              soundEngine.playClick();
+              setActiveModal('particles');
+            }}
             onClose={() => setActiveModal('none')}
+          />
+        )}
+
+        {activeModal === 'particles' && (
+          <ParticleStudioModal
+            settings={graphicsSettings}
+            visualTheme={visualTheme}
+            onClose={() => setActiveModal('graphics')}
           />
         )}
 

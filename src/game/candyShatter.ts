@@ -1,5 +1,6 @@
 /** Breaks a candy's own picture into wedges that fly apart. Ported from longgnjhg/Popp1 (src/game/shatter.ts). */
 import { drawSkyGlow } from './skyVfx';
+import { tuningOf } from './particleTuning';
 import { computeWedgeTumblePose } from './vfxPolish';
 
 export interface CandyWedge<K> {
@@ -19,6 +20,8 @@ export interface CandyWedge<K> {
   pieces: number;
   index: number;
   tone: string;
+  gravity: number;
+  opacity: number;
 }
 
 interface Cut {
@@ -88,25 +91,29 @@ export class CandyShatter<K> {
    * Returns false when there is no room for one, so the caller can fade the candy instead.
    */
   spawn(key: K, size: number, x: number, y: number, full: boolean, tone: string, delay: number, push = { x: 0, y: 0 }): boolean {
-    const pieces = !full ? 3 : this.wedges.length >= BUSY_WEDGES ? 4 : 6;
+    const tune = tuningOf('candy-piece');
+    if (tune.amount === 0) return false;
+    const pieces = Math.max(2, Math.round((!full ? 3 : this.wedges.length >= BUSY_WEDGES ? 4 : 6) * tune.amount));
     if (this.wedges.length + pieces > MAX_WEDGES) return false;
     for (let i = 0; i < pieces; i++) {
       const mid = ((i + 0.5) / pieces) * TAU;
-      const speed = size * (1.75 + Math.random() * 3.2);
+      const speed = size * (1.75 + Math.random() * 3.2) * tune.speed;
       this.wedges.push({
         x: x + Math.cos(mid) * size * CENTRE,
         y: y + Math.sin(mid) * size * CENTRE,
-        vx: Math.cos(mid) * speed + push.x * size,
-        vy: Math.sin(mid) * speed + (push.y - 1.1) * size,
+        vx: Math.cos(mid) * speed + push.x * size * tune.speed,
+        vy: Math.sin(mid) * speed + (push.y - 1.1) * size * tune.speed,
         rot: 0,
-        vRot: (Math.random() - 0.5) * 13,
+        vRot: (Math.random() - 0.5) * 13 * tune.spin,
         life: -delay,
-        maxLife: 0.38 + Math.random() * 0.26,
+        maxLife: (0.38 + Math.random() * 0.26) * tune.life,
         key,
-        size: size * (0.85 + Math.random() * 0.4),
+        size: size * (0.85 + Math.random() * 0.4) * tune.size,
         pieces,
         index: i,
         tone,
+        gravity: tune.gravity,
+        opacity: tune.opacity,
       });
     }
     return true;
@@ -122,7 +129,7 @@ export class CandyShatter<K> {
       if (active > 0) {
         const drag = Math.pow(0.965, active * 60);
         w.vx *= drag;
-        w.vy = w.vy * drag + w.size * 9 * active;
+        w.vy = w.vy * drag + w.size * 9 * w.gravity * active;
         w.x += w.vx * active;
         w.y += w.vy * active;
         w.rot += w.vRot * active;
@@ -149,7 +156,7 @@ export class CandyShatter<K> {
       c.rotate(w.rot);
       c.scale(tumble.scaleX, tumble.scaleY);
       const fade = Math.min(1, left / 0.85);
-      const alpha = fade * fade * (3 - 2 * fade);
+      const alpha = fade * fade * (3 - 2 * fade) * w.opacity;
       c.globalAlpha = alpha;
       c.drawImage(cut.image, cut.x * size, cut.y * size, cut.w * size, cut.h * size);
 
@@ -172,7 +179,7 @@ export class CandyShatter<K> {
       const left = 1 - w.life / w.maxLife;
       if (left < 0.25) continue;
       const glowScale = glow ? 0.52 : 0.28;
-      c.globalAlpha = left * left * glowScale;
+      c.globalAlpha = left * left * glowScale * w.opacity;
       drawSkyGlow(c, w.x, w.y, w.size * (glow ? 0.31 : 0.22), w.tone);
     }
     c.restore();
