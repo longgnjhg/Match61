@@ -94,6 +94,7 @@ import {
   drawLightningBolt,
   drawNeedles,
   LIGHTNING_BOLT_START_SCALE,
+  BOARD_BOLT_SIZE,
   LIGHTNING_BOLT_THICKNESS_SCALE,
   LIGHTNING_SHAKE_SCALE,
   pickRandomRainbowHue,
@@ -1888,7 +1889,7 @@ export function renderRoyalEffects(
     const sy = originY + (bolt.fromRow + 0.5) * cellSize;
     const widthScale = clamp(cellSize / 56, 0.75, 1.4);
     const isColorBombBolt = bolt.source === 'color-bomb';
-    const boltThickness = clamp(Number.isFinite(bolt.thicknessScale) ? bolt.thicknessScale! : 1, 0.25, 2);
+    const boltThickness = clamp(Number.isFinite(bolt.thicknessScale) ? bolt.thicknessScale! : 1, 0.25, 2) * BOARD_BOLT_SIZE;
     const nowMs = vfx.time * 1000;
     const timeSec = vfx.time;
     const animateSparks = !vfx.reducedMotion && vfx.particleLevel !== 'off';
@@ -1940,8 +1941,8 @@ export function renderRoyalEffects(
         delay: 0,
         swell: true,
         index: ti,
-        needles: accented ? cellSize : 0,
-        shakeScale: vfx.reducedMotion ? 0.5 : LIGHTNING_SHAKE_SCALE,
+        needles: accented ? cellSize * 0.7 : 0,
+        shakeScale: (vfx.reducedMotion ? 0.5 : LIGHTNING_SHAKE_SCALE) * BOARD_BOLT_SIZE,
         density: bolt.targets.length > 8 ? 0.82 : 1,
         impacted: arrived,
         getStart: null,
@@ -1962,7 +1963,7 @@ export function renderRoyalEffects(
       if (accented && struck >= 0 && struck < 1) {
         ctx.save();
         ctx.globalCompositeOperation = 'source-over';
-        drawSkyImpact(ctx, tx, ty, Math.atan2(sy - ty, sx - tx), cellSize * 0.85, 1 - struck,
+        drawSkyImpact(ctx, tx, ty, Math.atan2(sy - ty, sx - tx), cellSize * 0.6, 1 - struck,
           vfx.particleLevel === 'full' && bolt.targets.length <= 14 ? 8 : 4, boltColor, tint?.light ?? '#ffffff');
         ctx.restore();
       }

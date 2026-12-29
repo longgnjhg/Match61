@@ -1285,7 +1285,7 @@ test('Color Bomb lightning bolts use LightningNeon (1.0x thickness) without affe
   wandVfx.lightnings[0].seed = 12.3;
   const cbStats = measureStrokeRatios(cbVfx);
   const wandStats = measureStrokeRatios(wandVfx);
-  assert.ok(cbStats.maxW > 12, `expected Color Bomb lightning 5x halo > 12px, got ${cbStats.maxW.toFixed(2)}`);
+  assert.ok(cbStats.maxW > 5 && cbStats.maxW < TEST_METRICS.cellSize * 0.3, `expected a bolt much slimmer than a candy, got ${cbStats.maxW.toFixed(2)}`);
   assert.ok(Math.abs(cbStats.maxW - wandStats.maxW) < 4, `expected Color Bomb (${cbStats.maxW.toFixed(2)}) and Magic Wand (${wandStats.maxW.toFixed(2)}) to share stroke widths`);
   assert.ok(cbStats.compositeModes.includes('lighter'), 'Color Bomb lightning uses additive lighter neon glow');
   assert.ok(wandStats.compositeModes.includes('lighter'), 'Magic Wand lightning uses additive lighter neon glow');
