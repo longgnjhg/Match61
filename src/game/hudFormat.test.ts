@@ -106,8 +106,11 @@ test('LevelMapModal uses compact desktop chapter chips and distinct spotlight CT
       onClose: () => {},
     }),
   );
-  assert.ok(html.includes('sm:min-h-[28px] sm:px-1.5 sm:py-0.5 sm:text-[10.5px]'));
+  assert.ok(html.includes('sm:pointer-fine:min-h-[28px] sm:px-1.5 sm:py-0.5 sm:text-[10.5px]'));
   assert.ok(html.includes('bg-emerald-500/18 text-emerald-100'));
+  // The map repeats its stars and padlocks hundreds of times: built from parts, they made it slow to open
+  const elements = html.match(/<[a-z]/gi)?.length ?? 0;
+  assert.ok(elements < 5000, `the Level Map is ${elements} elements`);
 });
 
 test('TitleScreen surfaces Enter Play in desktop shortcut hint', () => {
