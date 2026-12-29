@@ -6,6 +6,8 @@
 export interface SharedSave {
   /** Call after writing the key, so that our own save is not taken for someone else's. */
   saved(): void;
+  /** True, once, when another copy has saved the key since. */
+  changed(): boolean;
   /** Calls back when another copy has saved the key. Returns a function that stops it. */
   watch(onChange: () => void): () => void;
 }
@@ -19,17 +21,21 @@ export function createSharedSave(key: string): SharedSave {
     }
   };
   let seen = read();
+  const changed = (): boolean => {
+    const now = read();
+    // Null means the player cleared the browser's data; the game in memory is all there is.
+    if (now === null || now === seen) return false;
+    seen = now;
+    return true;
+  };
   return {
+    changed,
     saved() {
       seen = read();
     },
     watch(onChange) {
       const check = () => {
-        const now = read();
-        // Null means the player cleared the browser's data; the game in memory is all there is.
-        if (now === null || now === seen) return;
-        seen = now;
-        onChange();
+        if (changed()) onChange();
       };
       window.addEventListener('storage', check);
       // A tab the browser had frozen may have missed the event.
