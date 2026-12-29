@@ -1,6 +1,7 @@
 import { collectBoardLights, drawBoardLights, drawRimLight, rimLightAt, type BoardLight } from './boardLight';
 import { MAX_FLOURISHES, type Flourish, type FlourishKind } from './flourishes';
 import { COLOR_BOMB_LIGHTNING_THICKNESS_SCALE, pickRandomRainbowHue } from './lightningBolt';
+import { tuningOf, type ParticleElementId } from './particleTuning';
 import {
   CREAM_RELEASE, creamJetPose, drawBrokenShell, drawCreamJets, drawGumSnap, drawJamSplash,
   drawSodaJet, JAM_SPOKES, jamJetPose, jamRelease, shellChipPose, shellFragmentPose, shellRelease, splitLockPose,
@@ -303,6 +304,11 @@ type ParticleKind =
   | 'bubble'
   | 'crumb';
 
+function tuneOfKind(kind: ParticleKind) {
+  const id: ParticleElementId = kind === 'lightning-bolt' ? 'lightning-spark' : kind;
+  return tuningOf(id);
+}
+
 function particleOpacity(kind: ParticleKind, age: number): number {
   const soft = kind === 'smoke-puff' || kind === 'bubble' || kind === 'glow-ember';
   const hold = soft ? 0.22 : 0.36;
@@ -324,6 +330,8 @@ interface PooledParticle {
   color: string;
   secondaryColor: string;
   alpha: number;
+  /** Set in the Particle Studio; 1 is as designed. */
+  opacity: number;
   life: number;
   maxLife: number;
   kind: ParticleKind;
@@ -765,6 +773,7 @@ export class GameVfxState {
         color: '#ffffff',
         secondaryColor: '#fef08a',
         alpha: 1,
+        opacity: 1,
         life: 0,
         maxLife: 0.5,
         kind: 'jelly-droplet',
@@ -1414,8 +1423,11 @@ export class GameVfxState {
   ): void {
     if (this.particleLevel === 'off' || this.reducedMotion) return;
     if (this.flourishes.length >= MAX_FLOURISHES) this.flourishes.shift();
+    const tune = tuningOf('swirl');
+    if (tune.amount === 0) return;
     this.flourishes.push({
-      kind, x, y, r, colors, count, maxLife, angle: options?.angle, life: -(this.impactDelay + (options?.delay ?? 0)),
+      kind, x, y, r: r * tune.size, colors: tune.tint ? [tune.tint] : colors,
+      count: Math.max(1, Math.round(count * tune.amount)), maxLife: maxLife * tune.life, angle: options?.angle, life: -(this.impactDelay + (options?.delay ?? 0)),
     });
   }
 
@@ -1475,6 +1487,27 @@ export class GameVfxState {
       this.particleSpawnCounter = (this.particleSpawnCounter + 1) % stride;
       if (slot !== 0) return;
     }
+    // Whole copies, and the odd one more to make up a fraction
+    const { amount } = tuneOfKind(kind);
+    const copies = amount === 1 ? 1 : Math.floor(amount + Math.random());
+    for (let i = 0; i < copies; i++) {
+      // Extra ones fan out, or they would fly as one
+      const turn = i === 0 ? 0 : (Math.random() - 0.5) * 0.9;
+      const pace = i === 0 ? 1 : 0.7 + Math.random() * 0.6;
+      const cos = Math.cos(turn) * pace;
+      const sin = Math.sin(turn) * pace;
+      this.placeParticle(x, y, vx * cos - vy * sin, vx * sin + vy * cos, size, color, maxLife, kind, options);
+    }
+  }
+
+  private placeParticle(
+    x: number, y: number, vx: number, vy: number, size: number, color: string, maxLife: number,
+    kind: ParticleKind, options: Parameters<GameVfxState['spawnParticle']>[8],
+  ): void {
+    const tune = tuneOfKind(kind);
+    vx *= tune.speed;
+    vy *= tune.speed;
+    maxLife *= tune.life;
     const p = this.particles[this.particleCursor];
     this.particleCursor = (this.particleCursor + 1) % POOL_SIZE;
     if (!p.active) {
@@ -1483,7 +1516,8 @@ export class GameVfxState {
     p.active = true;
     p.explosionId = options?.explosionId ?? 0;
     p.cascadeWave = options?.cascadeWave;
-    p.candy = options?.candy;
+    // A miniature candy cannot be painted over, so a tint turns it back into a plain drop
+    p.candy = tune.tint ? undefined : options?.candy;
     p.restitution = options?.restitution;
     p.lastBounceLife = undefined;
     p.bounceX = x;
@@ -1526,10 +1560,12 @@ export class GameVfxState {
               : kind === 'candy-shard'
                 ? 0.968
                 : 0.975);
-    p.size = computeScaledParticleSize(size);
-    p.color = color;
+    p.gravity *= tune.gravity;
+    p.size = computeScaledParticleSize(size) * tune.size;
+    p.color = tune.tint ?? color;
     p.secondaryColor = options?.secondaryColor ?? '#ffffff';
-    p.alpha = particleOpacity(kind, 0);
+    p.opacity = tune.opacity;
+    p.alpha = particleOpacity(kind, 0) * p.opacity;
     p.life = 0;
     p.maxLife = maxLife;
     p.kind = kind;
@@ -1553,6 +1589,7 @@ export class GameVfxState {
                 : kind === 'petal-spark'
                   ? 11.5
                   : 9);
+    p.vRot *= tune.spin;
     p.life = -(this.impactDelay + (options?.delay ?? 0));
     if (p.life < 0) p.alpha = 0;
   }
@@ -2079,18 +2116,19 @@ export class GameVfxState {
       this.juiceSplashes.shift();
     }
     const pal = CANDY_PALETTE[color];
+    const tune = tuningOf('splash');
     const splash = {
       x,
       y,
-      size,
-      color: pal.main,
-      darkColor: pal.dark,
-      lightColor: pal.light,
-      glowColor: pal.glow,
+      size: size * tune.size,
+      color: tune.tint ?? pal.main,
+      darkColor: tune.tint ?? pal.dark,
+      lightColor: tune.tint ?? pal.light,
+      glowColor: tune.tint ?? pal.glow,
       seed: ((x * 0.137 + y * 0.293 + this.time * 11.3) % 97) + 1,
       isSpecialBurst,
       life: -(this.impactDelay + Math.max(0, delay)),
-      maxLife: isSpecialBurst ? 0.56 : 0.48,
+      maxLife: (isSpecialBurst ? 0.56 : 0.48) * tune.life,
     };
     this.juiceSplashes.push(splash);
     return splash;
@@ -4165,7 +4203,7 @@ export class GameVfxState {
           }
           p.rotation += p.vRot * elapsed;
         }
-        p.alpha = particleOpacity(p.kind, p.life / p.maxLife);
+        p.alpha = particleOpacity(p.kind, p.life / p.maxLife) * p.opacity;
       }
     }
 

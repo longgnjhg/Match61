@@ -3,6 +3,7 @@
  * https://github.com/longgnjhg/Unii6/blob/6b8c991/src/vfx/royalVfxEngine.ts
  * The game owns emission, lifetime, board coordinates and pooling.
  */
+import { tuningOf } from './particleTuning';
 import { drawFlourish } from './flourishes';
 import {
   BLAST_WAVE_DURATION,
@@ -1889,7 +1890,7 @@ export function renderRoyalEffects(
     const sy = originY + (bolt.fromRow + 0.5) * cellSize;
     const widthScale = clamp(cellSize / 56, 0.75, 1.4);
     const isColorBombBolt = bolt.source === 'color-bomb';
-    const boltThickness = clamp(Number.isFinite(bolt.thicknessScale) ? bolt.thicknessScale! : 1, 0.25, 2) * BOARD_BOLT_SIZE;
+    const boltThickness = clamp(Number.isFinite(bolt.thicknessScale) ? bolt.thicknessScale! : 1, 0.25, 2) * BOARD_BOLT_SIZE * tuningOf('lightning').size;
     const nowMs = vfx.time * 1000;
     const timeSec = vfx.time;
     const animateSparks = !vfx.reducedMotion && vfx.particleLevel !== 'off';
@@ -2550,7 +2551,7 @@ function drawCascadeWave(
     y: p.y,
     size: p.size,
     rotation: 0,
-    alpha: opacity * 0.68,
+    alpha: opacity * 0.68 * p.opacity,
     color: p.color,
     secondaryColor: p.secondaryColor,
   }, u);
