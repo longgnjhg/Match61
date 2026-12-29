@@ -320,6 +320,9 @@ interface PendingSugarCrushFlightItem extends SugarCrushMoveFlightItem {
   detonated: boolean;
 }
 
+/** How long the Color Bomb takes to fly from its button to the board. */
+const BOMB_FLIGHT_SECONDS = 0.44;
+
 interface PendingSugarCrush {
   movesStart: number;
   totalSteps: number;
@@ -497,6 +500,8 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
       scaleVelocities: Map<number, { vx: number; vy: number }>;
       entryDelays: Map<number, number>;
       shuffleGlides: Map<number, ShuffleGlide>;
+      /** What a booster sets off once it reaches the board, and the seconds until then. */
+      pendingImpact: { wait: number; land: () => void } | null;
       metrics: BoardMetrics;
       vfx: GameVfxState;
       phase: BoardPhase;
@@ -595,6 +600,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
       scaleVelocities: new Map(),
       entryDelays: new Map(),
       shuffleGlides: new Map(),
+      pendingImpact: null,
       metrics: computeBoardMetrics(1280, 800, level.rows, level.cols),
       vfx: new GameVfxState(),
       phase: 'idle',
@@ -856,6 +862,39 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
       const { scaleVelocities } = simRef.current;
       const prev = scaleVelocities.get(id);
       scaleVelocities.set(id, { vx: squashVelocity(x, prev?.vx), vy: squashVelocity(y, prev?.vy) });
+    };
+
+    /** Works out the push `kick` gives the candies now, and returns a function that gives it to them. */
+    const holdKick = (kick: () => void) => {
+      const { grid, scaleVelocities, vfx } = simRef.current;
+      const pieces = grid.flat().flatMap(({ candy }) => (candy ? [candy] : []));
+      const read = () => pieces.map((piece) => {
+        const scale = scaleVelocities.get(piece.id);
+        return [piece.blastVx ?? 0, piece.blastVy ?? 0, piece.blastRotVel ?? 0, scale?.vx ?? 0, scale?.vy ?? 0];
+      });
+      const push = (values: number[][], sign: number) => pieces.forEach((piece, i) => {
+        const [x, y, spin, sx, sy] = values[i];
+        if (!(x || y || spin || sx || sy)) return;
+        piece.blastVx = (piece.blastVx ?? 0) + sign * x;
+        piece.blastVy = (piece.blastVy ?? 0) + sign * y;
+        piece.blastRotVel = (piece.blastRotVel ?? 0) + sign * spin;
+        kickScaleSpring(piece.id, sign * sx, sign * sy);
+      });
+      const before = read();
+      const { camZoom, camZoomVel } = vfx;
+      kick();
+      const kicks = read().map((values, i) => values.map((value, k) => value - before[i][k]));
+      const zoom = vfx.camZoom - camZoom;
+      const zoomVel = vfx.camZoomVel - camZoomVel;
+      push(kicks, -1);
+      vfx.camZoom = camZoom;
+      vfx.camZoomVel = camZoomVel;
+      return () => {
+        push(kicks, 1);
+        vfx.camZoom += zoom;
+        vfx.camZoomVel += zoomVel;
+        simRef.current.physicsActive = true;
+      };
     };
 
     const applyExplosionForcesToGrid = (effects: ResolutionEffect[]) => {
@@ -1565,6 +1604,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
       s.scaleVelocities.clear();
       s.entryDelays.clear();
       s.shuffleGlides.clear();
+      s.pendingImpact = null;
       s.lessonLayout = false;
       s.layoutGlide = null;
       s.metrics = computeLiveBoardMetrics(s.viewportW, s.viewportH, nextLevel.rows, nextLevel.cols);
@@ -1916,7 +1956,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
         return true;
       }
 
-      // Magic Wand launches slow-flying lightning bolts -> 1.0s plasma shake -> simultaneous explosions!
+      // Magic Wand launches slow-flying lightning bolts -> a short plasma shake -> simultaneous explosions!
       if (booster === 'magicWand') {
         const chosen = selectMagicWandTargets(s.grid, lvl.objectives, s.objectives, Math.random, 3);
         if (chosen.length === 0) return false;
@@ -1928,7 +1968,8 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
 
         const origin: GridPos = { row: (lvl.rows - 1) * 0.5, col: (lvl.cols - 1) * 0.5 };
         const flightDuration = 0.5;
-        const shakeDuration = 1.0;
+        // Long enough to see the targets crackle, and over before the bolts have faded
+        const shakeDuration = 0.5;
 
         s.vfx.spawnChargedLightning(origin, chosen, s.metrics, flightDuration, shakeDuration);
         soundEngine.playLightning();
@@ -2061,7 +2102,8 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
           ? result.effects.filter((ef) => ef.type !== 'laser-h' && ef.type !== 'laser-v')
           : result.effects;
       s.vfx.ingestEffects(shownEffects, s.metrics, 52, beforeSnap, getObjectiveTargetCoords());
-      applyExplosionForcesToGrid(shownEffects);
+      const strikes = booster === 'hammer' && target;
+      if (!strikes) applyExplosionForcesToGrid(shownEffects);
       emitQuestDeltaFromEffects(
         result.effects,
         1,
@@ -2084,28 +2126,34 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
           // Hold gravity until contact, plus a short freeze on the hit itself.
           s.vfx.hitstop = Math.max(s.vfx.hitstop, HAMMER_STRIKE_DELAY + 0.036);
           // Radial spring shockwave pushing neighboring candies away from the hammer strike
-          s.physicsActive = true;
-          for (let dr = -1; dr <= 1; dr++) {
-            for (let dc = -1; dc <= 1; dc++) {
-              if (dr === 0 && dc === 0) continue;
-              const adj = s.grid[target.row + dr]?.[target.col + dc]?.candy;
-              if (!adj) continue;
-              const imp = computeNeighborRipple(dc, dr, 2.2, 0.92);
-              if (!imp) continue;
-              adj.blastVx = (adj.blastVx ?? 0) + imp.dvx;
-              adj.blastVy = (adj.blastVy ?? 0) + imp.dvy;
-              adj.blastRotVel = (adj.blastRotVel ?? 0) + imp.rotKick;
-              squashCandy(adj.id, imp.scaleKick, -imp.scaleKick * 0.85);
+          const push = holdKick(() => {
+            applyExplosionForcesToGrid(shownEffects);
+            for (let dr = -1; dr <= 1; dr++) {
+              for (let dc = -1; dc <= 1; dc++) {
+                if (dr === 0 && dc === 0) continue;
+                const adj = s.grid[target.row + dr]?.[target.col + dc]?.candy;
+                if (!adj) continue;
+                const imp = computeNeighborRipple(dc, dr, 2.2, 0.92);
+                if (!imp) continue;
+                adj.blastVx = (adj.blastVx ?? 0) + imp.dvx;
+                adj.blastVy = (adj.blastVy ?? 0) + imp.dvy;
+                adj.blastRotVel = (adj.blastRotVel ?? 0) + imp.rotKick;
+                squashCandy(adj.id, imp.scaleKick, -imp.scaleKick * 0.85);
+              }
             }
-          }
+          });
+          // Everything the hit sets off is seen and heard as the mallet lands, not at the tap
+          s.pendingImpact = {
+            wait: HAMMER_STRIKE_DELAY,
+            land: () => {
+              push();
+              soundEngine.playExplosion(pan, 0.9);
+              if (result.effects.some((ef) => ef.type === 'mystery-reveal')) soundEngine.playMysteryPop(pan);
+              emitObstacleSounds(result.effects, lvl.cols);
+            },
+          };
         }
         soundEngine.playBoosterUse('hammer', pan);
-        // Everything the hit sets off is heard as the mallet lands, not at the tap
-        window.setTimeout(() => {
-          soundEngine.playExplosion(pan, 0.9);
-          if (result.effects.some((ef) => ef.type === 'mystery-reveal')) soundEngine.playMysteryPop(pan);
-          emitObstacleSounds(result.effects, lvl.cols);
-        }, HAMMER_STRIKE_DELAY * 1000);
       } else if (booster === 'stripeBrush') {
         const pan = target ? colToStereoPan(target.col, lvl.cols) : 0;
         soundEngine.playBoosterUse('stripeBrush', pan);
@@ -2124,8 +2172,6 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
           }
         }
       } else if (booster === 'colorBomb') {
-        soundEngine.playSpecialCreate('color-bomb');
-        s.vfx.punchCameraZoom('color-bomb', 0.85);
         if (target) {
           const painted = s.grid[target.row]?.[target.col]?.candy;
           if (painted) {
@@ -2142,25 +2188,32 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                 s.metrics,
                 painted.color,
                 'color-bomb',
-                { duration: 0.44 },
+                { duration: BOMB_FLIGHT_SECONDS },
               );
             }
-            painted.scaleX = 0.34;
-            painted.scaleY = 0.34;
-            s.scaleVelocities.set(painted.id, { vx: 9.0, vy: 9.0 });
-            s.vfx.spawnSpecialBirthBurst(target.row, target.col, painted.color, painted.special, s.metrics);
-            s.physicsActive = true;
-            for (let dr = -1; dr <= 1; dr++) {
-              for (let dc = -1; dc <= 1; dc++) {
-                if (dr === 0 && dc === 0) continue;
-                const adj = s.grid[target.row + dr]?.[target.col + dc]?.candy;
-                if (!adj) continue;
-                const imp = computeNeighborRipple(dc, dr, 2.0, 0.62);
-                if (!imp) continue;
-                adj.blastVx = (adj.blastVx ?? 0) + imp.dvx;
-                adj.blastVy = (adj.blastVy ?? 0) + imp.dvy;
-              }
-            }
+            // The cell waits empty for the bomb to fly in from the button, and then it pops up
+            painted.scaleX = painted.scaleY = 0.01;
+            s.entryDelays.set(painted.id, bombOrigin ? BOMB_FLIGHT_SECONDS : 0.01);
+            s.pendingImpact = {
+              wait: bombOrigin ? BOMB_FLIGHT_SECONDS : 0,
+              land: () => {
+                soundEngine.playSpecialCreate('color-bomb');
+                s.vfx.punchCameraZoom('color-bomb', 0.85);
+                s.vfx.spawnSpecialBirthBurst(target.row, target.col, painted.color, painted.special, s.metrics);
+                s.physicsActive = true;
+                for (let dr = -1; dr <= 1; dr++) {
+                  for (let dc = -1; dc <= 1; dc++) {
+                    if (dr === 0 && dc === 0) continue;
+                    const adj = s.grid[target.row + dr]?.[target.col + dc]?.candy;
+                    if (!adj) continue;
+                    const imp = computeNeighborRipple(dc, dr, 2.0, 0.62);
+                    if (!imp) continue;
+                    adj.blastVx = (adj.blastVx ?? 0) + imp.dvx;
+                    adj.blastVy = (adj.blastVy ?? 0) + imp.dvy;
+                  }
+                }
+              },
+            };
           }
         }
       } else if (booster === 'shuffle') {
@@ -4038,6 +4091,11 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
         }
 
         s.vfx.step(animDt, s.metrics);
+        if (s.pendingImpact && (s.pendingImpact.wait -= animDt) <= 0) {
+          const { land } = s.pendingImpact;
+          s.pendingImpact = null;
+          land();
+        }
         if (s.vfx.fishHopX !== null) {
           const hopCol = (s.vfx.fishHopX - s.metrics.originX) / s.metrics.cellSize - 0.5;
           soundEngine.playFishHop(colToStereoPan(hopCol, curLevel.cols));

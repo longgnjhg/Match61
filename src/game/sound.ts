@@ -5009,8 +5009,9 @@ class SoundEngine {
 
     if (boosterId === 'lollipop' || boosterId === 'hammer') {
       // The swing, then a woody thwack and candy shatter as the mallet lands
-      const hit = now + HAMMER_STRIKE_DELAY;
-      this.playSwell(ctx, sfx, reverb, now, HAMMER_STRIKE_DELAY, 1180, 0.32, pan);
+      const swing = HAMMER_STRIKE_DELAY / ANIMATION_SPEED_SCALE;
+      const hit = now + swing;
+      this.playSwell(ctx, sfx, reverb, now, swing, 1180, 0.32, pan);
       this.playBoom(ctx, sfx, reverb, hit, pan, { level: 0.14, size: 0.85 });
       this.playFilteredNoise(ctx, punch, hit, 0.045, 'bandpass', 1800, 620, 2.0, 0.11, pan, 0.18, reverb);
       this.playMarimba(ctx, sfx, reverb, 392.0 * scale, hit, 0.15, 0.088, pan, 0.18);
