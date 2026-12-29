@@ -512,11 +512,11 @@ export const LevelStudioModal: React.FC<LevelStudioModalProps> = ({
 
           {activeTab === 'designer' ? (
             <>
-              {/* Quick Templates (Single-Row Scrollable Carousel) & Board Actions */}
-              <div className="space-y-2">
+              {/* Quick Templates & Board Actions */}
+              <div className="space-y-1.5">
                 <div
                   data-testid="studio-starter-strip"
-                  className="neon-scroll flex flex-nowrap items-center gap-1.5 overflow-x-auto pr-8 pb-1 [mask-image:linear-gradient(to_right,black_0%,black_90%,transparent_100%)]"
+                  className="neon-scroll flex flex-nowrap items-center gap-1 overflow-x-auto pr-8 pb-1 [mask-image:linear-gradient(to_right,black_0%,black_90%,transparent_100%)] sm:flex-wrap sm:overflow-visible sm:pr-0 sm:pb-0 sm:[mask-image:none]"
                 >
                   <span
                     className={`shrink-0 text-[11px] font-extrabold uppercase tracking-wider ${
@@ -530,7 +530,7 @@ export const LevelStudioModal: React.FC<LevelStudioModalProps> = ({
                       key={tpl.id}
                       type="button"
                       onClick={() => handleLoadTemplate(tpl.id)}
-                      className={`shrink-0 rounded-xl border min-h-8 px-2.5 py-1 text-xs font-bold transition-colors whitespace-nowrap ${subtleBtnClass}`}
+                      className={`shrink-0 rounded-xl border min-h-7 px-2 py-0.5 text-[11px] font-bold transition-colors whitespace-nowrap ${subtleBtnClass}`}
                     >
                       {tpl.name}
                     </button>
@@ -826,10 +826,10 @@ export const LevelStudioModal: React.FC<LevelStudioModalProps> = ({
                 </div>
 
                 {/* Right Column: Brush Palette + Stage Config */}
-                <div className="space-y-3">
+                <div className="space-y-2">
                   {/* Brush Palette */}
-                  <div className={`rounded-2xl border p-3 ${panelClass}`}>
-                    <div className="mb-2 flex items-center justify-between gap-2">
+                  <div className={`rounded-2xl border p-2.5 ${panelClass}`}>
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
                       <span className="font-display text-sm font-bold">Tile &amp; Obstacle Brush</span>
                       <span
                         className={`text-[11px] font-semibold ${
@@ -839,7 +839,7 @@ export const LevelStudioModal: React.FC<LevelStudioModalProps> = ({
                         {STUDIO_BRUSHES.find((b) => b.char === brush)?.hint}
                       </span>
                     </div>
-                    <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6 lg:grid-cols-4">
+                    <div className="grid grid-cols-4 gap-1 sm:grid-cols-6 lg:grid-cols-6">
                       {STUDIO_BRUSHES.map((spec) => {
                         const selected = brush === spec.char;
                         return (
@@ -851,7 +851,7 @@ export const LevelStudioModal: React.FC<LevelStudioModalProps> = ({
                               soundEngine.playClick();
                               setBrush(spec.char);
                             }}
-                            className={`flex flex-col items-center gap-0.5 rounded-xl border px-1.5 py-1.5 text-[10px] font-extrabold transition-transform active:scale-95 ${
+                            className={`flex flex-col items-center gap-0.5 rounded-xl border px-1 py-1 text-[10px] font-extrabold transition-transform active:scale-95 ${
                               selected
                                 ? isDark
                                   ? 'border-cyan-300 bg-cyan-400/20 text-white ring-2 ring-cyan-300/60'
@@ -859,28 +859,28 @@ export const LevelStudioModal: React.FC<LevelStudioModalProps> = ({
                                 : subtleBtnClass
                             }`}
                           >
-                            <span className="relative flex h-6 w-6 items-center justify-center">
+                            <span className="relative flex h-5 w-5 items-center justify-center">
                               {spec.obstacle ? (
-                                <ObstacleIcon obstacle={spec.obstacle} className="h-6 w-6" />
+                                <ObstacleIcon obstacle={spec.obstacle} className="h-5 w-5" />
                               ) : spec.isDrop ? (
-                                <DropTargetIcon className="h-6 w-6" />
+                                <DropTargetIcon className="h-5 w-5" />
                               ) : spec.isStripedV ? (
-                                <SpecialCandyGuideIcon kind="striped" className="h-6 w-6" />
+                                <SpecialCandyGuideIcon kind="striped" className="h-5 w-5" />
                               ) : spec.isMystery ? (
-                                <MysteryCandyIcon color="purple" className="h-6 w-6" />
+                                <MysteryCandyIcon color="purple" className="h-5 w-5" />
                               ) : spec.char === '.' ? (
-                                <span className="h-4.5 w-4.5 rounded-md border border-slate-400 bg-slate-500/70" />
+                                <span className="h-4 w-4 rounded-md border border-slate-400 bg-slate-500/70" />
                               ) : (
-                                <span className="h-4.5 w-4.5 rounded-md border border-dashed border-slate-400 bg-transparent" />
+                                <span className="h-4 w-4 rounded-md border border-dashed border-slate-400 bg-transparent" />
                               )}
                               {spec.isDoubleIce && (
-                                <span className="absolute -right-1 -bottom-0.5 rounded bg-sky-500 px-0.5 text-[10px] font-black text-white">
+                                <span className="absolute -right-1 -bottom-0.5 rounded bg-sky-500 px-0.5 text-[9px] font-black text-white">
                                   2×
                                 </span>
                               )}
                               {spec.layerBadge && !spec.isDoubleIce && (
                                 <span
-                                  className={`absolute -right-1 -bottom-0.5 rounded px-0.5 text-[10px] font-black text-white ${
+                                  className={`absolute -right-1 -bottom-0.5 rounded px-0.5 text-[9px] font-black text-white ${
                                     spec.layerBadge === '3×' ? 'bg-emerald-700' : 'bg-pink-600'
                                   }`}
                                 >
@@ -888,12 +888,12 @@ export const LevelStudioModal: React.FC<LevelStudioModalProps> = ({
                                 </span>
                               )}
                               {spec.isLockedDrop && (
-                                <span className="absolute -right-1 -bottom-0.5 rounded bg-slate-900 px-0.5 text-[10px] font-black text-amber-300">
+                                <span className="absolute -right-1 -bottom-0.5 rounded bg-slate-900 px-0.5 text-[9px] font-black text-amber-300">
                                   ✕
                                 </span>
                               )}
                             </span>
-                            <span className="truncate">{spec.shortLabel}</span>
+                            <span className="max-w-full truncate">{spec.shortLabel}</span>
                           </button>
                         );
                       })}
@@ -901,7 +901,7 @@ export const LevelStudioModal: React.FC<LevelStudioModalProps> = ({
                   </div>
 
                   {/* Stage Metadata & Rules */}
-                  <div className={`space-y-2.5 rounded-2xl border p-3 ${panelClass}`}>
+                  <div className={`space-y-2 rounded-2xl border p-2.5 ${panelClass}`}>
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                       <div>
                         <label

@@ -1295,7 +1295,7 @@ export const OutcomeModal: React.FC<OutcomeModalProps> = ({
         data-testid="outcome-modal-card"
         data-celebration-tier={celebrationTier}
         style={neon.shellStyle}
-        className={`neon-popup-shell relative z-10 my-auto w-full max-w-md rounded-[2rem] px-5 pt-18 pb-5 text-center text-slate-100 focus:outline-none ${
+        className={`neon-popup-shell relative z-10 my-auto w-full max-w-md rounded-[2rem] px-5 pt-20 pb-5 text-center text-slate-100 focus:outline-none ${
           isVictoryBanner ? 'animate-win-panel-in' : 'animate-pop-in'
         }`}
       >
@@ -1320,7 +1320,7 @@ export const OutcomeModal: React.FC<OutcomeModalProps> = ({
 
         {/* Top Mascot Medallion & Sculpted Congratulatory Marquee Banner */}
         <div
-          className={`pointer-events-none absolute -top-16 right-2 left-2 z-20 flex flex-col items-center ${
+          className={`pointer-events-none absolute -top-15 right-2 left-2 z-20 flex flex-col items-center ${
             isVictoryBanner ? 'animate-win-crest-in' : ''
           }`}
           style={isVictoryBanner ? { animationDelay: '70ms' } : undefined}
@@ -1328,7 +1328,7 @@ export const OutcomeModal: React.FC<OutcomeModalProps> = ({
           {isVictoryBanner && (
             <div
               data-testid="victory-tier-eyebrow"
-              className={`relative mb-1 inline-flex items-center gap-1.5 overflow-hidden rounded-full border px-3 py-0.5 text-[10px] font-extrabold tracking-[0.22em] uppercase ${
+              className={`relative mb-1.5 inline-flex items-center gap-1.5 overflow-hidden rounded-full border px-3 py-0.5 text-[10px] font-extrabold tracking-[0.22em] uppercase ${
                 isBossVictory
                   ? 'border-amber-200 bg-gradient-to-r from-[#4a1038] via-[#831843] to-[#4a1038] text-amber-100 shadow-[0_0_22px_rgba(251,191,36,0.75)]'
                   : isHighTierVictory
@@ -1411,14 +1411,14 @@ export const OutcomeModal: React.FC<OutcomeModalProps> = ({
             title={headingTitle}
             accent={isVictoryBanner ? 'rose' : 'indigo'}
             visualTheme={visualTheme}
-            className="-mt-3.5"
+            className="-mt-2"
           />
         </div>
 
         <p
-          className={`mt-1 text-xs font-bold tracking-wide ${
+          className={`mt-1.5 text-xs font-bold tracking-wide ${
             isVictoryBanner ? 'animate-win-stagger' : ''
-          } ${vTheme.isDark ? 'text-cyan-300' : 'text-rose-600'}`}
+          } ${neon.isRoyal ? 'text-amber-200/95' : vTheme.isDark ? 'text-cyan-300' : 'text-rose-600'}`}
           style={isVictoryBanner ? { animationDelay: '130ms' } : undefined}
         >
           {level.sugarMode === 'boss'
@@ -1702,21 +1702,26 @@ export const OutcomeModal: React.FC<OutcomeModalProps> = ({
               );
             })}
             {!level.isDailyChallenge && !level.isCustomLevel && (
-              <span
-                data-testid="outcome-coins-earned"
-                className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-extrabold tabular-nums ${
-                  vTheme.isDark
-                    ? 'border-amber-400/45 bg-amber-950/60 text-amber-200'
-                    : 'border-amber-300 bg-amber-50 text-amber-900'
-                }`}
-              >
-                <SugarCoinIcon className="h-3.5 w-3.5" />+{totalCampaignCoins} Coins
-                {milestoneBonusCoins + streakBonusCoins > 0 && (
-                  <span className="ml-0.5 rounded bg-amber-400/25 px-1 py-0.5 text-[10px] font-black text-amber-100">
-                    +{milestoneBonusCoins + streakBonusCoins} Bonus
-                  </span>
+              <>
+                {level.objectives.length >= 2 && (
+                  <span aria-hidden="true" className="basis-full h-0" />
                 )}
-              </span>
+                <span
+                  data-testid="outcome-coins-earned"
+                  className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1 text-xs font-extrabold tabular-nums ${
+                    vTheme.isDark
+                      ? 'border-amber-400/50 bg-amber-950/65 text-amber-200 shadow-[0_2px_10px_rgba(251,191,36,0.18)]'
+                      : 'border-amber-300 bg-amber-50 text-amber-900'
+                  }`}
+                >
+                  <SugarCoinIcon className="h-3.5 w-3.5" />+{totalCampaignCoins} Coins
+                  {milestoneBonusCoins + streakBonusCoins > 0 && (
+                    <span className="ml-0.5 rounded bg-amber-400/25 px-1.5 py-0.5 text-[10px] font-black text-amber-100">
+                      +{milestoneBonusCoins + streakBonusCoins} Bonus
+                    </span>
+                  )}
+                </span>
+              </>
             )}
           </div>
         )}

@@ -20,6 +20,7 @@ import {
   RUSH_DURATION_SECONDS,
 } from '../game/rushMode';
 import { resolveDockHoverPreview, type DockHoverTarget } from '../game/gameFeel';
+import { formatNextStarDelta, formatRushNextRankDelta } from '../game/hudFormat';
 import { BOSS_MAX_HP, computeDuelLeadMetrics, duelTurnsLeft, getBossName, getZenHarmonyTier, isBossEnraged } from '../game/sugarModes';
 import { soundEngine } from '../game/sound';
 import { getVisualTheme } from '../game/themes';
@@ -270,7 +271,7 @@ const HudScoreCluster = React.memo<HudScoreClusterProps>(({
   return (
     <div
       data-testid="hud-score-cluster"
-      className={`relative z-10 @container min-w-16 flex-col gap-1 transform-gpu sm:flex sm:w-[168px] ${
+      className={`relative z-10 @container min-w-16 flex-col gap-1 transform-gpu sm:flex sm:w-[164px] sm:shrink-0 ${
         // On a phone the duel board already shows this score, and the boss bar needs the room.
         isDuel ? 'hidden' : isBoss ? 'flex w-[84px]' : 'flex w-[104px]'
       }`}
@@ -312,17 +313,15 @@ const HudScoreCluster = React.memo<HudScoreClusterProps>(({
             return (
               <span
                 data-testid="hud-rush-next-rank"
-                className={`hidden truncate text-[10px] font-bold whitespace-nowrap tabular-nums sm:inline ${
+                className={`hidden text-[10px] font-bold whitespace-nowrap tabular-nums sm:inline ${
                   !nextTier || remaining <= 2500
                     ? isPastel
-                      ? 'text-amber-700'
+                      ? 'text-amber-200 [text-shadow:0_1px_2px_rgba(0,0,0,0.45)]'
                       : 'text-amber-300'
                     : hudSubTextClass
                 }`}
               >
-                {nextTier
-                  ? `${nextTier.name.split(' ')[0]} +${remaining.toLocaleString()}`
-                  : 'Prism Max'}
+                {formatRushNextRankDelta(nextTier?.name ?? null, remaining)}
               </span>
             );
           })()
@@ -330,7 +329,9 @@ const HudScoreCluster = React.memo<HudScoreClusterProps>(({
           <span
             data-testid="hud-zen-tier"
             className={`hidden text-[10px] font-bold whitespace-nowrap sm:inline ${
-              isPastel ? 'text-emerald-700' : 'text-emerald-300'
+              isPastel
+                ? 'text-emerald-200 [text-shadow:0_1px_2px_rgba(0,0,0,0.45)]'
+                : 'text-emerald-300'
             }`}
           >
             Zen Flow
@@ -338,17 +339,15 @@ const HudScoreCluster = React.memo<HudScoreClusterProps>(({
         ) : (
           <span
             data-testid="hud-next-star"
-            className={`hidden truncate text-[10px] font-bold whitespace-nowrap tabular-nums sm:inline ${
+            className={`hidden text-[10px] font-bold whitespace-nowrap tabular-nums sm:inline ${
               targetStarProg.nearNextStar
                 ? isPastel
-                  ? 'text-amber-700'
+                  ? 'text-amber-200 [text-shadow:0_1px_2px_rgba(0,0,0,0.45)]'
                   : 'text-amber-300'
                 : hudSubTextClass
             }`}
           >
-            {targetStarProg.nextStarIndex
-              ? `${targetStarProg.nextStarIndex}★ +${targetStarProg.pointsToNextStar.toLocaleString()}`
-              : '3★ Max'}
+            {formatNextStarDelta(targetStarProg.nextStarIndex, targetStarProg.pointsToNextStar)}
           </span>
         )}
       </div>
@@ -736,7 +735,7 @@ const GameHudBase: React.FC<GameHudProps> = ({
   return (
     <div className="game-hud pointer-events-none fixed inset-0 z-10 flex flex-col justify-between px-2 pt-[max(0.25rem,env(safe-area-inset-top))] pb-[max(var(--hud-bottom-offset,38px),env(safe-area-inset-bottom))] sm:px-3 sm:pt-[max(0.375rem,env(safe-area-inset-top))] sm:pb-[max(var(--hud-bottom-offset,44px),env(safe-area-inset-bottom))]">
       {/* Top Unified HUD Strip */}
-      <div className="hud-rail animate-hud-in mx-auto flex w-full max-w-[690px] flex-col items-center gap-1.5 max-[360px]:[zoom:0.86]">
+      <div className="hud-rail animate-hud-in mx-auto flex w-full max-w-[690px] flex-col items-center gap-1.5 sm:max-w-[776px] max-[360px]:[zoom:0.86]">
         <div
           className={`hud-strip pointer-events-auto relative flex w-full items-center justify-between gap-1 border-2 px-2 py-2 sm:gap-2.5 sm:px-4 ${
             isPastel ? 'rounded-[28px]' : 'rounded-3xl'
@@ -1926,7 +1925,7 @@ const GameHudBase: React.FC<GameHudProps> = ({
         <div
           data-testid="bottom-hud-dock"
           onMouseLeave={() => setHoveredDockTarget(null)}
-          className={`animate-dock-in pointer-events-auto relative flex w-fit max-w-[calc(100vw-14px)] items-center justify-center gap-1 border-2 px-2 py-1.5 min-[400px]:gap-1.5 min-[400px]:py-2 min-[420px]:gap-2 min-[420px]:px-3.5 sm:gap-3.5 sm:px-5 sm:py-2.5 ${
+          className={`animate-dock-in pointer-events-auto relative flex w-fit max-w-[calc(100vw-12px)] items-center justify-center gap-1 border-2 px-2.5 py-2 min-[400px]:gap-1.5 min-[400px]:px-3 min-[420px]:gap-2 min-[420px]:px-3.5 sm:gap-3.5 sm:px-5 sm:py-2.5 ${
             isPastel ? 'rounded-full' : 'rounded-[1.75rem]'
           } ${vTheme.hudDockClass}`}
         >
@@ -2098,11 +2097,11 @@ const GameHudBase: React.FC<GameHudProps> = ({
                   className="relative z-10 h-[25px] w-[25px] opacity-100 drop-shadow-[0_2px_2px_rgba(0,0,0,0.35)] transition-transform duration-150 group-hover:scale-110 min-[390px]:h-[27px] min-[390px]:w-[27px] min-[420px]:h-[33px] min-[420px]:w-[33px] sm:h-[48px] sm:w-[48px]"
                 />
                 <span
-                  className={`absolute -right-0.5 z-20 flex h-3.5 min-w-[15px] items-center justify-center rounded-full border-2 px-0.5 text-[10px] leading-none font-extrabold tabular-nums shadow sm:-right-1 sm:h-5.5 sm:min-w-[22px] sm:px-1 sm:text-[11px] ${
+                  className={`absolute -right-1 z-20 flex h-4 min-w-[16px] items-center justify-center rounded-full border-[1.5px] px-0.5 text-[10px] leading-none font-extrabold tabular-nums shadow sm:-right-1 sm:h-5.5 sm:min-w-[22px] sm:border-2 sm:px-1 sm:text-[11px] ${
                     isPastel
                       ? outOfStock
-                        ? '-bottom-0.5 border-white bg-amber-400 text-slate-950 sm:-bottom-1'
-                        : '-bottom-0.5 border-amber-200 bg-[#fff9eb] text-[#7c2d12] sm:-bottom-1'
+                        ? '-bottom-1 border-white bg-amber-400 text-slate-950 sm:-bottom-1'
+                        : '-bottom-1 border-amber-200 bg-[#fff9eb] text-[#7c2d12] sm:-bottom-1'
                       : outOfStock
                         ? '-top-1 border-white bg-amber-500 text-white sm:-top-1.5'
                         : '-top-1 border-white bg-rose-600 text-white sm:-top-1.5'

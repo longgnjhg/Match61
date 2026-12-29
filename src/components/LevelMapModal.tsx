@@ -673,7 +673,7 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
         <section
           aria-label="Selected Stage Preview"
           data-testid="map-stage-spotlight"
-          className="relative overflow-hidden rounded-2xl border-2 border-cyan-300/40 bg-gradient-to-r from-[#13193f] via-[#1c1a4b] to-[#13294b] p-3 text-white shadow-[0_10px_28px_rgba(4,9,28,0.55)]"
+          className="relative overflow-hidden rounded-2xl border-2 border-cyan-300/40 bg-gradient-to-r from-[#13193f] via-[#1c1a4b] to-[#13294b] p-2.5 text-white shadow-[0_10px_28px_rgba(4,9,28,0.55)]"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
@@ -746,9 +746,11 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
                 soundEngine.playLevelSelect();
                 onSelectLevel(spotlightLevel.id);
               }}
-              className={`inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-2 font-display text-xs font-bold whitespace-nowrap transition-transform ${
+              className={`inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-3.5 py-1.5 font-display text-xs font-bold whitespace-nowrap transition-transform ${
                 spotlightUnlocked
-                  ? 'candy-btn-green'
+                  ? spotlightLevel.id === recommendedTarget.levelId
+                    ? 'border border-emerald-300/55 bg-emerald-500/18 text-emerald-100 hover:bg-emerald-500/30 active:scale-95'
+                    : 'candy-btn-green'
                   : 'cursor-not-allowed border border-white/15 bg-white/10 text-slate-400'
               }`}
             >
@@ -809,7 +811,7 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
       <section
         aria-label="Campaign Level Filters"
         data-testid="map-filter-bar"
-        className="flex flex-col gap-2 rounded-2xl border border-white/15 bg-slate-900/80 px-3 py-2.5 text-xs sm:gap-2.5 sm:px-3.5 sm:py-3 text-slate-100"
+        className="flex flex-col gap-1.5 rounded-2xl border border-white/15 bg-slate-900/80 px-3 py-2 text-xs sm:gap-2 sm:px-3.5 sm:py-2 text-slate-100"
       >
         <div className="flex items-center justify-between gap-2 sm:flex-wrap">
           <div className="neon-scroll flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap">
@@ -893,14 +895,14 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
         </div>
 
         {/* Mastery Summary & Chapter Quick-Jump Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-white/10 pt-1.5">
           <nav
             ref={chapterNavRef}
             aria-label="Jump to chapter"
             data-testid="map-chapter-jump"
-            className="neon-scroll relative flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap"
+            className="neon-scroll relative flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto sm:flex-wrap"
           >
-            <span className="mr-1 hidden sm:inline text-[11px] font-bold text-slate-400">Chapters:</span>
+            <span className="mr-0.5 hidden sm:inline text-[11px] font-bold text-slate-400">Chapters:</span>
             {LEVEL_CHAPTERS.map((ch) => {
               const prog = getChapterProgress(ch, highestLevel, levelStars);
               const isCurrent = currentLevelId >= ch.startId && currentLevelId <= ch.endId;
@@ -910,7 +912,7 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
                   type="button"
                   aria-current={isCurrent ? 'location' : undefined}
                   onClick={() => scrollToChapter(`chapter-${ch.id}`)}
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 min-h-[34px] py-1 text-[11px] font-bold whitespace-nowrap tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 ${
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 min-h-[34px] py-1 text-[11px] font-bold whitespace-nowrap tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 sm:min-h-[28px] sm:px-1.5 sm:py-0.5 sm:text-[10.5px] ${
                     prog.mastered
                       ? 'border-amber-300/65 bg-amber-500/18 text-amber-100 shadow-[0_0_10px_rgba(251,191,36,0.28)] hover:bg-amber-500/28'
                       : isCurrent
@@ -930,7 +932,7 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
             <button
               type="button"
               onClick={() => scrollToChapter('endless')}
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-fuchsia-400/25 bg-fuchsia-500/12 px-2 min-h-[34px] py-1 text-[11px] font-bold whitespace-nowrap text-fuchsia-200 transition-colors hover:bg-fuchsia-500/22 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-300"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-fuchsia-400/25 bg-fuchsia-500/12 px-2 min-h-[34px] py-1 text-[11px] font-bold whitespace-nowrap text-fuchsia-200 transition-colors hover:bg-fuchsia-500/22 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-300 sm:min-h-[28px] sm:px-1.5 sm:py-0.5 sm:text-[10.5px]"
             >
               <span>Endless</span>
             </button>

@@ -141,6 +141,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       if (e.key === 'Enter' || e.key === ' ') {
         if (
           e.target instanceof HTMLButtonElement ||
+          e.target instanceof HTMLAnchorElement ||
           e.target instanceof HTMLInputElement ||
           e.target instanceof HTMLTextAreaElement ||
           e.target instanceof HTMLSelectElement ||
@@ -515,13 +516,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           >
             <DockPaletteIcon className="h-5 w-5 shrink-0 drop-shadow-[0_1px_1px_rgba(0,0,0,0.25)] transition-transform duration-150 group-hover:scale-110 group-hover:rotate-6" />
             <span>Themes</span>
-            <span
-              className="absolute top-1 right-1 size-2.5 rounded-full border border-white shadow-sm"
-              style={{
-                background: `linear-gradient(135deg, ${vTheme.swatchSecondary}, ${vTheme.swatchAccent})`,
-              }}
-              aria-hidden="true"
-            />
           </button>
 
           {onOpenGraphics && (
@@ -551,7 +545,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <rect x="3" y="12" width="30" height="7" rx="2" fill="#ff6782" stroke="#b41d4d" strokeWidth="2" />
               <path d="M15 12H21V31H15Z" fill="#ffde49" />
             </svg>
-            <span>Daily Rewards</span>
+            <span>
+              Daily<span className="hidden min-[440px]:inline"> Rewards</span>
+            </span>
             {(dailyClaimable || dailyReadyCount > 0) && (
               <span className="animate-badge-pop absolute -top-2 -right-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full border border-white/85 bg-rose-600 px-1.5 text-[10px] font-extrabold text-white shadow tabular-nums">
                 {dailyReadyCount > 0 ? dailyReadyCount : '!'}
@@ -610,7 +606,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         )}
         <p className={`title-keys text-center text-xs font-bold ${vTheme.titleHintClass}`}>
           <span className="sm:hidden">Swipe to swap or tap two neighboring candies</span>
-          <span className="hidden sm:inline">Select a candy to see moves · H Hint · 1–6 Boosters · P Pause · N Music · M Mute</span>
+          <span className="hidden sm:inline">Enter Play · H Hint · 1–6 Boosters · T Theme · P Pause · N Music · M Mute</span>
         </p>
       </div>
     </div>

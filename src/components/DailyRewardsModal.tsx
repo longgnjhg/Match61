@@ -304,20 +304,36 @@ export const DailyRewardsModal: React.FC<DailyRewardsModalProps> = ({
                 } ${
                   isTodayReady
                     ? isDark
-                      ? 'cursor-pointer border-rose-400 bg-rose-950/55 shadow-[0_0_16px_rgba(251,113,133,0.3)] ring-1 ring-rose-300/35 transition-transform duration-150 hover:-translate-y-0.5 hover:border-rose-300 hover:brightness-110 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300'
+                      ? item.grand
+                        ? 'cursor-pointer border-amber-300 bg-gradient-to-br from-amber-500/28 via-rose-950/65 to-fuchsia-950/60 shadow-[0_0_22px_rgba(251,191,36,0.38)] ring-1 ring-amber-300/50 transition-transform duration-150 hover:-translate-y-0.5 hover:border-amber-200 hover:brightness-110 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300'
+                        : 'cursor-pointer border-rose-400 bg-rose-950/55 shadow-[0_0_16px_rgba(251,113,133,0.3)] ring-1 ring-rose-300/35 transition-transform duration-150 hover:-translate-y-0.5 hover:border-rose-300 hover:brightness-110 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300'
                       : 'cursor-pointer border-rose-500 bg-rose-50/70 shadow-md transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.98]'
                     : isPast
                       ? isDark
                         ? 'border-emerald-400/40 bg-emerald-950/40'
                         : 'border-emerald-300 bg-emerald-50/60'
-                      : isDark
-                        ? 'border-white/12 bg-black/30'
-                        : 'border-slate-200 bg-white'
+                      : item.grand
+                        ? isDark
+                          ? 'border-amber-400/55 bg-gradient-to-br from-amber-500/18 via-fuchsia-950/45 to-amber-950/35 shadow-[0_0_20px_rgba(251,191,36,0.16)]'
+                          : 'border-amber-400 bg-gradient-to-br from-amber-50 via-rose-50/70 to-amber-100/60 shadow-sm'
+                        : isDark
+                          ? 'border-white/12 bg-black/30'
+                          : 'border-slate-200 bg-white'
                 }`;
                 const cardBody = (
                   <>
-                    <div className="flex w-full items-center justify-between">
-                      <span className={`font-display text-sm whitespace-nowrap font-bold ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span
+                        className={`font-display text-sm whitespace-nowrap font-bold ${
+                          item.grand
+                            ? isDark
+                              ? 'text-amber-200'
+                              : 'text-amber-900'
+                            : isDark
+                              ? 'text-slate-100'
+                              : 'text-slate-800'
+                        }`}
+                      >
                         Day {item.day}
                       </span>
                       {isPast && (
@@ -330,6 +346,18 @@ export const DailyRewardsModal: React.FC<DailyRewardsModalProps> = ({
                           <span className="max-[360px]:hidden">Tap to </span>Claim
                         </span>
                       )}
+                      {item.grand && !isPast && !isTodayReady && (
+                        <span
+                          data-testid="daily-grand-badge"
+                          className={`rounded-md border px-1.5 py-0.5 text-[10px] font-black tracking-wider uppercase whitespace-nowrap ${
+                            isDark
+                              ? 'border-amber-300/60 bg-amber-400/20 text-amber-200'
+                              : 'border-amber-400 bg-amber-100 text-amber-900'
+                          }`}
+                        >
+                          Grand Prize
+                        </span>
+                      )}
                     </div>
 
                     <div className="my-2.5 flex flex-col gap-1.5">
@@ -337,6 +365,8 @@ export const DailyRewardsModal: React.FC<DailyRewardsModalProps> = ({
                         {item.booster && (
                           <div
                             className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border shadow-sm ${
+                              item.grand ? 'ring-1 ring-amber-300/50' : ''
+                            } ${
                               BOOSTER_TILE_BG[item.booster.id]
                             }`}
                           >
@@ -346,7 +376,17 @@ export const DailyRewardsModal: React.FC<DailyRewardsModalProps> = ({
                             />
                           </div>
                         )}
-                        <div className={`font-display text-[13px] leading-snug font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                        <div
+                          className={`font-display text-[13px] leading-snug font-bold ${
+                            item.grand
+                              ? isDark
+                                ? 'text-amber-100'
+                                : 'text-amber-950'
+                              : isDark
+                                ? 'text-white'
+                                : 'text-slate-900'
+                          }`}
+                        >
                           {item.title}
                         </div>
                       </div>

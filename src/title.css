@@ -140,8 +140,8 @@
   .title-mode { min-height: 54px; font-size: 16px; }
   .title-mode > svg { width: 26px; height: 26px; }
   .title-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .title-nav > button { gap: 4px; flex-direction: row; padding: 6px 2px; font-size: clamp(11px, 3.25vw, 14px); }
-  .title-nav > button > :is(img, svg) { width: 21px; height: 21px; }
+  .title-nav > button { gap: 5px; flex-direction: row; padding: 7px 6px; font-size: clamp(11.5px, 3.2vw, 14px); }
+  .title-nav > button > :is(img, svg) { width: 20px; height: 20px; }
   .title-nav > button > [aria-hidden="true"].absolute { display: none; }
 }
 @media (max-height: 735px) {

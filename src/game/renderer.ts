@@ -241,6 +241,7 @@ import {
 import { BLAST_JOLT_SECONDS, computeBlockShift, type BlastJolt } from './blastJolt';
 import { computeWinHop, WIN_WAVE_SECONDS } from './winWave';
 import { drawCandyLake, drawCandySky } from './candySky';
+import { resolveClassicBackdropScene } from './hudFormat';
 import {
   createEmptyObstacle,
   SOLID_FROST_OBSTACLES,
@@ -4924,8 +4925,9 @@ function ensureStaticWorldBackdrop(
   const octx = off.getContext('2d', { alpha: false });
   if (!octx) return null;
 
-  if (visualTheme === 'classic' && theme === 'lotus-honey') {
-    drawCandyLake(octx, w, h, false);
+  const classicScene = resolveClassicBackdropScene(visualTheme, theme);
+  if (classicScene === 'candy-lake-lotus' || classicScene === 'candy-lake-frost') {
+    drawCandyLake(octx, w, h, classicScene === 'candy-lake-frost');
     lightCandyLandscape(octx, w, h);
     cachedBgCanvas = off;
     cachedBgKey = key;
@@ -9008,6 +9010,16 @@ export function renderGameFrame(
         ctx.strokeStyle = 'rgb(253, 224, 71)';
         ctx.lineWidth = 8.5 + readyPulse * 2.5;
         tracePerimeter(2.8);
+        ctx.stroke();
+        ctx.restore();
+      } else if (SHOW_BOARD_BORDER_EFFECTS && modeAura === 'boss-enraged') {
+        const rageHalo = 0.5 + 0.5 * Math.sin(vfx.time * 6.4);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.18 + rageHalo * 0.22;
+        ctx.strokeStyle = 'rgb(244, 63, 94)';
+        ctx.lineWidth = 7.5 + rageHalo * 2.2;
+        tracePerimeter(2.6);
         ctx.stroke();
         ctx.restore();
       }

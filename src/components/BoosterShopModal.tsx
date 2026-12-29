@@ -271,7 +271,7 @@ export const BoosterShopModal: React.FC<BoosterShopModalProps> = ({
       maxWidthClass="max-w-2xl"
       closeLabel="Close booster shop"
       locked={spinning}
-      bodyClassName="flex-1 space-y-2.5 overflow-y-auto p-3.5 sm:p-4"
+      bodyClassName="flex-1 space-y-2 overflow-y-auto p-3 sm:p-3.5"
       headerRight={
         <div
           data-testid="shop-coins"
@@ -469,13 +469,13 @@ export const BoosterShopModal: React.FC<BoosterShopModalProps> = ({
                     soundEngine.playFilterSwitch();
                     setActiveTab('wheel');
                   }}
-                  className="flex w-full items-center justify-between gap-2 rounded-2xl border-2 border-emerald-400/60 bg-gradient-to-r from-emerald-950/85 via-teal-950/80 to-indigo-950/85 px-4 py-2.5 text-left text-xs font-bold text-emerald-100 shadow-sm transition-all duration-150 hover:border-emerald-300 hover:brightness-110 active:scale-[0.99] sm:text-sm"
+                  className="flex w-full items-center justify-between gap-2 rounded-2xl border-2 border-emerald-400/60 bg-gradient-to-r from-emerald-950/85 via-teal-950/80 to-indigo-950/85 px-3.5 py-2 text-left text-xs font-bold text-emerald-100 shadow-sm transition-all duration-150 hover:border-emerald-300 hover:brightness-110 active:scale-[0.99] sm:text-sm"
                 >
                   <span className="flex items-center gap-2">
-                    <DiceGemIcon className="h-5 w-5 shrink-0" />
+                    <DiceGemIcon className="h-4.5 w-4.5 shrink-0" />
                     <span>Your Free Daily Lucky Wheel spin is ready!</span>
                   </span>
-                  <span className="rounded-lg bg-emerald-400 px-2.5 py-1 font-display text-xs font-extrabold text-slate-950 whitespace-nowrap">
+                  <span className="rounded-lg bg-emerald-400 px-2.5 py-0.5 font-display text-xs font-extrabold text-slate-950 whitespace-nowrap">
                     Spin Free →
                   </span>
                 </button>
@@ -498,7 +498,7 @@ export const BoosterShopModal: React.FC<BoosterShopModalProps> = ({
                 </div>
               )}
 
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {SHOP_ITEMS.map((item) => {
                   const affordable = splitCoinSpend(item.price, coins, paidCoins) !== null;
                   const isBundle = item.id === 'royalBundle';
@@ -510,7 +510,7 @@ export const BoosterShopModal: React.FC<BoosterShopModalProps> = ({
                   return (
                     <div
                       key={item.id}
-                      className={`relative flex flex-col justify-between rounded-2xl border-2 p-3 transition-all duration-150 ${
+                      className={`relative flex flex-col justify-between rounded-2xl border-2 p-2.5 transition-all duration-150 ${
                         isBundle ? 'sm:col-span-2 sm:flex-row sm:items-center sm:gap-4' : ''
                       } ${
                         isJustBought
@@ -524,20 +524,20 @@ export const BoosterShopModal: React.FC<BoosterShopModalProps> = ({
                               : 'border-slate-200 bg-white'
                       }`}
                     >
-                      <div className="flex items-start gap-3">
+                      <div className="flex items-start gap-2.5">
                         {isBundle ? (
-                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-amber-200 bg-gradient-to-br from-amber-400 via-rose-500 to-purple-600 text-white shadow-md">
-                            <HintSparkIcon className="h-6 w-6" />
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-amber-200 bg-gradient-to-br from-amber-400 via-rose-500 to-purple-600 text-white shadow-md">
+                            <HintSparkIcon className="h-5 w-5" />
                           </div>
                         ) : (
                           <div
-                            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 shadow-sm ${
+                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 shadow-sm ${
                               BOOSTER_TILE_BG[item.id as BoosterId]
                             }`}
                           >
                             <BoosterIcon
                               id={item.id as BoosterId}
-                              className="h-8 w-8 drop-shadow-[0_2px_2px_rgba(0,0,0,0.3)]"
+                              className="h-7 w-7 drop-shadow-[0_2px_2px_rgba(0,0,0,0.3)]"
                             />
                           </div>
                         )}
@@ -545,7 +545,7 @@ export const BoosterShopModal: React.FC<BoosterShopModalProps> = ({
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <h3
-                              className={`font-display text-base font-bold leading-tight ${
+                              className={`font-display text-[15px] font-bold leading-tight ${
                                 isDark ? 'text-white' : 'text-slate-900'
                               }`}
                             >
@@ -569,7 +569,7 @@ export const BoosterShopModal: React.FC<BoosterShopModalProps> = ({
                             )}
                           </div>
                           <p
-                            className={`mt-1 text-xs leading-snug ${
+                            className={`mt-0.5 text-[11.5px] leading-snug ${
                               isDark ? 'text-slate-300' : 'text-slate-600'
                             }`}
                           >
@@ -579,7 +579,7 @@ export const BoosterShopModal: React.FC<BoosterShopModalProps> = ({
                       </div>
 
                       <div
-                        className={`mt-2.5 flex items-center justify-between gap-2 ${
+                        className={`mt-2 flex items-center justify-between gap-2 ${
                           isBundle ? 'sm:mt-0 sm:shrink-0 sm:flex-col sm:items-end' : ''
                         }`}
                       >
@@ -607,7 +607,7 @@ export const BoosterShopModal: React.FC<BoosterShopModalProps> = ({
                               `You need ${(item.price - coins - paidCoins).toLocaleString()} more coins for ${item.name}. Win levels or claim daily rewards to earn them.`,
                             );
                           }}
-                          className={`min-h-[36px] rounded-xl px-4 py-1.5 font-display text-sm font-bold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 whitespace-nowrap shrink-0 ${
+                          className={`min-h-[32px] rounded-xl px-3.5 py-1 font-display text-xs font-bold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 whitespace-nowrap shrink-0 ${
                             affordable
                               ? 'candy-btn-green'
                               : PAYMENTS_ENABLED

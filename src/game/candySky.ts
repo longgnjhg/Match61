@@ -382,6 +382,41 @@ export function drawCandyLake(ctx: CanvasRenderingContext2D, w: number, h: numbe
   halo.addColorStop(1, '#fff9ee00');
   ctx.fillStyle = halo;
   ctx.fillRect(0, 0, w, h);
+  if (frost) {
+    // Soft ribbon of northern aurora across the upper frost sky so Boss & frost chapters feel crisp and atmospheric
+    ctx.save();
+    const aurora = ctx.createLinearGradient(w * 0.08, h * 0.04, w * 0.92, h * 0.34);
+    aurora.addColorStop(0, 'rgba(103, 232, 249, 0)');
+    aurora.addColorStop(0.28, 'rgba(110, 231, 183, 0.24)');
+    aurora.addColorStop(0.54, 'rgba(165, 243, 252, 0.28)');
+    aurora.addColorStop(0.78, 'rgba(216, 180, 254, 0.22)');
+    aurora.addColorStop(1, 'rgba(192, 132, 252, 0)');
+    ctx.strokeStyle = aurora;
+    ctx.lineWidth = Math.max(18, unit * 0.065);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(w * 0.04, h * 0.22);
+    ctx.bezierCurveTo(w * 0.32, h * 0.05, w * 0.64, h * 0.27, w * 0.96, h * 0.11);
+    ctx.stroke();
+
+    // Subtle crisp starlight glints high in the frost sky
+    const starCoords = [
+      [0.12, 0.09, 2.2],
+      [0.36, 0.07, 1.7],
+      [0.58, 0.12, 2.4],
+      [0.74, 0.08, 1.8],
+      [0.86, 0.16, 2.1],
+      [0.64, 0.21, 1.5],
+      [0.18, 0.19, 1.6],
+    ];
+    for (const [sx, sy, sr] of starCoords) {
+      ctx.fillStyle = 'rgba(240, 253, 255, 0.78)';
+      ctx.beginPath();
+      ctx.arc(w * sx, h * sy, sr, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
   const shade = frost ? '#adc4fe' : '#ffae8f';
   cloud(ctx, w * 0.05, h * 0.31, unit / 470, shade);
   cloud(ctx, w * 0.9, h * 0.29, unit / 388, shade);
