@@ -455,7 +455,7 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
   const containerPositionClass =
     step.bannerPlacement === 'top'
       ? 'justify-start pt-[140px] sm:pt-[148px] lg:items-end lg:justify-center lg:pt-0 lg:pr-5 xl:pr-9'
-      : 'justify-end pb-[80px] sm:pb-[98px] lg:items-end lg:justify-center lg:pb-0 lg:pr-5 xl:pr-9';
+      : 'justify-end pb-[calc(var(--hud-dock-top,80px)+4px)] lg:items-end lg:justify-center lg:pb-0 lg:pr-5 xl:pr-9';
 
   const cardSurfaceClass = isDark
     ? 'border-rose-300/80 bg-gradient-to-br from-[#35102b]/98 via-[#221030]/98 to-[#170e2b]/98 text-white shadow-[0_20px_44px_rgba(18,4,16,0.86),0_0_28px_rgba(251,113,133,0.34),inset_0_1.5px_0_rgba(255,228,230,0.38)]'

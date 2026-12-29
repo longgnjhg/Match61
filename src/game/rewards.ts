@@ -485,7 +485,7 @@ export const SHOP_ITEMS: ShopItem[] = [
   {
     id: 'royalBundle',
     name: 'Royal Crest Bundle',
-    description: 'Restock +1 of every single booster at a 25% Sugar Coin discount.',
+    description: 'Restock +1 of every single booster for far less than buying them one by one.',
     price: 975,
     grants: {
       hammer: 1,
@@ -495,9 +495,17 @@ export const SHOP_ITEMS: ShopItem[] = [
       magicWand: 1,
       candyUfo: 1,
     },
-    badge: 'SAVE 25%',
   },
 ];
+
+/** Percent saved on a bundle against buying its boosters singly. Rounded down, 0 for single items. */
+export function bundleSaving(item: ShopItem): number {
+  const singly = Object.entries(item.grants).reduce((sum, [id, qty]) => {
+    const single = SHOP_ITEMS.find((entry) => entry.id === id);
+    return sum + (single?.price ?? 0) * qty;
+  }, 0);
+  return singly > item.price ? Math.floor((1 - item.price / singly) * 100) : 0;
+}
 
 export function purchaseShopItem(
   progress: PlayerProgress,

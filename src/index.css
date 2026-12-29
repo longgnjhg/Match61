@@ -1442,11 +1442,11 @@
 }
 
 /* Keep the middle of the board usable on short phones, including the
-   two rows of the fish lesson. The dock occupies the bottom 72px. */
+   two rows of the fish lesson. */
 @media (max-width: 1023px) and (max-height: 660px) {
   .practice-coach {
     justify-content: flex-end;
-    padding-block: 0 72px;
+    padding-block: 0 calc(var(--hud-dock-top, 72px) + 2px);
   }
 }
 

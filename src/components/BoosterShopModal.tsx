@@ -10,6 +10,7 @@ import {
 import {
   EXTRA_MOVES_AMOUNT,
   EXTRA_MOVES_COST,
+  bundleSaving,
   SHOP_ITEMS,
   type ShopItem,
   type ShopItemId,
@@ -501,6 +502,8 @@ export const BoosterShopModal: React.FC<BoosterShopModalProps> = ({
                 {SHOP_ITEMS.map((item) => {
                   const affordable = splitCoinSpend(item.price, coins, paidCoins) !== null;
                   const isBundle = item.id === 'royalBundle';
+                  const saving = bundleSaving(item);
+                  const badge = saving > 0 ? `SAVE ${saving}%` : item.badge;
                   const isJustBought = recentItem?.id === item.id;
                   const ownedCount = !isBundle ? boosters[item.id as BoosterId] : null;
 
@@ -548,9 +551,9 @@ export const BoosterShopModal: React.FC<BoosterShopModalProps> = ({
                             >
                               {item.name}
                             </h3>
-                            {item.badge && (
+                            {badge && (
                               <span className="rounded-md bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
-                                {item.badge}
+                                {badge}
                               </span>
                             )}
                             {ownedCount !== null && (
