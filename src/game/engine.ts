@@ -2860,6 +2860,22 @@ export function applyGravityAndRefill(
 }
 
 /**
+ * Fills the holes left by the end-of-level blasts, for show: nothing is played after this. New
+ * candies change color where they would line up, as no one is left to clear the match.
+ */
+export function refillFinishedBoard(grid: GridCell[][], level: LevelConfig, rng: () => number = Math.random): void {
+  const before = new Set(grid.flatMap((row) => row.map((cell) => cell.candy?.id)));
+  applyGravityAndRefill(grid, level, rng);
+  for (let tries = 0; tries < 12; tries++) {
+    const fresh = findMatches(grid)
+      .map((match) => match.cells.map(({ row, col }) => grid[row][col].candy).find((candy) => candy && !before.has(candy.id)))
+      .filter((candy) => candy != null);
+    if (fresh.length === 0) return;
+    for (const candy of fresh) candy.color = level.colors[Math.floor(rng() * level.colors.length)];
+  }
+}
+
+/**
  * The Stripe Brush paints whichever way reaches more of what the level still needs, then more
  * blockers, then more candies. A dragon counts for its column only: clearing there makes it fall.
  */

@@ -52,6 +52,7 @@ import { findNextHintMove, findSmartBestMove } from '../game/bot';
 import {
   applyBooster,
   applyGravityAndRefill,
+  refillFinishedBoard,
   applyWinStreakBonuses,
   areAdjacent,
   areObjectivesComplete,
@@ -326,7 +327,7 @@ interface PendingSugarCrush {
   timer: number;
   bonusAcc: number;
   candidates: GridPos[];
-  stage: 'flying' | 'detonating';
+  stage: 'flying' | 'detonating' | 'settling';
   elapsed: number;
   flightItems: PendingSugarCrushFlightItem[];
   detonateDelay: number;
@@ -5523,6 +5524,14 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
               sc.stage = 'detonating';
               sc.timer = sc.detonateDelay;
             }
+          } else if (sc.stage === 'settling') {
+            // The results wait for the last candy to land, and a moment more
+            sc.timer -= dt;
+            const falling = s.grid.some((row) =>
+              row.some(({ candy }) => candy && Math.abs(candy.row - candy.y) + Math.abs(candy.col - candy.x) > 0.02),
+            );
+            if (!falling) sc.timer = Math.min(sc.timer, 0.22);
+            if (sc.timer <= 0) settleSugarCrushImmediately();
           } else {
             sc.timer -= dt;
             if (sc.timer <= 0) {
@@ -5605,10 +5614,14 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                 soundEngine.playMatch(Math.min(7, 2 + sc.detonateIndex), pan);
                 sc.detonateIndex += 1;
                 sc.timer =
-                  sc.detonateIndex >= sc.flightItems.length ? 0.76 : sc.detonateInterval;
+                  sc.detonateIndex >= sc.flightItems.length ? 0.38 : sc.detonateInterval;
                 emitHud();
               } else {
-                settleSugarCrushImmediately();
+                refillFinishedBoard(s.grid, curLevel);
+                s.gridVersion += 1;
+                s.physicsActive = true;
+                sc.stage = 'settling';
+                sc.timer = 1.3;
               }
             }
           }
