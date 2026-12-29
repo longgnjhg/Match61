@@ -224,7 +224,6 @@ const SFX_KIND_CATEGORY: Record<string, SfxCategory> = {
   'level-select': 'ui',
   'candy-select': 'ui',
   'tile-hover': 'ui',
-  'candy-land': 'ui',
   swap: 'ui',
   'invalid-swap': 'ui',
   'wheel-tick': 'ui',
@@ -285,7 +284,6 @@ const SFX_KIND_TRIM_DB: Readonly<Record<string, number>> = {
   'level-select': 1,
   'candy-select': 9,
   'tile-hover': 7,
-  'candy-land': 9,
   swap: 6.5,
   'swap-queued': 7,
   'wheel-tick': 14,
@@ -371,10 +369,10 @@ export function softenNoiseHz(hz: number): number {
 /** A match and a blast closer together than this are one event to the player. */
 const BLAST_HANDOVER_SECONDS = 0.08;
 
-/** Real games seldom ask for more than five sounds that matter at once; at three, half the blocker cracks were lost. */
-export const MAX_CONCURRENT_AUDIO_EFFECTS = 6;
+/** Room for a busy move to be heard in full without turning into noise. */
+export const MAX_CONCURRENT_AUDIO_EFFECTS = 4;
 
-/** Taps, hovers and landings step aside sooner, so they never crowd a busy moment. */
+/** Taps and hovers step aside sooner, so they never crowd a busy moment. */
 const MAX_BEFORE_QUIET_EFFECTS_YIELD = 3;
 
 /** One sound asked for twice within this time is one event; two copies would only play louder. */
@@ -427,7 +425,7 @@ const RING_OUT_FROM = 0.7;
 function heldPriority(slot: ActiveSfxSlot, nowMs: number): number {
   const ringingOut = nowMs >= slot.startMs + (slot.endMs - slot.startMs) * RING_OUT_FROM;
   return ringingOut && slot.priority < SFX_PRIORITY.FANFARE
-    ? Math.min(slot.priority, SFX_PRIORITY.GAMEPLAY)
+    ? Math.min(slot.priority, SFX_PRIORITY.TICK)
     : slot.priority;
 }
 
@@ -3625,21 +3623,6 @@ class SoundEngine {
         woodKnock: false,
       });
     }
-  }
-
-  private lastLandSoundMs = 0;
-
-  /** Soft wooden patter as candies drop into place; one tap at most per few frames, never over anything else. */
-  playCandyLand(col = 3, cols = 7, impact = 0.6): void {
-    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    if (nowMs - this.lastLandSoundMs < 45) return;
-    this.lastLandSoundMs = nowMs;
-    const audio = this.beginSfxEffect('candy-land', 60, SFX_PRIORITY.AMBIENT);
-    if (!audio) return;
-    const { ctx, sfx, reverb } = audio;
-    const step = Math.max(0, Math.min(4, Math.round(col) % 5));
-    const level = 0.022 + 0.026 * Math.max(0, Math.min(1, impact));
-    this.playMarimba(ctx, sfx, reverb, DIATONIC_CASCADE_LADDER[step] * this.getSfxScale(), ctx.currentTime, 0.055, level, colToStereoPan(col, cols), 0.08);
   }
 
   playObjectiveCollect(pan = 0): void {

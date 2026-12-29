@@ -1918,7 +1918,6 @@ test('upgraded soundEngine provides stereo column panning, clamped SFX/Music vol
     soundEngine.setWorldTheme('lotus-honey');
     soundEngine.setWorldTheme('frost-berry');
     soundEngine.playCandySelect(2, 7);
-    soundEngine.playCandyLand(4, 7, 0.7);
     soundEngine.playComboPreview();
     soundEngine.playComboSignature('striped-wrapped', 0.2);
     soundEngine.playComboSignature('wrapped-wrapped', -0.2);
@@ -2934,8 +2933,8 @@ test('fantasy practice aura and iridescent particle colors produce colorful, bou
   }
 });
 
-test('concurrent audio effects cap at 6 and concurrent practical effects cap at 7', () => {
-  assert.equal(MAX_CONCURRENT_AUDIO_EFFECTS, 6);
+test('concurrent audio effects cap at 4 and concurrent practical effects cap at 7', () => {
+  assert.equal(MAX_CONCURRENT_AUDIO_EFFECTS, 4);
   assert.equal(MAX_CONCURRENT_PRACTICAL_EFFECTS, 7);
   assert.equal(MAX_CONCURRENT_EXPLOSION_EFFECTS, 7);
 
@@ -3494,7 +3493,6 @@ test('practice target brackets, beam surge envelope, landing micro-burst, and la
     soundEngine.playSpecialCreate('color-bomb', 0);
     soundEngine.playObstacleCrack('icing', 0, 2);
     soundEngine.playObstacleCrack('ice', 0.2, 0);
-    soundEngine.playCandyLand(3, 7, 0.9);
     soundEngine.playComboSignature('wrapped-wrapped', 0);
     soundEngine.playComboSignature('fish-wrapped', -0.2);
   });

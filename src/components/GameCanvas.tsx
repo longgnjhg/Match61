@@ -4295,9 +4295,6 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                         }
                       }
                     }
-                    if (impact > 0.2 && s.phase === 'falling') {
-                      soundEngine.playCandyLand(contactCol, s.metrics.cols, impact);
-                    }
                     if (SHOW_CANDY_LANDING_EFFECTS && impact > 0.2) {
                       s.vfx.spawnLandingSheen(c.row, contactCol, c.color, impact, s.metrics);
                     }

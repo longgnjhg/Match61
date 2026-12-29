@@ -457,7 +457,7 @@ test('portal warp, fish impact, cascade milestone, boosters, fireworks, boss, bo
 
 
 
-test('a busy move keeps every sound that matters, while taps and landings step aside', async () => {
+test('a busy move keeps four sounds, taps step aside, and a crack may take over a fading one', async () => {
   const { SfxConcurrencyLimiter, SFX_PRIORITY } = await import('./sound');
   const limiter = new SfxConcurrencyLimiter();
   const cut: string[] = [];
@@ -467,11 +467,14 @@ test('a busy move keeps every sound that matters, while taps and landings step a
   assert.ok(play('boss-hit', 95, SFX_PRIORITY.MATCH));
   assert.ok(play('match', 380, SFX_PRIORITY.MATCH));
   assert.ok(play('cascade-milestone', 480, SFX_PRIORITY.MILESTONE));
-  assert.equal(play('candy-land', 60, SFX_PRIORITY.AMBIENT), null);
   assert.equal(play('candy-select', 86, SFX_PRIORITY.UI), null);
   assert.ok(play('special-create', 480, SFX_PRIORITY.MATCH));
-  assert.ok(play('obstacle-crack', 270, SFX_PRIORITY.GAMEPLAY));
+  assert.equal(limiter.getActiveCount(0), 4);
+  assert.equal(play('obstacle-crack', 270, SFX_PRIORITY.GAMEPLAY), null);
   assert.deepEqual(cut, []);
+  // By now only the boss hit's tail is left to lose
+  assert.ok(limiter.acquire('obstacle-crack', 270, SFX_PRIORITY.GAMEPLAY, 80));
+  assert.deepEqual(cut, ['boss-hit']);
 });
 
 test('sound comes back after a phone call, and one event asked for twice plays once', async () => {
