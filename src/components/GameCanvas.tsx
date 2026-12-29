@@ -5644,6 +5644,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                 let botMove = pickDuelBotMove(s.grid, curLevel.objectives, s.objectives, Math.random);
                 if (!botMove) {
                   glideShuffle(s.grid, () => shuffleBoard(s.grid));
+                  soundEngine.playShuffle();
                   botMove = pickDuelBotMove(s.grid, curLevel.objectives, s.objectives, Math.random);
                 }
                 if (botMove) {

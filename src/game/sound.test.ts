@@ -456,3 +456,57 @@ test('portal warp, fish impact, cascade milestone, boosters, fireworks, boss, bo
 
 
 
+
+test('a busy move keeps every sound that matters, while taps and landings step aside', async () => {
+  const { SfxConcurrencyLimiter, SFX_PRIORITY } = await import('./sound');
+  const limiter = new SfxConcurrencyLimiter();
+  const cut: string[] = [];
+  const play = (kind: string, ms: number, priority: number) =>
+    limiter.acquire(kind, ms, priority, 0, () => cut.push(kind));
+  // A cascade in a boss fight, as the game plays it
+  assert.ok(play('boss-hit', 95, SFX_PRIORITY.MATCH));
+  assert.ok(play('match', 380, SFX_PRIORITY.MATCH));
+  assert.ok(play('cascade-milestone', 480, SFX_PRIORITY.MILESTONE));
+  assert.equal(play('candy-land', 60, SFX_PRIORITY.AMBIENT), null);
+  assert.equal(play('candy-select', 86, SFX_PRIORITY.UI), null);
+  assert.ok(play('special-create', 480, SFX_PRIORITY.MATCH));
+  assert.ok(play('obstacle-crack', 270, SFX_PRIORITY.GAMEPLAY));
+  assert.deepEqual(cut, []);
+});
+
+test('sound comes back after a phone call, and one event asked for twice plays once', async () => {
+  const { soundEngine } = await import('./sound');
+  const engine = new (soundEngine.constructor as new () => typeof soundEngine)();
+  const param = () => new Proxy({ value: 0 }, { get: (t, k) => (k === 'value' ? t.value : () => undefined) });
+  const node = (): object => new Proxy({}, {
+    get: (_, k) => (k === 'connect' || k === 'disconnect' || k === 'start' || k === 'stop' ? () => undefined : param()),
+    set: () => true,
+  });
+  let resumed = 0;
+  const ctx = new Proxy({ state: 'interrupted', currentTime: 1, sampleRate: 8000 } as Record<string, unknown>, {
+    get: (t, k: string) => {
+      if (k in t) return t[k];
+      if (k === 'resume') return () => { resumed++; t.state = 'running'; return Promise.resolve(); };
+      if (k === 'createBuffer') return (_c: number, len: number) => ({ sampleRate: 8000, duration: len / 8000, getChannelData: () => new Float32Array(len) });
+      return node;
+    },
+  });
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', {
+    value: { AudioContext: function () { return ctx; }, setTimeout: () => 1, clearTimeout: () => {} },
+    configurable: true,
+  });
+  try {
+    engine.setMuted(false);
+    engine.playTimeBonus();
+    engine.playTimeBonus();
+    assert.equal(resumed, 1);
+    assert.equal(engine.getActiveSfxCount(), 1);
+    ctx.currentTime = 1.1;
+    engine.playTimeBonus();
+    assert.equal(engine.getActiveSfxCount(), 2);
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'window', previous);
+    else delete (globalThis as Record<string, unknown>).window;
+  }
+});

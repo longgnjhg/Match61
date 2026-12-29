@@ -2934,8 +2934,8 @@ test('fantasy practice aura and iridescent particle colors produce colorful, bou
   }
 });
 
-test('concurrent audio effects cap at 3 and concurrent practical effects cap at 7', () => {
-  assert.equal(MAX_CONCURRENT_AUDIO_EFFECTS, 3);
+test('concurrent audio effects cap at 6 and concurrent practical effects cap at 7', () => {
+  assert.equal(MAX_CONCURRENT_AUDIO_EFFECTS, 6);
   assert.equal(MAX_CONCURRENT_PRACTICAL_EFFECTS, 7);
   assert.equal(MAX_CONCURRENT_EXPLOSION_EFFECTS, 7);
 
