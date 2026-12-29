@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
@@ -371,6 +372,11 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                     Sign Out
                   </button>
                 </div>
+              ) : Capacitor.isNativePlatform() ? (
+                // Google's sign-in window cannot open inside the app.
+                <p className={`text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                  Your progress is saved on this device.
+                </p>
               ) : (
                 <button
                   type="button"
