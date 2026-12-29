@@ -31,7 +31,10 @@ import {
   computeSpecialShockwavePush,
   computeSugarCrushStepSpec,
   computeSwapArcState,
+  computeShuffleGlide,
   computeSwapSettleSpring,
+  planShuffleGlides,
+  type ShuffleGlide,
   swapDuration,
   PARTICLE_SIZE_MULTIPLIER,
   POP_RELEASE,
@@ -491,6 +494,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
       slideVelocities: Map<number, number>;
       scaleVelocities: Map<number, { vx: number; vy: number }>;
       entryDelays: Map<number, number>;
+      shuffleGlides: Map<number, ShuffleGlide>;
       metrics: BoardMetrics;
       vfx: GameVfxState;
       phase: BoardPhase;
@@ -588,6 +592,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
       slideVelocities: new Map(),
       scaleVelocities: new Map(),
       entryDelays: new Map(),
+      shuffleGlides: new Map(),
       metrics: computeBoardMetrics(1280, 800, level.rows, level.cols),
       vfx: new GameVfxState(),
       phase: 'idle',
@@ -1380,6 +1385,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
       s.physicsActive = true;
       s.gridVersion += 1;
       s.entryDelays.clear();
+      s.shuffleGlides.clear();
       const rows = grid.length;
       const cols = grid[0]?.length ?? 0;
       for (let r = 0; r < rows; r++) {
@@ -1399,6 +1405,41 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
           s.entryDelays.set(piece.id, computeBoardWaveDelay(r, c, rows, cols));
         }
       }
+    };
+
+    /** Runs a shuffle and sends every candy from where its color was to where it is now. */
+    const glideShuffle = <T,>(grid: GridCell[][], shuffle: () => T): T => {
+      const s = simRef.current;
+      const pieces = grid.flat().flatMap((cell) =>
+        cell.candy && cell.candy.special === 'none' && isSwappableCell(cell) ? [cell.candy] : [],
+      );
+      const look = () => pieces.map(({ row, col, color }) => ({ row, col, color }));
+      const before = look();
+      const result = shuffle();
+      s.gridVersion += 1;
+      s.physicsActive = true;
+      if (s.vfx.reducedMotion) return result;
+      const after = look();
+      if (after.every(({ color }, i) => color === before[i].color)) return result;
+      const rows = grid.length;
+      const cols = grid[0]?.length ?? 0;
+      s.entryDelays.clear();
+      s.shuffleGlides.clear();
+      planShuffleGlides(before, after).forEach((from, i) => {
+        const piece = pieces[i];
+        piece.blastX = piece.blastY = piece.blastVx = piece.blastVy = 0;
+        s.scaleVelocities.delete(piece.id);
+        const wait = computeBoardWaveDelay(piece.row, piece.col, rows, cols) * 0.5;
+        if (from) {
+          piece.x = from.col;
+          piece.y = from.row;
+          s.shuffleGlides.set(piece.id, { from: { x: from.col, y: from.row }, time: -wait });
+        } else {
+          piece.scaleX = piece.scaleY = 0.01;
+          s.entryDelays.set(piece.id, wait);
+        }
+      });
+      return result;
     };
 
     const playBoardMatch = (group: MatchGroup, clearedCount: number) => {
@@ -1521,6 +1562,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
       s.slideVelocities.clear();
       s.scaleVelocities.clear();
       s.entryDelays.clear();
+      s.shuffleGlides.clear();
       s.lessonLayout = false;
       s.layoutGlide = null;
       s.metrics = computeLiveBoardMetrics(s.viewportW, s.viewportH, nextLevel.rows, nextLevel.cols);
@@ -1682,6 +1724,11 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
       const s = simRef.current;
       if (s.phase !== 'idle') return;
       if (!areAdjacent(a, b)) return;
+      if (s.shuffleGlides.size > 0) {
+        // Its candies are still on their way to these cells.
+        s.queuedSwap = queueSwap(s.grid, a, b);
+        return;
+      }
       const cellA = s.grid[a.row]?.[a.col];
       const cellB = s.grid[b.row]?.[b.col];
       if (!isSwappableCell(cellA) || !isSwappableCell(cellB) || !cellA.candy || !cellB.candy) return;
@@ -1965,7 +2012,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
       }
 
       const beforeSnap = snapshotBoardCandies(s.grid);
-      const { applied, result } = applyBooster(
+      const apply = () => applyBooster(
         s.grid,
         booster,
         target,
@@ -1976,6 +2023,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
         undefined,
         true,
       );
+      const { applied, result } = booster === 'shuffle' ? glideShuffle(s.grid, apply) : apply();
       if (!applied) return false;
 
       propsRef.current.onBoosterConsumed(booster);
@@ -2116,7 +2164,6 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
         }
       } else if (booster === 'shuffle') {
         soundEngine.playShuffle();
-        primeBoardWaveEntry(s.grid);
         s.vfx.spawnBoardShuffleVortex(
           s.metrics.originX + s.metrics.boardWidth * 0.5,
           s.metrics.originY + s.metrics.boardHeight * 0.5,
@@ -2450,8 +2497,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
         const s = simRef.current;
         const curLvl = propsRef.current.level;
         if (curLvl.sugarMode !== 'zen' || s.phase !== 'idle') return false;
-        shuffleBoard(s.grid);
-        primeBoardWaveEntry(s.grid);
+        glideShuffle(s.grid, () => shuffleBoard(s.grid));
         s.selected = null;
         s.hint = null;
         s.gridVersion += 1;
@@ -4027,6 +4073,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
           s.physicsActive ||
           s.phase !== 'idle' ||
           s.entryDelays.size > 0 ||
+          s.shuffleGlides.size > 0 ||
           s.fallVelocities.size > 0 ||
           s.slideVelocities.size > 0 ||
           s.scaleVelocities.size > 0;
@@ -4042,6 +4089,21 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
             for (const cell of row) {
               const c = cell.candy;
               if (!c) continue;
+
+              const glide = s.shuffleGlides.get(c.id);
+              if (glide) {
+                glide.time += simDt;
+                const step = computeShuffleGlide(glide.time, glide.from, { x: c.col, y: c.row });
+                c.x = step.x;
+                c.y = step.y;
+                c.scaleX = c.scaleY = step.scale;
+                anyEntryAnim = true;
+                if (step.done) {
+                  s.shuffleGlides.delete(c.id);
+                  s.scaleVelocities.set(c.id, { vx: 2.6, vy: -2.2 });
+                }
+                continue;
+              }
 
               // Staggered diagonal wave board deal-in with crisp spring pop & drop-in settle
               const entryDelay = s.entryDelays.get(c.id);
@@ -4277,6 +4339,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
             !anyRotMotion &&
             s.phase === 'idle' &&
             s.entryDelays.size === 0 &&
+            s.shuffleGlides.size === 0 &&
             s.fallVelocities.size === 0 &&
             s.slideVelocities.size === 0 &&
             s.scaleVelocities.size === 0
@@ -4314,11 +4377,11 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
             if (candyAtA) {
               candyAtA.x = a.col;
               candyAtA.y = a.row;
-              candyAtA.scaleX = settle.leadScaleX;
-              candyAtA.scaleY = settle.leadScaleY;
+              candyAtA.scaleX = 1;
+              candyAtA.scaleY = 1;
               candyAtA.rotation = 0;
-              candyAtA.blastX = settle.leadBlastX;
-              candyAtA.blastY = settle.leadBlastY;
+              candyAtA.blastX = 0;
+              candyAtA.blastY = 0;
               candyAtA.blastVx = settle.leadBlastVx;
               candyAtA.blastVy = settle.leadBlastVy;
               s.scaleVelocities.set(candyAtA.id, {
@@ -4329,11 +4392,11 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
             if (candyAtB) {
               candyAtB.x = b.col;
               candyAtB.y = b.row;
-              candyAtB.scaleX = settle.partnerScaleX;
-              candyAtB.scaleY = settle.partnerScaleY;
+              candyAtB.scaleX = 1;
+              candyAtB.scaleY = 1;
               candyAtB.rotation = 0;
-              candyAtB.blastX = settle.partnerBlastX;
-              candyAtB.blastY = settle.partnerBlastY;
+              candyAtB.blastX = 0;
+              candyAtB.blastY = 0;
               candyAtB.blastVx = settle.partnerBlastVx;
               candyAtB.blastVy = settle.partnerBlastVy;
               s.scaleVelocities.set(candyAtB.id, {
@@ -5118,8 +5181,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                 finishRun(s.score >= curLevel.starThresholds[0]);
               } else {
                 if (findValidMoves(s.grid).length === 0) {
-                  shuffleBoard(s.grid);
-                  primeBoardWaveEntry(s.grid);
+                  glideShuffle(s.grid, () => shuffleBoard(s.grid));
                   soundEngine.playShuffle();
                   s.vfx.spawnBoardShuffleVortex(
                     s.metrics.originX + s.metrics.boardWidth * 0.5,
@@ -5149,8 +5211,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
               s.turnMoveExecuted = false;
               s.chocolateDamagedThisTurn = false;
               if (findValidMoves(s.grid).length === 0) {
-                shuffleBoard(s.grid);
-                primeBoardWaveEntry(s.grid);
+                glideShuffle(s.grid, () => shuffleBoard(s.grid));
                 soundEngine.playShuffle();
                 s.vfx.spawnBoardShuffleVortex(
                   s.metrics.originX + s.metrics.boardWidth * 0.5,
@@ -5235,8 +5296,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                   }
                 }
                 if (findValidMoves(s.grid).length === 0) {
-                  shuffleBoard(s.grid);
-                  primeBoardWaveEntry(s.grid);
+                  glideShuffle(s.grid, () => shuffleBoard(s.grid));
                   soundEngine.playShuffle();
                   s.vfx.spawnBoardShuffleVortex(
                     s.metrics.originX + s.metrics.boardWidth * 0.5,
@@ -5270,8 +5330,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                 finishRun(duelRes === 'win');
               } else {
                 if (findValidMoves(s.grid).length === 0) {
-                  shuffleBoard(s.grid);
-                  primeBoardWaveEntry(s.grid);
+                  glideShuffle(s.grid, () => shuffleBoard(s.grid));
                   soundEngine.playShuffle();
                   s.vfx.spawnBoardShuffleVortex(
                     s.metrics.originX + s.metrics.boardWidth * 0.5,
@@ -5348,8 +5407,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                 }
               }
               if (findValidMoves(s.grid).length === 0) {
-                shuffleBoard(s.grid);
-                primeBoardWaveEntry(s.grid);
+                glideShuffle(s.grid, () => shuffleBoard(s.grid));
                 soundEngine.playShuffle();
                 s.vfx.spawnBoardShuffleVortex(
                   s.metrics.originX + s.metrics.boardWidth * 0.5,
@@ -5585,8 +5643,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
               if (!s.duelBotMove) {
                 let botMove = pickDuelBotMove(s.grid, curLevel.objectives, s.objectives, Math.random);
                 if (!botMove) {
-                  shuffleBoard(s.grid);
-                  primeBoardWaveEntry(s.grid);
+                  glideShuffle(s.grid, () => shuffleBoard(s.grid));
                   botMove = pickDuelBotMove(s.grid, curLevel.objectives, s.objectives, Math.random);
                 }
                 if (botMove) {
@@ -5611,7 +5668,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
               }
             }
           } else {
-          if (s.queuedSwap) {
+          if (s.queuedSwap && s.shuffleGlides.size === 0) {
             const next = locateQueuedSwap(s.grid, s.queuedSwap);
             s.queuedSwap = null;
             if (next && !propsRef.current.armedBooster) startSwap(next.from, next.to);
