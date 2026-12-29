@@ -26,6 +26,9 @@ npm run dev      # http://localhost:3000
 Useful URL parameters while developing: `?autostart=1&level=20&tutorial=0` opens a level directly,
 `?mode=boss|duel|zen|rush|daily` opens a mode, and `?theme=neon-pulse` sets the theme.
 
+`?studio=1` shows the Particle Studio in Graphics on that device from then on; `?studio=0` hides it again.
+Players do not see it. The look they get is `SHIPPED_TUNING` in `src/game/particleTuning.ts`.
+
 ## Code layout
 
 | Path | Contents |

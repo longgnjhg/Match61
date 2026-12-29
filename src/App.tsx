@@ -28,6 +28,7 @@ import type {
 import { ObjectiveIcon } from './components/GameIcons';
 import { GraphicsMenuModal } from './components/GraphicsMenuModal';
 import { ParticleStudioModal } from './components/ParticleStudioModal';
+import { isParticleStudioOn } from './game/particleTuning';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { LevelMapModal } from './components/LevelMapModal';
 import { LevelStudioModal } from './components/LevelStudioModal';
@@ -2463,10 +2464,10 @@ function SugarCrestApp() {
             settings={graphicsSettings}
             visualTheme={visualTheme}
             onChangeSettings={setGraphicsSettings}
-            onOpenParticleStudio={() => {
+            onOpenParticleStudio={isParticleStudioOn() ? () => {
               soundEngine.playClick();
               setActiveModal('particles');
-            }}
+            } : undefined}
             onClose={() => setActiveModal('none')}
           />
         )}
