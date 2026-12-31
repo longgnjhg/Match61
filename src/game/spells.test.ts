@@ -5,7 +5,7 @@ import { applyParticleTuning } from './particleTuning';
 import { GameVfxState } from './renderer';
 
 const METRICS = { originX: 0, originY: 0, cellSize: 50, boardWidth: 400, boardHeight: 400, rows: 8, cols: 8 };
-const IDS: SpellId[] = ['burst', 'quake', 'nova', 'bloom', 'pop', 'gather', 'launch', 'ribbon', 'strike', 'crush', 'splinter', 'flake'];
+const IDS: SpellId[] = ['burst', 'quake', 'nova', 'bloom', 'pop', 'gather', 'lance', 'strike', 'crush', 'splinter', 'flake'];
 
 const blast = (setup?: (vfx: GameVfxState) => void) => {
   const vfx = new GameVfxState();
@@ -41,7 +41,7 @@ test('the plain look stays where spells cannot be drawn, or are not wanted', () 
 test('every spell throws sound particles and then ends', () => {
   for (const id of IDS) {
     const field = new SpellField();
-    field.cast(id, 100, 100, 80, id === 'nova' ? 'rainbow' : '#ff4d6d', { reach: 200 });
+    field.cast(id, 100, 100, 80, id === 'nova' ? 'rainbow' : '#ff4d6d');
     assert.ok(field.data.subarray(0, field.count * STRIDE).every(Number.isFinite), id);
     for (let i = 0; i < field.count; i++) assert.notEqual(field.data[i * STRIDE + 6], 0, 'the shader divides by drag');
     let seconds = 0;
@@ -76,27 +76,21 @@ test('a storm of blasts stays within the room there is', () => {
   assert.equal(field.count, MAX_SPELL_PARTICLES);
 });
 
-test('a striped candy throws a ribbon each way, to the last tile of its row or column', () => {
-  for (const [type, across] of [['laser-h', 4], ['laser-v', 5]] as const) {
+test('a striped beam sheds crystals to both sides of its path, whichever way it runs', () => {
+  for (const [type, across] of [['laser-h', 5], ['laser-v', 4]] as const) {
     const vfx = new GameVfxState();
-    vfx.ingestEffects([{ type, row: 4, col: 2, color: 'blue' }], METRICS, 0);
-    Object.assign(vfx.lasers[0], { minIdx: 1, maxIdx: 6 });
-    for (let i = 0; i < 6; i++) vfx.step(1 / 60, METRICS);
-    const arms = Array.from({ length: vfx.spells.count }, (_, k) => vfx.spells.data.subarray(k * STRIDE, (k + 1) * STRIDE)).filter((p) => p[11] === 10);
-    assert.equal(arms.length, 2, type);
-    const middle = type === 'laser-h' ? 125 : 225;
-    const ends = arms.map((p) => Math.round(middle + Math.sign(p[across]) * p[10]));
-    assert.ok(Math.abs(ends[0] - 50) <= 6 && Math.abs(ends[1] - 350) <= 6, `${type} ${ends}`);
-    assert.equal(flying(vfx, 'lightning-bolt'), 0);
+    vfx.ingestEffects([{ type, row: 4, col: 4, color: 'blue' }], METRICS, 0);
+    let most = 0;
+    let sides = new Set<number>();
+    for (let i = 0; i < 30; i++) {
+      vfx.step(1 / 60, METRICS);
+      if (vfx.spells.count <= most) continue;
+      most = vfx.spells.count;
+      sides = new Set(Array.from({ length: most }, (_, k) => Math.sign(vfx.spells.data[k * STRIDE + across])));
+    }
+    assert.ok(most > 10, `${type} ${most}`);
+    assert.ok(sides.has(1) && sides.has(-1));
   }
-});
-
-test('the plain beam stays where spells cannot be drawn', () => {
-  assumeSpells(false);
-  const vfx = new GameVfxState();
-  vfx.ingestEffects([{ type: 'laser-h', row: 4, col: 4, color: 'blue' }], METRICS, 0);
-  assert.equal(vfx.lasers[0].ribbon, undefined);
-  assert.ok(flying(vfx, 'shockwave-ring') > 0);
 });
 
 test('blockers break into their own kind of pieces', () => {
