@@ -1,7 +1,7 @@
 /**
  * Royal Crush's magic, designed in the style of longgnjhg/vfx60 and drawn live. Each blast is a few
  * bold shapes: a wavy shockwave with a bright rim and glowing cracks, a crown of crystals that
- * grows out of the hit, a wide flash, and a little glitter that hangs in the air. There is no
+ * grows out of the hit, a wide flash, and glitter and chips of glass that linger a moment. There is no
  * smoke. The game only says where each piece starts: the graphics chip moves, shades and fades
  * all of them, in one draw call.
  */
@@ -172,7 +172,13 @@ const rays = (put: Put, amount: number, count: number, speed: number, life: numb
   around(count, amount, (c, s, r) => {
     const v = speed * mix(0.6, 1, r);
     return { x: c * 0.1, y: s * 0.1, vx: c * v, vy: s * v, size: 0.075, life: life * mix(0.7, 1, r), drag: 4.2, stretch: 3, bright: 1.35, look: mix(0.6, 1, r) };
-  }, (p) => put(MOTE, p));
+  }, (p) => {
+    put(MOTE, p);
+    // Every other ray ends in a crackle, where the air has stopped it
+    if (Math.random() > 0.5) return;
+    const far = (1 - Math.exp(-4.2 * p.life * 0.7)) / 4.2;
+    put(STAR, { x: (p.x ?? 0) + (p.vx ?? 0) * far, y: (p.y ?? 0) + (p.vy ?? 0) * far, size: 0.17, life: 0.16, delay: p.life * 0.6, bright: 1.4 });
+  });
 
 /** Crystals that grow out of the hit like the points of a crown, stand a moment and burn away. */
 const crown = (put: Put, amount: number, count: number, inner: number, length: number, life: number, delay = 0) => {
@@ -183,7 +189,15 @@ const crown = (put: Put, amount: number, count: number, inner: number, length: n
     const c = Math.cos(a), s = Math.sin(a);
     // Long and short points take turns
     const size = length * (i % 2 ? mix(0.55, 0.7, Math.random()) : mix(0.9, 1.1, Math.random()));
-    put(CRYSTAL, { x: c * inner, y: s * inner, vx: c, vy: s, size, life: life * mix(0.85, 1, Math.random()), delay: delay + Math.random() * 0.03, bright: 1.1 });
+    // The crown opens round the circle, one point after another
+    const wait = delay + i / total * 0.05;
+    const span = life * mix(0.88, 1, Math.random());
+    put(CRYSTAL, { x: c * inner, y: s * inner, vx: c, vy: s, size, life: span, delay: wait, bright: 1.1 });
+    // The long points shatter: a chip flies on from the tip as the glass burns away
+    if (i % 2 || Math.random() > amount) continue;
+    const at = inner + size * mix(0.55, 0.85, Math.random());
+    const lean = (Math.random() - 0.5) * 0.9;
+    put(SHARD, { x: c * at, y: s * at, vx: (c - s * lean) * 1.1, vy: (s + c * lean) * 1.1 - 0.3, size: Math.max(0.09, length * 0.2), life: 0.3, delay: wait + span * 0.62, drag: 2.4, gravity: 2.4, bright: 1.2 });
   }
 };
 
@@ -202,7 +216,7 @@ const RECIPES: Record<SpellId, (put: Put, amount: number) => void> = {
   /** One wrapped candy: the ground cracks and a crown of crystal springs up. */
   burst(put, n) {
     put(WAVE, { size: 1.15, life: 0.52, cracks: 0.9, bright: 1.05 });
-    crown(put, n, 10, 0.12, 0.6, 0.37, 0.02);
+    crown(put, n, 10, 0.12, 0.6, 0.33, 0.02);
     rays(put, n, 12, 5.6, 0.36);
     put(FLARE, { size: 1.6, life: 0.26, bright: 0.9 });
     wake(put, n, 9, 0.34);
@@ -210,8 +224,8 @@ const RECIPES: Record<SpellId, (put: Put, amount: number) => void> = {
   /** Two wrapped candies: two waves, and a crown inside a crown. */
   quake(put, n) {
     put(WAVE, { size: 1.12, life: 0.58, cracks: 1, bright: 1.1 });
-    put(WAVE, { size: 0.72, life: 0.48, delay: 0.08, lobes: 9, cracks: 0.6 });
-    crown(put, n, 14, 0.24, 0.52, 0.4, 0.04);
+    put(WAVE, { size: 0.72, life: 0.48, delay: 0.08, lobes: 9, cracks: 0 });
+    crown(put, n, 14, 0.24, 0.52, 0.36, 0.04);
     crown(put, n, 8, 0.05, 0.34, 0.37);
     rays(put, n, 18, 5.6, 0.42);
     bolts(put, n, 5, 0.75, 0.3, 0.04);
@@ -220,8 +234,8 @@ const RECIPES: Record<SpellId, (put: Put, amount: number) => void> = {
   },
   /** A color bomb: rings of light that open like flowers, one after another. */
   nova(put, n) {
-    put(WAVE, { size: 1.12, life: 0.62, cracks: 1, bright: 1.1 });
-    put(WAVE, { size: 0.8, life: 0.54, delay: 0.09, lobes: 8, cracks: 0.3 });
+    put(WAVE, { size: 1.12, life: 0.6, cracks: 0.7, bright: 1.1 });
+    put(WAVE, { size: 0.8, life: 0.54, delay: 0.09, lobes: 8, cracks: 0 });
     put(WAVE, { size: 0.5, life: 0.46, delay: 0.18, lobes: 5, cracks: 0 });
     rays(put, n, 22, 5.6, 0.44);
     bolts(put, n, 7, 0.7, 0.32, 0.05);
@@ -230,7 +244,7 @@ const RECIPES: Record<SpellId, (put: Put, amount: number) => void> = {
   },
   /** A new special candy, or a small hit: a lotus of light. */
   bloom(put, n) {
-    put(WAVE, { size: 1.15, life: 0.5, lobes: 6, cracks: 0.3 });
+    put(WAVE, { size: 1.15, life: 0.5, lobes: 6, cracks: 0 });
     crown(put, n, 8, 0.16, 0.5, 0.42);
     put(FLARE, { size: 1.4, life: 0.26, bright: 0.8 });
     wake(put, n, 4, 0.26);
@@ -238,8 +252,8 @@ const RECIPES: Record<SpellId, (put: Put, amount: number) => void> = {
   /** One matched candy. Kept small: matches happen all the time, and blasts should stand out. */
   pop(put, n) {
     // When half the board goes at once, the crystals are enough
-    if (n > 0.4) put(WAVE, { size: 0.95, life: 0.34, lobes: 5, cracks: 0, bright: 0.85 });
-    crown(put, n * 0.75, 6, 0.2, 0.42, 0.3);
+    if (n > 0.4) put(WAVE, { size: 0.95, life: 0.3, lobes: 5, cracks: 0, bright: 0.85 });
+    crown(put, n * 0.75, 7, 0.2, 0.46, 0.2);
     around(3, n, thrown(2.8, () => ({ size: 0.2, life: mix(0.28, 0.42, Math.random()), drag: 3.4, bright: 1.25 })), (p) => put(STAR, p));
   },
   /** What a striped beam raises to both sides at one spot of its path. */
@@ -272,7 +286,7 @@ const RECIPES: Record<SpellId, (put: Put, amount: number) => void> = {
   },
   /** A soft blocker breaking: it opens like a flower and lets a few sparks go. */
   flake(put, n) {
-    put(WAVE, { size: 0.95, life: 0.4, lobes: 7, cracks: 0.5, bright: 0.95 });
+    put(WAVE, { size: 0.95, life: 0.4, lobes: 7, cracks: 0, bright: 0.95 });
     around(7, n, thrown(3.4, () => ({ size: 0.12, life: mix(0.26, 0.44, Math.random()), drag: 3.8, gravity: 2, stretch: 0.6, bright: 1.35 })), (p) => put(MOTE, p));
   },
   /** The wind-up all of them share: streamers pulled inward, faster and hotter until the blast. */
@@ -325,8 +339,8 @@ void main() {
   vOpacity = floor(aFeel.w / 16.0) / 255.0; vBright = mod(aFeel.w, 16.0); vCool = stretch > 2.0 ? 1.0 - aRnd.x : -1.0;
   if (k < 0.0 || k >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   if (shape > 7.5) {                         // crystal or bolt: rooted where it starts, growing outward
-    vec2 way = normalize(aThrow.xy), side = vec2(way.y, -way.x); float grow = 1.0 - pow(1.0 - clamp(age / 0.11, 0.0, 1.0), 3.0), len = aSpan.z * grow;
-    vec2 tip = aPlace.xy + aPlace.zw + way * len * (0.5 + 0.5 * aCorner.y) + side * aCorner.x * (shape > 8.5 ? aSpan.z * 0.28 : len * 0.17);
+    vec2 way = normalize(aThrow.xy), side = vec2(way.y, -way.x); float g = clamp(age / 0.13, 0.0, 1.0) - 1.0, grow = 1.0 + 2.6 * g * g * g + 1.6 * g * g, len = aSpan.z * grow; // shoots a little too far, and settles
+    vec2 tip = aPlace.xy + aPlace.zw + way * len * (0.5 + 0.5 * aCorner.y) + side * aCorner.x * (shape > 8.5 ? aSpan.z * 0.3 : aSpan.z * 0.19 * min(grow, 1.0));
     gl_Position = vec4((tip - uView.xy) / uView.zw * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0); return;
   }
   float e = exp(-drag * age);
@@ -373,39 +387,48 @@ void main() {
   float a, core, light0 = 1.0, heat = exp(-vK * 3.5), r = length(vQ);
   if (vShape > 8.5) {                       // bolt: a jagged line that flickers
     float y = vQ.y * 0.5 + 0.5, step0 = floor(vAge * 26.0), kink = (abs(fract(y * 3.5 + vR.x * 5.0) - 0.5) * 2.0 - 0.5) * 0.45 + (noise(vec2(y * 9.0 + step0 * 3.7, vR.y * 40.0)) - 0.5) * 0.8;
-    float d = abs(vQ.x - kink * smoothstep(0.0, 0.2, y)), thin = mix(0.13, 0.03, y), on = 1.0 - smoothstep(0.45, 1.0, vK);
-    core = 1.0 - smoothstep(thin * 0.4, thin, d); a = max(core, exp(-d * 9.0) * 0.4) * smoothstep(1.0, 0.85, y) * smoothstep(1.0, 0.8, abs(vQ.x)) * on * (0.7 + 0.3 * sin(vAge * 90.0 + vR.z * 6.0));
+    float main0 = kink * smoothstep(0.0, 0.2, y), split = mix(0.35, 0.55, vR.w), past = max(y - split, 0.0), way = vR.z > 0.5 ? 1.0 : -1.0;
+    float d = abs(vQ.x - main0), fork = y > split ? abs(vQ.x - main0 - way * past * (1.5 + 0.5 * sin(y * 30.0 + step0))) * 1.5 + past * 0.1 : 9.0, thin = mix(0.12, 0.03, y), on = 1.0 - smoothstep(0.45, 1.0, vK);
+    d = min(d, fork); core = 1.0 - smoothstep(thin * 0.4, thin, d); a = max(core, exp(-d * 9.0) * 0.4) * smoothstep(1.0, 0.85, y) * smoothstep(1.0, 0.8, abs(vQ.x)) * on * (0.7 + 0.3 * sin(vAge * 90.0 + vR.z * 6.0));
     col = mix(vMid, vec3(1.0), core * 0.85) * vBright; color = vec4(min(col, 1.0) * a, a * 0.7) * vOpacity; return;
   }
   if (vShape > 7.5) {                       // crystal: cut faces, a bright ridge, a glowing root; it burns away from the edges in
-    float y = vQ.y * 0.5 + 0.5, wide = y < 0.3 ? mix(0.45, 1.0, y / 0.3) : pow(1.0 - (y - 0.3) / 0.7, 0.85), x = vQ.x / max(wide, 0.01), ridge = (vR.y - 0.5) * 0.5;
-    if (abs(x) > 1.0) discard;
-    float side = step(ridge, x), upper = step(0.3 + abs(x) * 0.12, y), n = noise(vec2(vQ.x * 2.0, y * 5.0) + vR.zw * 20.0), burnt = smoothstep(0.5, 1.0, vK) * 1.25;
-    float rim = smoothstep(0.72, 0.95, abs(x)), spine = exp(-abs(x - ridge) * wide * 14.0), glint = exp(-pow((y - vK * 2.2 + 0.2) * 7.0, 2.0));
-    a = smoothstep(burnt - 0.08, burnt, n * 0.75 + 0.25 + (1.0 - abs(x)) * 0.12); float fire = burnt > 0.01 ? 1.0 - smoothstep(burnt, burnt + 0.14, n * 0.75 + 0.25 + (1.0 - abs(x)) * 0.12) : 0.0;
-    vec3 deep = mix(vMid, vAccent, 0.5) * 0.5; col = mix(mix(deep, vMid, 0.35 + 0.4 * n), mix(vMid, hot, 0.55), side) * mix(0.85, 1.12, upper);
-    col += edge * (rim * 0.3 + spine * 0.5 + glint * 0.7 + fire * 0.9) + hot * exp(-y * 5.0) * (0.5 + heat); a *= 0.94;
-    color = vec4(min(col * vBright, 1.0) * a, a) * vOpacity; return;
+    float y = vQ.y * 0.5 + 0.5, wide = y < 0.55 ? mix(0.42, 1.0, y / 0.55) : (1.0 - y) / 0.45, x = vQ.x / max(wide, 0.01), ax = abs(x);
+    if (ax > 1.0) discard;
+    float lean = (vR.y - 0.5) * 0.3, left0 = 1.0 - step(-0.34 + lean, x), right0 = step(0.4 + lean, x), front = 1.0 - left0 - right0, cap = step(0.55 + (0.16 - 0.3 * abs(x - lean)) * front, y);
+    float n = noise(vec2(vQ.x * 2.0, y * 5.0) + vR.zw * 20.0), burnt = smoothstep(0.55, 1.0, vK) * 1.25, keep = n * 0.6 + 0.4 * (1.0 - y) + 0.25;
+    a = smoothstep(burnt - 0.06, burnt, keep); float fire = burnt > 0.01 ? 1.0 - smoothstep(burnt, burnt + 0.12, keep) : 0.0;
+    float rim = (1.0 - ax) * wide, outline = 1.0 - smoothstep(0.05, 0.13, rim), cut = 1.0 - smoothstep(0.0, 0.07, min(abs(x + 0.34 - lean), abs(x - 0.4 - lean)) * wide), glint = exp(-pow((y + vQ.x * 0.12 - vK * 2.6 + 0.35) * 8.0, 2.0));
+    vec3 deep = mix(vMid, vAccent, 0.6) * 0.5;
+    // Three faces to the light: one bright, one coloured and one in shade; the cap turns each of them a little
+    col = left0 * mix(vMid, hot, 0.9) + front * mix(vMid, hot, 0.25 + 0.35 * n) + right0 * mix(deep, vMid, 0.35);
+    col = mix(col, mix(col, edge, 0.42), cap * (1.0 - right0)) + edge * cut * 0.3;
+    col = mix(col, edge, exp(-y * 6.0) * (0.45 + 0.55 * heat)) + edge * glint * (0.25 + 0.6 * front);
+    col = mix(col, deep * 0.7, outline * 0.75 * smoothstep(0.08, 0.3, y)); col = mix(col, edge, fire);
+    color = vec4(min(col * vBright, 1.0) * a, a * 0.96) * vOpacity; return;
   }
   if (vShape > 6.5) {                       // flash: a white heart, rays, and a wide streak of light
     vec2 w = vec2(vQ.x * 1.5, vQ.y); float rr = length(w), beams = noise(vec2(atan(w.y, w.x) * 5.0 + vR.x * 40.0, rr * 1.5 - vAge * 4.0)), fade = 1.0 - smoothstep(0.5, 1.0, rr);
     float streak = exp(-q.y * 42.0) * pow(max(1.0 - q.x, 0.0), 1.6) + 0.45 * exp(-q.x * 60.0) * pow(max(1.0 - q.y, 0.0), 2.4);
-    vec3 light = edge * (exp(-rr * rr * 80.0) * 1.3 + streak) + hot * exp(-rr * rr * 24.0) * 0.4 + vMid * smoothstep(0.45, 0.95, beams) * exp(-rr * 2.4) * 1.3 * fade;
-    light *= smoothstep(0.0, 0.08, vK) * pow(1.0 - vK, 1.8) * vBright; a = min(max(light.r, max(light.g, light.b)), 1.0);
+    vec3 light = edge * (exp(-rr * rr * 110.0) * 1.3 + streak) + hot * exp(-rr * rr * 20.0) * 0.55 + vMid * smoothstep(0.45, 0.95, beams) * exp(-rr * 2.4) * 1.3 * fade;
+    light *= smoothstep(0.0, 0.08, vK) * pow(1.0 - vK, 2.4) * vBright; a = min(max(light.r, max(light.g, light.b)), 1.0);
     color = vec4(min(light, vec3(a)), a * 0.8) * vOpacity; return;
   }
   if (vShape > 5.5) {                       // shockwave: a wavy bright rim, a dark translucent body and glowing cracks, all burning away
+    if (r > 1.0) discard;
     bool rainbow = vParam.x > 50.0; float lobes = rainbow ? vParam.x - 100.0 : vParam.x, an = atan(vQ.y, vQ.x), gone = smoothstep(0.3, 1.0, vK);
     vec3 mid = rainbow ? hue(an / 6.283 + vK * 0.25 + vR.x) : vMid, pale = mix(mid, vec3(1.0), 0.8);
     vec2 on = vec2(cos(an), sin(an)); float n = noise(on * 3.0 + vR.yz * 20.0 + vAge * 0.8), fine = noise(on * 8.0 + r * 4.0 + vR.zy * 30.0 - vAge * 2.0);
     float petal = lobes > 0.5 ? 0.24 * (1.0 - pow(abs(cos((an + vR.x * 6.283 + vAge * 0.7) * lobes * 0.5)), 0.6)) : 0.0;
     float reach = (0.1 + 0.84 * (1.0 - pow(1.0 - vK, 3.6))) * (1.0 - petal), d = reach - (n - 0.5) * 0.16 * reach - r;
-    float inside = smoothstep(0.0, 0.025, d), wide = mix(0.045, 0.018, vK), lip = inside * exp(-max(d, 0.0) / wide), halo = (1.0 - inside) * exp(min(d, 0.0) * 13.0) * 0.4;
+    if (d < -0.4) discard;                  // nothing out here yet
+    float inside = smoothstep(0.0, 0.025, d), wide = mix(0.045, 0.018, vK), lip = inside * max(exp(-max(d, 0.0) / wide), 0.45 * exp(-pow((d - 0.13) * mix(26.0, 55.0, vK), 2.0))), halo = (1.0 - inside) * exp(min(d, 0.0) * 13.0) * 0.4;
     float band = inside * exp(-max(d, 0.0) * mix(5.0, 9.0, vK)) * smoothstep(gone * 1.2 - 0.1, gone * 1.2 + 0.35, fine);
     float cracks = 0.0;
-    if (vParam.y > 0.0) { float c = web(vQ * 5.5 + vR.yz * 30.0 + (n - 0.5) * 0.5); cracks = inside * (1.0 - smoothstep(0.03, 0.13, c)) * vParam.y * smoothstep(0.05, 0.3, r) * (1.0 - smoothstep(0.45, 0.95, vK)) * (0.45 + 0.55 * smoothstep(0.35, 0.7, fine)); }
+    if (vParam.y > 0.0 && d > 0.0 && vK < 0.8) { float c = web(vQ * 5.5 + vR.yz * 30.0 + (n - 0.5) * 0.5); cracks = inside * (1.0 - smoothstep(0.02, 0.11, c)) * vParam.y * smoothstep(0.05, 0.3, r) * (1.0 - smoothstep(0.35, 0.8, vK)) * (0.45 + 0.55 * smoothstep(0.35, 0.7, fine)); }
     float left = 1.0 - gone * gone; vec3 deep = mid * 0.32;
-    float cover = band * 0.5 * left, shine = clamp((lip * 1.05 + halo + cracks * 0.8) * left, 0.0, 1.0);
+    // Only a wave that cracks the ground darkens it; the others leave the board clear
+    float cover = band * mix(0.16, 0.42, min(vParam.y, 1.0)) * left, shine = clamp((lip * 1.05 + halo + cracks * 0.8) * left, 0.0, 1.0);
     col = mix(mid, pale, clamp(lip * 1.1 + cracks * 0.35, 0.0, 1.0)) * vBright;
     vec3 body = mix(deep, mid, fine * 0.8) * cover; float edge0 = smoothstep(1.0, 0.93, r);
     color = vec4(min(body * (1.0 - shine) + min(col, 1.0) * shine, 1.0), cover * (1.0 - shine) + shine * 0.85) * edge0 * vOpacity; return;
