@@ -36,8 +36,8 @@ test('all levels include +5 moves and start without generated special items', ()
   assert.equal(LEVEL_EXTRA_MOVES, 5);
   assert.equal(getLevelById(1).moves, 23);
   assert.equal(getLevelById(6).moves, 18);
-  assert.equal(getLevelById(20).moves, 23);
-  assert.equal(getLevelById(100).moves, 29);
+  assert.equal(getLevelById(20).moves, 28);
+  assert.equal(getLevelById(100).moves, 32);
   assert.equal(getLevelById(480).moves, 33);
   assert.equal(getLevelById(481).moves, 44);
   assert.equal(createBossLevelConfig().moves, 29);

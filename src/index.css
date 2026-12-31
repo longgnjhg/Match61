@@ -1656,6 +1656,27 @@
   }
 }
 
+/* The map opens with the path flowing to the player's level, which then answers with a hop. */
+@keyframes trailFlowDown {
+  from { clip-path: inset(0 0 100% 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+
+@keyframes trailFlow {
+  from { stroke-dasharray: 0 100; }
+}
+
+@keyframes trailArrive {
+  0%, 100% { transform: scale(1); }
+  35% { transform: scale(1.2, 1.12) translateY(-4px); }
+  65% { transform: scale(0.94, 0.97); }
+}
+
+.animate-trail-flow-down { animation: trailFlowDown 0.9s cubic-bezier(0.45, 0, 0.3, 1) 0.25s backwards; }
+.animate-trail-flow { animation: trailFlow 0.5s ease-in-out 0.25s backwards; }
+.animate-trail-turn { animation: gameCanvasIn 0.2s ease-out 0.65s backwards; }
+.animate-trail-arrive { animation: trailArrive 0.5s ease-out 1.05s; }
+
 @keyframes chestReadyBounce {
   0%, 100% {
     transform: translateY(0) scale(1);
@@ -1849,6 +1870,10 @@
   .animate-practice-pattern-lock,
   .animate-practice-tap-ring,
   .animate-saga-beacon,
+  .animate-trail-flow-down,
+  .animate-trail-flow,
+  .animate-trail-turn,
+  .animate-trail-arrive,
   .animate-chest-ready,
   .animate-crest-sparkle,
   .animate-boss-crown,

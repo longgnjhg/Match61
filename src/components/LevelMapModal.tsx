@@ -182,7 +182,7 @@ const PhoneChapterTrail: React.FC<SagaChapterPathProps> = ({
   const isUnlocked = (id: number) => id <= highestLevel || id === currentLevelId;
   const lastUnlocked = levels.findLastIndex((lvl) => isUnlocked(lvl.id));
   // Goal icons are many small shapes: drawn for every chapter, they made the map slow to open.
-  const showGoals = levels.some((lvl) => lvl.id === currentLevelId);
+  const here = levels.some((lvl) => lvl.id === currentLevelId);
 
   return (
     <div className="relative -mx-2" style={{ height }} data-testid={`saga-path-ch-${chapterId}`}>
@@ -196,10 +196,19 @@ const PhoneChapterTrail: React.FC<SagaChapterPathProps> = ({
       >
         <path d={trailPath(levels.length - 1)} stroke="rgba(0,0,0,0.3)" strokeWidth="16" vectorEffect="non-scaling-stroke" />
         <path d={trailPath(levels.length - 1)} stroke="rgba(255,255,255,0.22)" strokeWidth="6" strokeDasharray="2 12" vectorEffect="non-scaling-stroke" />
-        {lastUnlocked > 0 && (
-          <path d={trailPath(lastUnlocked)} stroke={palette.active} strokeWidth="8" vectorEffect="non-scaling-stroke" />
-        )}
       </svg>
+      {lastUnlocked > 0 && (
+        <svg
+          aria-hidden="true"
+          viewBox={`0 0 100 ${height}`}
+          preserveAspectRatio="none"
+          className={`pointer-events-none absolute inset-0 h-full w-full ${here ? 'animate-trail-flow-down' : ''}`}
+          fill="none"
+          strokeLinecap="round"
+        >
+          <path d={trailPath(lastUnlocked)} stroke={palette.active} strokeWidth="8" vectorEffect="non-scaling-stroke" />
+        </svg>
+      )}
       {levels.map((lvl, index) => {
         const unlocked = isUnlocked(lvl.id);
         const isCurrent = lvl.id === currentLevelId;
@@ -230,7 +239,9 @@ const PhoneChapterTrail: React.FC<SagaChapterPathProps> = ({
             }}
           >
             <span
-              className={`relative flex shrink-0 items-center justify-center rounded-full border-2 ${medallionClass({
+              className={`relative flex shrink-0 items-center justify-center rounded-full border-2 ${
+                isCurrent ? 'animate-trail-arrive' : ''
+              } ${medallionClass({
                 unlocked, isCurrent, difficulty, isMastered: stars >= 3,
               })}`}
               style={{ width: size, height: size }}
@@ -260,7 +271,7 @@ const PhoneChapterTrail: React.FC<SagaChapterPathProps> = ({
                 {difficulty === 'hard' && <span className="text-rose-300">Hard</span>}
                 {lvl.moves} moves
               </span>
-              {showGoals && stars === 0 ? (
+              {here && stars === 0 ? (
                 <span className="flex items-center gap-1.5 text-[11px] font-bold text-white/85 tabular-nums">
                   {lvl.objectives.map((goal) => (
                     <span key={goal.id} className="inline-flex items-center gap-0.5">
@@ -314,6 +325,7 @@ const WideChapterTrail: React.FC<SagaChapterPathProps> = ({
   for (let i = 0; i < levels.length; i += perRow) {
     rows.push(levels.slice(i, i + perRow));
   }
+  const here = levels.some((lvl) => lvl.id === currentLevelId);
 
   return (
     <div className="relative space-y-2 pt-1 pb-1" data-testid={`saga-path-ch-${chapterId}`}>
@@ -372,7 +384,8 @@ const WideChapterTrail: React.FC<SagaChapterPathProps> = ({
                     strokeLinecap="round"
                     pathLength={100}
                     strokeDasharray={`${Math.round(rowFillRatio * 100)} 100`}
-                    style={{ filter: `drop-shadow(0 0 6px ${palette.glow})` }}
+                    className={here ? 'animate-trail-flow' : undefined}
+                    style={{ animationDelay: `${0.25 + rowIdx * 0.45}s`, filter: `drop-shadow(0 0 6px ${palette.glow})` }}
                   />
                 )}
               </svg>
@@ -385,6 +398,8 @@ const WideChapterTrail: React.FC<SagaChapterPathProps> = ({
                 viewBox="0 0 100 100"
                 preserveAspectRatio="none"
                 className={`pointer-events-none absolute top-[34px] z-0 h-[calc(100%+8px)] w-7 overflow-visible ${
+                  here && turnUnlocked ? 'animate-trail-turn' : ''
+                } ${
                   reversed ? 'left-[calc(10%-54px)] -scale-x-100' : 'right-[calc(10%-54px)]'
                 }`}
               >

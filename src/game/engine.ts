@@ -1,3 +1,4 @@
+import type { FallTrace } from './fallMotion';
 import {
   ALL_OBSTACLE_TYPES,
   SOLID_FROST_OBSTACLES,
@@ -2714,6 +2715,7 @@ export function applyGravityAndRefill(
   progress?: Record<string, number>,
   dispenserState?: Record<number, number>,
   rushTumbleConfig?: RushTumbleSpawnConfig,
+  trace?: FallTrace,
 ): boolean {
   const rows = grid.length;
   const cols = grid[0]?.length ?? 0;
@@ -2732,6 +2734,7 @@ export function applyGravityAndRefill(
       src.candy = null;
       dst.candy.row = toR;
       dst.candy.col = toC;
+      trace?.move(dst.candy.id, fromR, fromC, toR, toC);
     }
     moved = true;
   };
@@ -2754,17 +2757,34 @@ export function applyGravityAndRefill(
       const armored = makeCandy(color, r, c, 'none', startY);
       armored.rushObstacle = kind;
       grid[r][c].candy = armored;
+      trace?.spawn(armored.id, startY, topR, r, c);
       moved = true;
       return;
     }
 
     const color = level.colors[Math.floor(rng() * level.colors.length)];
-    grid[r][c].candy = makeCandy(color, r, c, 'none', startY);
+    const fresh = makeCandy(color, r, c, 'none', startY);
+    grid[r][c].candy = fresh;
+    trace?.spawn(fresh.id, startY, topR, r, c);
     moved = true;
   };
 
   const portals = level.portals;
   const hasPortals = Boolean(portals && portals.length > 0);
+
+  /** Whether the next pass fills this empty cell from straight above, by a fall or from the top. */
+  const fillsFromAbove = (r: number, c: number, portalsRoute: boolean): boolean => {
+    for (let sr = r - 1; sr >= topActiveRows[c]; sr--) {
+      const cell = grid[sr][c];
+      if (!cell.active) {
+        if (portalsRoute) return false;
+        continue;
+      }
+      if (isSolidBarrier(cell)) return false;
+      if (!isEmptyOpenCell(cell)) return isCellFallable(cell);
+    }
+    return true;
+  };
 
   // Iterative gravity settlement: vertical fall -> warp portals -> top refill -> diagonal slide under solid frosting/cages/voids
   const maxPasses = rows * cols + 8;
@@ -2807,6 +2827,7 @@ export function applyGravityAndRefill(
           piece.y = p.to.row - 0.85;
           piece.scaleX = 0.82;
           piece.scaleY = 1.24;
+          trace?.move(piece.id, p.from.row, p.from.col, p.to.row, p.to.col, true);
           moved = true;
           passChanged = true;
         }
@@ -2849,6 +2870,11 @@ export function applyGravityAndRefill(
     for (let r = rows - 1; r >= 1; r--) {
       for (let c = 0; c < cols; c++) {
         if (!isEmptyOpenCell(grid[r][c])) continue;
+        // Sliding in from the side here would make candies cross over each other.
+        if (fillsFromAbove(r, c, hasPortals && pass < 10)) {
+          passChanged = true;
+          continue;
+        }
         const diagCols = leftFirst ? [c - 1, c + 1] : [c + 1, c - 1];
         for (const pc of diagCols) {
           if (pc < 0 || pc >= cols) continue;
@@ -2888,13 +2914,15 @@ export function applyGravityAndRefill(
       const pickIdx = Math.floor(rng() * slotPool.length);
       const slot = slotPool.splice(pickIdx, 1)[0];
       const existing = grid[slot.row][slot.col].candy;
-      grid[slot.row][slot.col].candy = makeCandy(
+      const target = makeCandy(
         'yellow',
         slot.row,
         slot.col,
         'drop-target',
         existing ? existing.y : -1.2,
       );
+      grid[slot.row][slot.col].candy = target;
+      if (existing) trace?.replace(existing.id, target.id);
       toSpawn--;
     }
   }
@@ -2906,9 +2934,11 @@ export function applyGravityAndRefill(
  * Fills the holes left by the end-of-level blasts, for show: nothing is played after this. New
  * candies change color where they would line up, as no one is left to clear the match.
  */
-export function refillFinishedBoard(grid: GridCell[][], level: LevelConfig, rng: () => number = Math.random): void {
+export function refillFinishedBoard(
+  grid: GridCell[][], level: LevelConfig, rng: () => number = Math.random, trace?: FallTrace,
+): void {
   const before = new Set(grid.flatMap((row) => row.map((cell) => cell.candy?.id)));
-  applyGravityAndRefill(grid, level, rng);
+  applyGravityAndRefill(grid, level, rng, undefined, undefined, undefined, undefined, trace);
   for (let tries = 0; tries < 12; tries++) {
     const fresh = findMatches(grid)
       .map((match) => match.cells.map(({ row, col }) => grid[row][col].candy).find((candy) => candy && !before.has(candy.id)))

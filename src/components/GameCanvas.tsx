@@ -86,6 +86,7 @@ import {
   swapCandiesInPlace,
   reservePieceIds,
 } from '../game/engine';
+import { FALL_MAX_SPEED, fallLength, FallPlan, fallPose } from '../game/fallMotion';
 import type { BoardSnapshot } from '../game/heldRun';
 import type { GameplayQuestDelta } from '../game/quests';
 import {
@@ -172,6 +173,7 @@ import {
 } from '../game/sugarModes';
 import type {
   BoosterId,
+  CandyPiece,
   CandyColor,
   ComboKind,
   GameShellState,
@@ -186,6 +188,9 @@ import type {
   TutorialBoardHighlight,
   VisualThemeId,
 } from '../game/types';
+
+/** The beat between the last candy touching down and the next match going off. */
+const SETTLE_SECONDS = 0.035;
 
 export type TutorialCanvasEvent =
   /** The right move just landed; the board is still settling. */
@@ -495,6 +500,8 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
 
     const simRef = useRef<{
       grid: GridCell[][];
+      /** The drop now playing. */
+      falls: FallPlan | null;
       fallVelocities: Map<number, number>;
       slideVelocities: Map<number, number>;
       scaleVelocities: Map<number, { vx: number; vy: number }>;
@@ -595,6 +602,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
         if (level.isRushMode) seedInitialRushTumblingObstacles(initialGrid);
         return initialGrid;
       })(),
+      falls: null,
       fallVelocities: new Map(),
       slideVelocities: new Map(),
       scaleVelocities: new Map(),
@@ -1450,6 +1458,31 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
       }
     };
 
+    /** Fills the holes on the board, and has every candy travel there the way it really went. */
+    const dropCandies = (level: LevelConfig, finished = false): boolean => {
+      const s = simRef.current;
+      const falls = new FallPlan();
+      let moved = true;
+      if (finished) refillFinishedBoard(s.grid, level, Math.random, falls);
+      else {
+        moved = applyGravityAndRefill(
+          s.grid, level, Math.random, level.objectives, s.objectives, s.dispenserCounts, getRushTumbleConfig(level), falls,
+        );
+      }
+      falls.schedule();
+      for (const cell of s.grid.flat()) {
+        const route = cell.candy && falls.routes.get(cell.candy.id);
+        if (!route) continue;
+        cell.candy!.x = route.nodes[0].x;
+        cell.candy!.y = route.nodes[0].y;
+        s.fallVelocities.delete(cell.candy!.id);
+        s.slideVelocities.delete(cell.candy!.id);
+      }
+      s.falls = falls;
+      s.physicsActive = true;
+      return moved;
+    };
+
     /** Runs a shuffle and sends every candy from where its color was to where it is now. */
     const glideShuffle = <T,>(grid: GridCell[][], shuffle: () => T): T => {
       const s = simRef.current;
@@ -1599,6 +1632,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
       if (nextLevel.isRushMode) {
         seedInitialRushTumblingObstacles(s.grid);
       }
+      s.falls = null;
       s.fallVelocities.clear();
       s.slideVelocities.clear();
       s.scaleVelocities.clear();
@@ -1937,17 +1971,9 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
               }
               s.phase = 'fish-flight';
             } else {
-              const moved = applyGravityAndRefill(
-                s.grid,
-                curLvl,
-                Math.random,
-                curLvl.objectives,
-                s.objectives,
-                s.dispenserCounts,
-                getRushTumbleConfig(curLvl),
-              );
+              const moved = dropCandies(curLvl);
               s.phase = moved ? 'falling' : 'resolving';
-              s.phaseTimer = 0.1;
+              s.phaseTimer = SETTLE_SECONDS;
             }
             emitHud();
           },
@@ -2035,17 +2061,9 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
               }
               s.phase = 'fish-flight';
             } else {
-              const moved = applyGravityAndRefill(
-                s.grid,
-                curLvl,
-                Math.random,
-                curLvl.objectives,
-                s.objectives,
-                s.dispenserCounts,
-                getRushTumbleConfig(curLvl),
-              );
+              const moved = dropCandies(curLvl);
               s.phase = moved ? 'falling' : 'resolving';
-              s.phaseTimer = 0.1;
+              s.phaseTimer = SETTLE_SECONDS;
             }
             emitHud();
           },
@@ -2235,17 +2253,9 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
         }
         s.phase = 'fish-flight';
       } else {
-        const moved = applyGravityAndRefill(
-          s.grid,
-          lvl,
-          Math.random,
-          lvl.objectives,
-          s.objectives,
-          s.dispenserCounts,
-          getRushTumbleConfig(lvl),
-        );
+        const moved = dropCandies(lvl);
         s.phase = moved ? 'falling' : 'resolving';
-        s.phaseTimer = 0.08;
+        s.phaseTimer = SETTLE_SECONDS;
       }
       emitHud();
       return true;
@@ -2373,17 +2383,9 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
         }
         s.phase = 'fish-flight';
       } else {
-        const moved = applyGravityAndRefill(
-          s.grid,
-          curLvl,
-          Math.random,
-          curLvl.objectives,
-          s.objectives,
-          s.dispenserCounts,
-          getRushTumbleConfig(curLvl),
-        );
+        const moved = dropCandies(curLvl);
         s.phase = moved ? 'falling' : 'resolving';
-        s.phaseTimer = 0.08;
+        s.phaseTimer = SETTLE_SECONDS;
       }
       emitHud();
       return true;
@@ -3072,17 +3074,9 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
               }
               s.phase = 'fish-flight';
             } else {
-              applyGravityAndRefill(
-                s.grid,
-                curLvl,
-                Math.random,
-                curLvl.objectives,
-                s.objectives,
-                s.dispenserCounts,
-                getRushTumbleConfig(curLvl),
-              );
+              dropCandies(curLvl);
               s.phase = 'falling';
-              s.phaseTimer = 0.08;
+              s.phaseTimer = SETTLE_SECONDS;
             }
             emitHud();
           };
@@ -3583,17 +3577,9 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                   }
                   s.phase = 'fish-flight';
                 } else {
-                  applyGravityAndRefill(
-                    s.grid,
-                    curLvl,
-                    Math.random,
-                    curLvl.objectives,
-                    s.objectives,
-                    s.dispenserCounts,
-                    getRushTumbleConfig(curLvl),
-                  );
+                  dropCandies(curLvl);
                   s.phase = 'falling';
-                  s.phaseTimer = 0.08;
+                  s.phaseTimer = SETTLE_SECONDS;
                 }
                 emitHud();
               };
@@ -4133,6 +4119,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
           s.phase !== 'idle' ||
           s.entryDelays.size > 0 ||
           s.shuffleGlides.size > 0 ||
+          s.falls !== null ||
           s.fallVelocities.size > 0 ||
           s.slideVelocities.size > 0 ||
           s.scaleVelocities.size > 0;
@@ -4144,6 +4131,53 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
           const cDamp = 10.5;
           const kScale = 360;
           const cScale = 19.5;
+          /** A candy arrives in its cell: it squashes, and presses on the candies below and beside it. */
+          const touchDown = (c: CandyPiece, impact: number) => {
+            // A diagonal drop can touch down before its horizontal spring settles.
+            const contactCol = c.x;
+            const bounce = computeLandingBounce(impact);
+            // Volume-preserving tactile squash + elastic vertical micro-rebound
+            s.scaleVelocities.set(c.id, { vx: bounce.scaleVx, vy: bounce.scaleVy });
+            c.blastVy = (c.blastVy ?? 0) + bounce.dipVy;
+
+            // 3-tier volume-preserving elastic jelly compression wave rippling down the resting column
+            for (let offset = 1; offset <= 3; offset++) {
+              const wave = computeColumnCompressionWave(impact, offset);
+              if (!wave) continue;
+              const below = s.grid[c.row + offset]?.[c.col]?.candy;
+              // Compression travels only through pieces already in contact.
+              if (!below || Math.abs(below.y - below.row) >= 0.02 || s.entryDelays.has(below.id)) break;
+              below.blastRotVel = (below.blastRotVel ?? 0) + wave.shearRotKick;
+              squashCandy(below.id, wave.scaleXDelta, wave.scaleYDelta);
+            }
+            // Lateral gelatin shear ripple into immediate left/right neighbors on solid touchdowns
+            if (impact > 0.28) {
+              for (const dir of [-1, 1] as const) {
+                const side = s.grid[c.row]?.[c.col + dir]?.candy;
+                if (side && Math.abs(side.y - side.row) < 0.02 && !s.entryDelays.has(side.id)) {
+                  const lat = computeLandingLateralRipple(impact, dir);
+                  if (lat) {
+                    side.blastVx = (side.blastVx ?? 0) + lat.dvx;
+                    side.blastRotVel = (side.blastRotVel ?? 0) + lat.rotKick;
+                    squashCandy(side.id, lat.scaleXDelta, lat.scaleYDelta);
+                  }
+                }
+              }
+            }
+            if (SHOW_CANDY_LANDING_EFFECTS && impact > 0.2) {
+              s.vfx.spawnLandingSheen(c.row, contactCol, c.color, impact, s.metrics);
+            }
+            if (SHOW_CANDY_LANDING_EFFECTS && impact > 0.48 && s.phase === 'falling') {
+              s.vfx.spawnLandingDustPuff(c.row, contactCol, c.color, impact, s.metrics);
+            }
+            if (impact > 0.58 && s.phase === 'falling') {
+              s.vfx.kickCamera(0, Math.min(1.5, impact * 1.35), 0);
+            }
+          };
+          if (s.falls) {
+            s.falls.step(simDt);
+            if (s.falls.falling) anyFalling = true;
+          }
           for (const row of s.grid) {
             for (const cell of row) {
               const c = cell.candy;
@@ -4264,7 +4298,31 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                 c.rotation = 0;
               }
 
-              if (s.phase !== 'swapping' && s.phase !== 'reverting') {
+              const route = s.falls?.routes.get(c.id);
+              if (route) {
+                const pose = fallPose(route);
+                c.x = pose.x;
+                c.y = pose.y;
+                if (route.impact !== null) {
+                  s.falls!.routes.delete(c.id);
+                  touchDown(c, route.impact * 0.9);
+                } else if (route.distance > 0) {
+                  const air = computeFallAirMotion(
+                    route.speed, FALL_MAX_SPEED, c.col, s.vfx.time, fallLength(route) - route.distance,
+                  );
+                  const blend = 1 - Math.exp(-simDt * 24);
+                  c.scaleX = pose.scale < 1 ? pose.scale : c.scaleX + (air.stretchX - c.scaleX) * blend;
+                  c.scaleY = pose.scale < 1 ? pose.scale : c.scaleY + (air.stretchY - c.scaleY) * blend;
+                  c.rotation += (air.airTiltRad - pose.lean * 0.2 - c.rotation) * blend;
+                  if (c.special !== 'none' && route.speed > 8 && Math.random() < simDt * 14) {
+                    s.vfx.spawnSpecialFallSpark(
+                      s.metrics.originX + (c.x + 0.5) * s.metrics.cellSize,
+                      s.metrics.originY + (c.y + 0.5) * s.metrics.cellSize,
+                      c.color,
+                    );
+                  }
+                }
+              } else if (s.phase !== 'swapping' && s.phase !== 'reverting') {
                 const dx = c.col - c.x;
                 const dy = c.row - c.y;
                 if (Math.abs(dx) > 0.006 || s.slideVelocities.has(c.id)) {
@@ -4306,47 +4364,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                   c.y = fall.y;
                   if (fall.landed) {
                     s.fallVelocities.delete(c.id);
-                    const impact = fall.impactNorm * 0.9;
-                    // A diagonal drop can touch down before its horizontal spring settles.
-                    const contactCol = c.x;
-                    const bounce = computeLandingBounce(impact);
-                    // Volume-preserving tactile squash + elastic vertical micro-rebound
-                    s.scaleVelocities.set(c.id, { vx: bounce.scaleVx, vy: bounce.scaleVy });
-                    c.blastVy = (c.blastVy ?? 0) + bounce.dipVy;
-
-                    // 3-tier volume-preserving elastic jelly compression wave rippling down the resting column
-                    for (let offset = 1; offset <= 3; offset++) {
-                      const wave = computeColumnCompressionWave(impact, offset);
-                      if (!wave) continue;
-                      const below = s.grid[c.row + offset]?.[c.col]?.candy;
-                      // Compression travels only through pieces already in contact.
-                      if (!below || Math.abs(below.y - below.row) >= 0.02 || s.entryDelays.has(below.id)) break;
-                      below.blastRotVel = (below.blastRotVel ?? 0) + wave.shearRotKick;
-                      squashCandy(below.id, wave.scaleXDelta, wave.scaleYDelta);
-                    }
-                    // Lateral gelatin shear ripple into immediate left/right neighbors on solid touchdowns
-                    if (impact > 0.28) {
-                      for (const dir of [-1, 1] as const) {
-                        const side = s.grid[c.row]?.[c.col + dir]?.candy;
-                        if (side && Math.abs(side.y - side.row) < 0.02 && !s.entryDelays.has(side.id)) {
-                          const lat = computeLandingLateralRipple(impact, dir);
-                          if (lat) {
-                            side.blastVx = (side.blastVx ?? 0) + lat.dvx;
-                            side.blastRotVel = (side.blastRotVel ?? 0) + lat.rotKick;
-                            squashCandy(side.id, lat.scaleXDelta, lat.scaleYDelta);
-                          }
-                        }
-                      }
-                    }
-                    if (SHOW_CANDY_LANDING_EFFECTS && impact > 0.2) {
-                      s.vfx.spawnLandingSheen(c.row, contactCol, c.color, impact, s.metrics);
-                    }
-                    if (SHOW_CANDY_LANDING_EFFECTS && impact > 0.48 && s.phase === 'falling') {
-                      s.vfx.spawnLandingDustPuff(c.row, contactCol, c.color, impact, s.metrics);
-                    }
-                    if (impact > 0.58 && s.phase === 'falling') {
-                      s.vfx.kickCamera(0, Math.min(1.5, impact * 1.35), 0);
-                    }
+                    touchDown(c, fall.impactNorm * 0.9);
                   } else {
                     s.fallVelocities.set(c.id, fall.velocity);
                     const air = computeFallAirMotion(
@@ -4372,6 +4390,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
               }
             }
           }
+          if (s.falls && !s.falls.falling) s.falls = null;
           if (
             !anyFalling &&
             !anyBlastMotion &&
@@ -4574,17 +4593,9 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                       }
                       s.phase = 'fish-flight';
                     } else {
-                      applyGravityAndRefill(
-                        s.grid,
-                        curLevel,
-                        Math.random,
-                        curLevel.objectives,
-                        s.objectives,
-                        s.dispenserCounts,
-                        getRushTumbleConfig(curLevel),
-                      );
+                      dropCandies(curLevel);
                       s.phase = 'falling';
-                      s.phaseTimer = 0.1;
+                      s.phaseTimer = SETTLE_SECONDS;
                     }
                     emitHud();
                   },
@@ -4662,17 +4673,9 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                     }
                     s.phase = 'fish-flight';
                   } else {
-                    applyGravityAndRefill(
-                      s.grid,
-                      curLevel,
-                      Math.random,
-                      curLevel.objectives,
-                      s.objectives,
-                      s.dispenserCounts,
-                      getRushTumbleConfig(curLevel),
-                    );
+                    dropCandies(curLevel);
                     s.phase = 'falling';
-                    s.phaseTimer = 0.08;
+                    s.phaseTimer = SETTLE_SECONDS;
                   }
                   emitHud();
                 };
@@ -4778,17 +4781,9 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                     }
                     s.phase = 'fish-flight';
                   } else {
-                    applyGravityAndRefill(
-                      s.grid,
-                      curLevel,
-                      Math.random,
-                      curLevel.objectives,
-                      s.objectives,
-                      s.dispenserCounts,
-                      getRushTumbleConfig(curLevel),
-                    );
+                    dropCandies(curLevel);
                     s.phase = 'falling';
-                    s.phaseTimer = 0.08;
+                    s.phaseTimer = SETTLE_SECONDS;
                   }
                   emitHud();
                 };
@@ -4941,17 +4936,9 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
           }
 
           if (s.pendingFish.length === 0) {
-            applyGravityAndRefill(
-              s.grid,
-              curLevel,
-              Math.random,
-              curLevel.objectives,
-              s.objectives,
-              s.dispenserCounts,
-              getRushTumbleConfig(curLevel),
-            );
+            dropCandies(curLevel);
             s.phase = 'falling';
-            s.phaseTimer = 0.08;
+            s.phaseTimer = SETTLE_SECONDS;
             emitHud();
           }
         } else if (s.phase === 'reverting' && s.swapPair) {
@@ -5114,17 +5101,9 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                 }
                 s.phase = 'fish-flight';
               } else {
-                applyGravityAndRefill(
-                  s.grid,
-                  curLevel,
-                  Math.random,
-                  curLevel.objectives,
-                  s.objectives,
-                  s.dispenserCounts,
-                  getRushTumbleConfig(curLevel),
-                );
+                dropCandies(curLevel);
                 s.phase = 'falling';
-                s.phaseTimer = 0.075;
+                s.phaseTimer = SETTLE_SECONDS;
               }
               emitHud();
             };
@@ -5201,17 +5180,9 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
               applyExplosionForcesToGrid(dropRes.effects);
               checkNewlyCompletedObjectives();
               soundEngine.playDropCollect();
-              applyGravityAndRefill(
-                s.grid,
-                curLevel,
-                Math.random,
-                curLevel.objectives,
-                s.objectives,
-                s.dispenserCounts,
-                getRushTumbleConfig(curLevel),
-              );
+              dropCandies(curLevel);
               s.phase = 'falling';
-              s.phaseTimer = 0.12;
+              s.phaseTimer = SETTLE_SECONDS * 2;
               emitHud();
             } else if (curLevel.isRushMode) {
               s.turnMoveExecuted = false;
@@ -5675,9 +5646,8 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
                   sc.detonateIndex >= sc.flightItems.length ? 0.38 : sc.detonateInterval;
                 emitHud();
               } else {
-                refillFinishedBoard(s.grid, curLevel);
+                dropCandies(curLevel, true);
                 s.gridVersion += 1;
-                s.physicsActive = true;
                 sc.stage = 'settling';
                 sc.timer = 1.3;
               }
