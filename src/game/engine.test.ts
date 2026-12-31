@@ -2903,12 +2903,6 @@ test('fantasy practice aura and iridescent particle colors produce colorful, bou
   }
   assert.equal(sampled.size, FANTASY_PRACTICE_PALETTE.length);
 
-  // Explosion smoke-puff expands monotonically outward while lightning-bolt snaps in and tapers
-  const smokeStart = computeParticleScaleEnvelope(0.05, 'smoke-puff');
-  const smokeMid = computeParticleScaleEnvelope(0.5, 'smoke-puff');
-  const smokeEnd = computeParticleScaleEnvelope(0.95, 'smoke-puff');
-  assert.ok(smokeStart < smokeMid && smokeMid < smokeEnd && smokeEnd > 1.7);
-
   const boltPeak = computeParticleScaleEnvelope(0.14, 'lightning-bolt');
   const boltEnd = computeParticleScaleEnvelope(0.95, 'lightning-bolt');
   assert.ok(boltPeak >= 1.15 && boltEnd >= 0.24 && boltEnd < boltPeak);
@@ -3077,7 +3071,7 @@ test('pre-explosion obstacle shake detects threatened obstacles and computes esc
   assert.ok(Math.hypot(peak.dx, peak.dy) > Math.hypot(early.dx, early.dy));
 });
 
-test('explosions leave smoke, embers and shockwaves but no lightning bolts, and pops leave no smoke', () => {
+test('explosions leave embers and shockwaves but no lightning bolts', () => {
   const vfx = new GameVfxState();
   vfx.particleLevel = 'full';
   const metrics = {
@@ -3100,30 +3094,11 @@ test('explosions leave smoke, embers and shockwaves but no lightning bolts, and 
   );
 
   const activeParticles = vfx.particles.filter((p) => p.active);
-  // Neither effect spawns lightning bolts, and only the explosion smokes
+  // Neither effect spawns lightning bolts
   assert.equal(
     activeParticles.filter((p) => p.kind === 'lightning-bolt').length,
     0,
   );
-  const smoke = activeParticles.filter((p) => p.kind === 'smoke-puff');
-  assert.equal(smoke.length, 10);
-  assert.ok(smoke.every((p) => p.explosionId > 0 && p.life < 0 && p.alpha === 0), 'smoke follows the flash');
-
-  const smokeCount = (setup: (v: GameVfxState) => void, blasts = 1) => {
-    const v = new GameVfxState();
-    setup(v);
-    v.ingestEffects(
-      Array.from({ length: blasts }, (_, i) => ({ type: 'explosion' as const, row: i, col: 3, radius: 1.6 })),
-      metrics,
-      52,
-    );
-    return v.particles.filter((p) => p.active && p.kind === 'smoke-puff').length;
-  };
-  assert.equal(smokeCount((v) => { v.particleLevel = 'reduced'; }), 5);
-  assert.equal(smokeCount((v) => { v.particleLevel = 'off'; }), 0);
-  assert.equal(smokeCount((v) => { v.reducedMotion = true; }), 0);
-  assert.ok(smokeCount((v) => { v.particleLevel = 'full'; }, 4) < 40, 'each of several blasts at once smokes less');
-
   // Glowing embers, shockwave rings, and explosion blooms still spawn cleanly
   assert.ok(activeParticles.some((p) => p.kind === 'glow-ember' && p.explosionId > 0));
   assert.ok(activeParticles.some((p) => p.kind === 'shockwave-ring' && p.explosionId > 0));

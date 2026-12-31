@@ -45,13 +45,12 @@ export const PARTICLE_ELEMENTS = {
   'petal-spark': { label: 'Petals', fields: FLYING, tintable: true },
   'glow-ember': { label: 'Embers', fields: FLYING, tintable: true },
   'lightning-spark': { label: 'Electric sparks', fields: FLYING, tintable: true },
-  'smoke-puff': { label: 'Smoke', fields: FLYING, tintable: true },
   bubble: { label: 'Bubbles', fields: FLYING, tintable: true },
   crumb: { label: 'Crumbs', fields: FLYING, tintable: true },
   'shockwave-ring': { label: 'Shock rings', fields: ['amount', 'size', 'life', 'opacity'], tintable: true },
   splash: { label: 'Juice splash', fields: ['size', 'life'], tintable: true },
   swirl: { label: 'Light swirls', fields: ['amount', 'size', 'life'], tintable: true },
-  spell: { label: 'Magic blasts', fields: ['size', 'life', 'opacity'], tintable: true },
+  spell: { label: 'Magic blasts', fields: ['amount', 'size', 'life', 'opacity'], tintable: true },
   lightning: { label: 'Lightning bolts', fields: ['size'], tintable: false },
 } as const satisfies Record<string, { label: string; fields: readonly TuningField[]; tintable: boolean }>;
 
@@ -72,7 +71,6 @@ export const SHIPPED_TUNING: ParticleTuning = {
   'petal-spark': { amount: 0 },
   'glow-ember': { amount: 0, size: 1.35 },
   'lightning-spark': { amount: 0, size: 0.2 },
-  'smoke-puff': { amount: 0 },
   lightning: { size: 1.5 },
 };
 

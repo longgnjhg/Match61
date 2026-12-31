@@ -5,7 +5,7 @@
  */
 import { tuningOf } from './particleTuning';
 import { drawFlourish } from './flourishes';
-import { drawActiveSpell } from './spells';
+import { drawSpells } from './spells';
 import {
   BLAST_WAVE_DURATION,
   computeShockwaveRippleEnvelope,
@@ -49,12 +49,8 @@ import {
   drawSkyMote,
   drawSkyRing,
   drawSkyShockwave,
-  computeSmokeState,
-  drawSkySmoke,
-  SMOKE_SHAPES,
   drawSkySpokes,
   drawSkyStar,
-  drawSkyStreak,
   drawSkyTrail,
   drawSkyVortex,
   emberFlicker,
@@ -2464,8 +2460,8 @@ export function renderRoyalEffects(
   }
 
   if (vfx.particleLevel === 'off' || vfx.reducedMotion) return;
-  const crowd = 1 / Math.sqrt(Math.max(1, vfx.spells.length / 3));
-  for (const spell of vfx.spells) drawActiveSpell(ctx, spell, crowd);
+  // A blast at the rim throws its sparks past the board
+  drawSpells(ctx, vfx.spells, originX - cellSize, originY - cellSize * 2, boardWidth + cellSize * 2, boardHeight + cellSize * 3.5);
   // Later flourishes in a crowd stay lighter, so a chain of them does not hide the board
   const share = 1 / Math.sqrt(Math.max(1, vfx.flourishes.length / 2));
   for (const flourish of vfx.flourishes) {
@@ -2563,31 +2559,28 @@ function drawCascadeWave(
 type PooledParticle = GameVfxState['particles'][number];
 
 /** Pieces that cover what is behind them. Everything else is light, and is drawn on top. */
-const SOLID_KINDS = new Set<PooledParticle['kind']>(['smoke-puff', 'sugar-crystal', 'candy-shard', 'crumb', 'confetti-ribbon', 'bubble']);
+const SOLID_KINDS = new Set<PooledParticle['kind']>(['sugar-crystal', 'candy-shard', 'crumb', 'confetti-ribbon', 'bubble']);
 
 type CandyPicture = (key: ShatterKey) => HTMLCanvasElement | null;
 
 export function renderRoyalParticles(ctx: CanvasRenderingContext2D, vfx: GameVfxState, pictureOf?: CandyPicture) {
   if (vfx.particleLevel === 'off' || !vfx.activeParticleCount) return;
   ctx.save();
-  // Three depth passes: billowing smoke behind, solid candy debris in front, light & sparks on top.
-  for (let pass = 0; pass < 3; pass++) {
+  // Solid candy debris first, light and sparks on top
+  for (let pass = 0; pass < 2; pass++) {
     let remaining = vfx.activeParticleCount;
     for (const p of vfx.particles) {
       if (!remaining) break;
       if (!p.active) continue;
       remaining--;
       if (p.life < 0 || p.life >= p.maxLife) continue;
-      const isSmoke = p.kind === 'smoke-puff';
-      const isSolid = !isSmoke && SOLID_KINDS.has(p.kind);
-      const particlePass = isSmoke ? 0 : isSolid ? 1 : 2;
-      if (particlePass !== pass) continue;
+      if (SOLID_KINDS.has(p.kind) !== (pass === 0)) continue;
       const u = p.life / p.maxLife;
       if (p.kind === 'shockwave-ring') {
         if (p.cascadeWave !== undefined) drawCascadeWave(ctx, p, p.cascadeWave);
         else drawRoyalShockwave(ctx, p, u);
-      } else if (pass < 2) {
-        drawSolidPiece(ctx, p, 1 - u, vfx.time, vfx.reducedMotion);
+      } else if (pass === 0) {
+        drawSolidPiece(ctx, p, 1 - u);
       } else {
         drawLightPiece(ctx, p, 1 - u, vfx.time, vfx.reducedMotion, pictureOf);
       }
@@ -2604,8 +2597,8 @@ function applyBounceSquash(ctx: CanvasRenderingContext2D, p: PooledParticle) {
   else ctx.scale(scaleY, scaleX);
 }
 
-/** Luminous blast plumes (vfx.ts), faceted crystals, glazed shards, foil ribbons, crumbs and bubbles. `left` runs from 1 down to 0. */
-function drawSolidPiece(ctx: CanvasRenderingContext2D, p: PooledParticle, left: number, time: number, reducedMotion: boolean) {
+/** Faceted crystals, glazed shards, foil ribbons, crumbs and bubbles. `left` runs from 1 down to 0. */
+function drawSolidPiece(ctx: CanvasRenderingContext2D, p: PooledParticle, left: number) {
   const alpha = clamp(p.alpha * Math.min(1, left * 1.6), 0, 1);
   if (alpha <= 0.01) return;
   const edge = p.secondaryColor || '#ffffff';
@@ -2626,49 +2619,6 @@ function drawSolidPiece(ctx: CanvasRenderingContext2D, p: PooledParticle, left: 
   }
   applyBounceSquash(ctx, p);
   switch (p.kind) {
-    case 'smoke-puff': {
-      const u = 1 - left;
-      const isBlast = p.explosionId > 0;
-      const pose = computeSmokeState(p.size, p.alpha, u, isBlast, p.vx, p.rotation, seed);
-      if (pose.opacity <= 0.01) break;
-      const accentColor = edge !== '#ffffff' ? edge : p.color;
-      const tintColor = isBlast ? accentColor : p.color;
-      const tone = inferBlastTone(tintColor);
-      const heatColor = sparkHeatColor(tone, left, tintColor);
-      const flicker = emberFlicker(seed, time, reducedMotion);
-      const plumeAlpha = clamp(pose.opacity * flicker, 0, 1);
-      const radius = pose.radius * (isBlast ? 0.94 : 0.78);
-      const shape = Math.floor(Math.abs(seed * 31.7)) % SMOKE_SHAPES;
-
-      // Replace opaque smoke cloud with luminous vfx.ts energy plume (ring + cooling motes + flare + star)
-      ctx.globalAlpha = plumeAlpha;
-      drawSkySmoke(ctx, radius, tintColor, u, shape);
-
-      if (isBlast) {
-        // Velocity-aligned speed streak while the blast burst is fresh
-        const speed = Math.hypot(p.vx, p.vy);
-        if (left > 0.34 && speed > 18) {
-          const streakLen = radius * (0.65 + u * 0.65);
-          const heading = Math.atan2(p.vy, p.vx);
-          ctx.globalAlpha = clamp(plumeAlpha * Math.min(1, (left - 0.34) / 0.55) * 0.85, 0, 1);
-          drawSkyStreak(ctx, 0, 0, heading, -streakLen * 0.45, streakLen, Math.max(1.2, radius * 0.095), heatColor);
-        }
-
-        // Secondary outer cooling spark motes give blasts crisp layered depth without clouding the board
-        const outerDist = radius * (0.48 + u * 0.42);
-        const outerR = Math.max(1.2, radius * 0.24 * Math.min(1.15, sparkScale(left)));
-        for (let mi = 0; mi < 2; mi++) {
-          const ang = seed * 2.1 + Math.PI * mi + u * (mi === 0 ? 1.1 : -0.9);
-          ctx.globalAlpha = clamp(plumeAlpha * 0.78, 0, 1);
-          drawSkyMote(ctx, Math.cos(ang) * outerDist, Math.sin(ang) * outerDist, outerR, tintColor, heatColor);
-        }
-      } else if (left > 0.25) {
-        // Crisp compact impact glint for obstacle, icing, and hammer hits
-        ctx.globalAlpha = clamp(plumeAlpha * 0.82, 0, 1);
-        drawSkyStar(ctx, 0, 0, Math.max(1.5, radius * 0.46 * Math.min(1.1, sparkScale(left))), seed + u * 1.1, heatColor);
-      }
-      break;
-    }
     case 'sugar-crystal': {
       const glint = computeCrystalGlintState(p.rotation, left, seed);
       const tScale = tumbleScale(p.rotation + seed);

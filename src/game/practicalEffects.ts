@@ -79,7 +79,6 @@ export function computeHammerPracticalState(uRaw: number): HammerPracticalState 
 export interface ObstaclePracticalProfile {
   /** Whether hitting this obstacle puffs a stylized powder/frosting cloudlet. */
   emitPowderPuff: boolean;
-  puffColors: readonly string[];
   /** Whether hitting this obstacle releases hard glazed shard splinters. */
   emitHardShards: boolean;
   shardColors: readonly string[];
@@ -89,7 +88,6 @@ export interface ObstaclePracticalProfile {
 
 const DEFAULT_PRACTICAL_PROFILE: ObstaclePracticalProfile = {
   emitPowderPuff: false,
-  puffColors: ['#ffffff', '#fdf2f8'],
   emitHardShards: true,
   shardColors: ['#ffffff', '#e0f2fe', '#c4b5fd'],
   restitution: 0.42,
@@ -98,98 +96,84 @@ const DEFAULT_PRACTICAL_PROFILE: ObstaclePracticalProfile = {
 const OBSTACLE_PRACTICAL_PROFILES: Record<ObstacleType, ObstaclePracticalProfile> = {
   icing: {
     emitPowderPuff: true,
-    puffColors: ['#ffffff', '#fdf2f8', '#fbcfe8'],
     emitHardShards: false,
     shardColors: ['#ffffff', '#f9a8d4'],
     restitution: 0.26,
   },
   nougat: {
     emitPowderPuff: true,
-    puffColors: ['#faf5ff', '#e9d5ff', '#f3e8ff'],
     emitHardShards: false,
     shardColors: ['#d8b4fe', '#c084fc'],
     restitution: 0.3,
   },
   meringue: {
     emitPowderPuff: true,
-    puffColors: ['#ecfdf5', '#d1fae5', '#ffffff'],
     emitHardShards: false,
     shardColors: ['#a7f3d0', '#34d399'],
     restitution: 0.24,
   },
   cupcake: {
     emitPowderPuff: true,
-    puffColors: ['#fdf2f8', '#fef3c7', '#fbcfe8'],
     emitHardShards: false,
     shardColors: ['#f472b6', '#2dd4bf'],
     restitution: 0.28,
   },
   truffle: {
     emitPowderPuff: true,
-    puffColors: ['#fef3c7', '#fde68a', '#d97706'],
     emitHardShards: true,
     shardColors: ['#451a03', '#78350f', '#facc15'],
     restitution: 0.34,
   },
   chocolate: {
     emitPowderPuff: false,
-    puffColors: ['#78350f', '#b45309'],
     emitHardShards: true,
     shardColors: ['#3b1204', '#5c210a', '#92400e', '#fbbf24'],
     restitution: 0.38,
   },
   peppermint: {
     emitPowderPuff: false,
-    puffColors: ['#fff1f2', '#ffffff'],
     emitHardShards: true,
     shardColors: ['#ffffff', '#fee2e2', '#ef4444', '#dc2626'],
     restitution: 0.52,
   },
   crystal: {
     emitPowderPuff: false,
-    puffColors: ['#f5f3ff', '#ddd6fe'],
     emitHardShards: true,
     shardColors: ['#f5f3ff', '#c4b5fd', '#8b5cf6', '#38bdf8'],
     restitution: 0.56,
   },
   ice: {
     emitPowderPuff: true,
-    puffColors: ['#f0f9ff', '#e0f2fe', '#bae6fd'],
     emitHardShards: true,
     shardColors: ['#ffffff', '#e0f2fe', '#7dd3fc', '#38bdf8'],
     restitution: 0.54,
   },
   glaze: {
     emitPowderPuff: false,
-    puffColors: ['#eef2ff', '#c7d2fe'],
     emitHardShards: true,
     shardColors: ['#e0e7ff', '#818cf8', '#4f46e5', '#38bdf8'],
     restitution: 0.48,
   },
   cage: {
     emitPowderPuff: false,
-    puffColors: ['#e2e8f0', '#94a3b8'],
     emitHardShards: true,
     shardColors: ['#1e293b', '#334155', '#94a3b8', '#fde047'],
     restitution: 0.5,
   },
   jam: {
     emitPowderPuff: false,
-    puffColors: ['#ffe4e6', '#fda4af'],
     emitHardShards: false,
     shardColors: ['#be123c', '#fb7185'],
     restitution: 0.36,
   },
   bubblegum: {
     emitPowderPuff: false,
-    puffColors: ['#fdf2f8', '#fbcfe8'],
     emitHardShards: false,
     shardColors: ['#ec4899', '#f9a8d4'],
     restitution: 0.44,
   },
   soda: {
     emitPowderPuff: false,
-    puffColors: ['#ecfeff', '#a5f3fc'],
     emitHardShards: false,
     shardColors: ['#22d3ee', '#cffafe'],
     restitution: 0.4,
@@ -1781,9 +1765,6 @@ export function computeStripedSliceFlashes(
 
 /** Base delay (in seconds) after a Striped Candy effect launches before struck items explode. */
 export const STRIPED_ITEM_EXPLOSION_DELAY = 0.2;
-
-/** Delay (in seconds) before smoke-puff particles appear after impact. */
-export const SMOKE_PUFF_DELAY = 0.3;
 
 /** Per-cell outward stagger (in seconds) for items swept by a Striped Candy beam. */
 export const STRIPED_CELL_RIPPLE_DELAY = 0.018;
