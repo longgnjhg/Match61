@@ -1,20 +1,23 @@
 /**
  * Royal Crush's magic, designed in the style of longgnjhg/vfx60 and drawn live. Each blast is a few
  * bold shapes: a wavy shockwave with a bright rim and glowing cracks, a crown of crystals that
- * grows out of the hit, a wide flash, and a little glitter that hangs in the air. There is no
- * smoke. The game only says where each piece starts: the graphics chip moves, shades and fades
+ * grows out of the hit, a wide flash, and a little glitter that hangs in the air. Striped candies
+ * fire a slim, white-hot laser along their row. There is no smoke. The game only says where each piece starts: the graphics chip moves, shades and fades
  * all of them, in one draw call.
  */
 import type { CandyColor } from './types';
 
-export type SpellId = 'burst' | 'quake' | 'nova' | 'bloom' | 'pop' | 'gather' | 'lance' | 'strike' | 'crush' | 'splinter' | 'flake';
+export type SpellId = 'burst' | 'quake' | 'nova' | 'bloom' | 'pop' | 'gather' | 'launch' | 'laser' | 'strike' | 'crush' | 'splinter' | 'flake';
 export type SpellTint = string | 'rainbow';
 type Rgb = readonly [number, number, number];
 
-const STAR = 0, SHARD = 1, MOTE = 2, WAVE = 6, FLARE = 7, CRYSTAL = 8, BOLT = 9;
+const STAR = 0, SHARD = 1, MOTE = 2, WAVE = 6, FLARE = 7, CRYSTAL = 8, BOLT = 9, LASER = 10;
 
 /** Numbers kept per particle; `ATTRIBUTES` below reads them back in the same order. */
 export const STRIDE = 26;
+/** How long a striped candy's laser takes to reach the end of its row, and to burn out, in seconds. */
+export const LASER_FLIGHT = 0.1;
+const LASER_SECONDS = 0.42;
 export const MAX_SPELL_PARTICLES = 3072;
 const TAU = Math.PI * 2;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -104,7 +107,7 @@ export class SpellField {
   }
 
   cast(id: SpellId, x: number, y: number, radius: number, tint: SpellTint, options: CastOptions = {}): void {
-    const { delay = 0, opacity = 1, amount = 1, size = 1, life = 1, heading = 0 } = options;
+    const { delay = 0, opacity = 1, amount = 1, size = 1, life = 1, heading = 0, reach = 0 } = options;
     const cos = Math.cos(heading), sin = Math.sin(heading);
     const own = tint === 'rainbow' ? null : deepen(rgbOf(tint));
     const beside = own && neighbour(own);
@@ -116,6 +119,7 @@ export class SpellField {
       const angle = Math.atan2(p.vy ?? p.y ?? 0, p.vx ?? p.x ?? 0);
       const around = Math.floor(((angle / TAU + 1) % 1) * RAINBOW.length) % RAINBOW.length;
       const plain = shape === WAVE || shape === FLARE;
+      const lengths = shape === LASER ? scale : 1;
       const color = own ?? (plain ? (shape === FLARE ? WHITE : RAINBOW[index++ * 3 % RAINBOW.length]) : RAINBOW[around]);
       const second = beside ?? RAINBOW[(around + 1) % RAINBOW.length];
       const birth = this.time + delay + (p.delay ?? 0) * life;
@@ -128,14 +132,14 @@ export class SpellField {
         x, y, (p.x ?? 0) * scale, (p.y ?? 0) * scale,
         (p.vx ?? 0) * scale / life, (p.vy ?? 0) * scale / life, (p.drag ?? 2.5) / life, (p.gravity ?? 0) * scale / (life * life),
         birth, span, p.size * scale, shape,
-        shape === WAVE ? (p.lobes ?? 0) + (own ? 0 : 100) : p.stretch ?? 0, shape === WAVE ? p.cracks ?? 0 : p.swirl ?? 0, (p.wander ?? 0) * scale, p.bright ?? 1,
+        shape === WAVE ? (p.lobes ?? 0) + (own ? 0 : 100) : (p.stretch ?? 0) * lengths, shape === WAVE ? p.cracks ?? 0 : p.swirl ?? 0, (p.wander ?? 0) * scale, p.bright ?? 1,
         p.look ?? Math.random(), Math.random(), Math.random(), Math.random(),
         ...color, ...second,
       ], at);
       // Opacity travels with the brightness, whose own range is far below 16
       this.data[at + 15] = Math.min(15.9, p.bright ?? 1) + 16 * Math.round(Math.max(0, Math.min(1, opacity)) * 255);
     };
-    RECIPES[id](put, amount);
+    RECIPES[id](put, amount, reach / scale);
     this.version++;
   }
 }
@@ -148,6 +152,8 @@ export interface CastOptions {
   life?: number;
   /** Which way a spell with a direction points, in radians. */
   heading?: number;
+  /** How far a laser runs, in the same units as the board. */
+  reach?: number;
 }
 
 type Put = (shape: number, p: Throw) => void;
@@ -198,7 +204,7 @@ const wake = (put: Put, amount: number, count: number, front: number) =>
 const bolts = (put: Put, amount: number, count: number, length: number, life: number, delay = 0) =>
   around(count, amount, (c, s, r) => ({ x: c * 0.06, y: s * 0.06, vx: c, vy: s, size: length * mix(0.7, 1, r), life: life * mix(0.7, 1, r), delay: delay + r * 0.05, bright: 1.4 }), (p) => put(BOLT, p));
 
-const RECIPES: Record<SpellId, (put: Put, amount: number) => void> = {
+const RECIPES: Record<SpellId, (put: Put, amount: number, reach: number) => void> = {
   /** One wrapped candy: the ground cracks and a crown of crystal springs up. */
   burst(put, n) {
     put(WAVE, { size: 1.15, life: 0.52, cracks: 0.9, bright: 1.05 });
@@ -242,14 +248,28 @@ const RECIPES: Record<SpellId, (put: Put, amount: number) => void> = {
     crown(put, n * 0.75, 6, 0.2, 0.42, 0.3);
     around(3, n, thrown(2.8, () => ({ size: 0.2, life: mix(0.28, 0.42, Math.random()), drag: 3.4, bright: 1.25 })), (p) => put(STAR, p));
   },
-  /** What a striped beam raises to both sides at one spot of its path. */
-  lance(put, n) {
-    for (const side of [-1, 1]) {
-      const lean = mix(0.35, 0.9, Math.random());
-      put(CRYSTAL, { y: side * 0.1, vx: lean, vy: side, size: mix(0.6, 0.85, Math.random()), life: mix(0.3, 0.4, Math.random()), bright: 1.15 });
-      if (Math.random() < n) put(MOTE, { y: side * 0.12, vx: 1.6, vy: side * mix(2.4, 4.4, Math.random()), size: 0.1, life: 0.34, drag: 4, stretch: 1.4, bright: 1.4 });
+  /** A striped candy goes off: the light gathers to a point and fires. */
+  launch(put, n) {
+    put(FLARE, { size: 1.25, life: 0.3, bright: 1 });
+    put(STAR, { size: 0.62, life: 0.42, bright: 1.3, look: 0.8 });
+    rays(put, n, 5, 3.4, 0.22);
+  },
+  /** One arm of a striped candy's laser, with the sparks it cuts from the wall. */
+  laser(put, n, reach) {
+    put(LASER, { vx: 1, size: reach, life: LASER_SECONDS, stretch: 0.62, bright: 1 });
+    const hit = LASER_FLIGHT * 0.85;
+    put(FLARE, { x: reach, size: 0.85, life: 0.34, delay: hit, bright: 1 });
+    for (let i = 0, total = Math.max(3, Math.round(9 * n)); i < total; i++) {
+      const a = Math.PI + (Math.random() - 0.5) * 2.4;
+      const v = mix(2.6, 6.5, Math.random());
+      put(MOTE, { x: reach - 0.04, vx: Math.cos(a) * v, vy: Math.sin(a) * v, size: 0.085, life: mix(0.16, 0.34, Math.random()), delay: hit + Math.random() * 0.16, drag: 4.5, gravity: 4, stretch: 1.8, bright: 1.45 });
     }
-    if (Math.random() < n * 0.6) put(STAR, { y: mix(-0.4, 0.4, Math.random()), vx: 0.3, size: 0.22, life: 0.36, delay: 0.06, drag: 2, bright: 1.3 });
+    // A spark or two leaps off to the sides wherever the beam cuts
+    for (let i = 0, total = Math.round(reach * n); i < total; i++) {
+      const at = (i + Math.random()) / total;
+      const side = i % 2 ? 1 : -1;
+      put(MOTE, { x: at * reach, y: side * 0.05, vx: mix(0.6, 2, Math.random()), vy: side * mix(1.6, 3.4, Math.random()), size: 0.075, life: mix(0.18, 0.3, Math.random()), delay: LASER_FLIGHT * at, drag: 5, stretch: 1.5, bright: 1.45 });
+    }
   },
   /** Where a bolt of lightning lands. */
   strike(put, n) {
@@ -324,6 +344,11 @@ void main() {
   vQ = aCorner; vParam = aFeel.xy; vK = k; vAge = age; vShape = shape; vR = aRnd; vMid = aMid; vAccent = aAccent; vTail = 0.0;
   vOpacity = floor(aFeel.w / 16.0) / 255.0; vBright = mod(aFeel.w, 16.0); vCool = stretch > 2.0 ? 1.0 - aRnd.x : -1.0;
   if (k < 0.0 || k >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  if (shape > 9.5) {                         // laser: a strip along its path, measured in its own half widths
+    vec2 way = normalize(aThrow.xy), side = vec2(way.y, -way.x); float wide = stretch, along = (0.5 + 0.5 * aCorner.y) * (aSpan.z + wide);
+    vParam = vec2(along, aSpan.z) / wide; vec2 on = aPlace.xy + way * along + side * aCorner.x * wide;
+    gl_Position = vec4((on - uView.xy) / uView.zw * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0); return;
+  }
   if (shape > 7.5) {                         // crystal or bolt: rooted where it starts, growing outward
     vec2 way = normalize(aThrow.xy), side = vec2(way.y, -way.x); float grow = 1.0 - pow(1.0 - clamp(age / 0.11, 0.0, 1.0), 3.0), len = aSpan.z * grow;
     vec2 tip = aPlace.xy + aPlace.zw + way * len * (0.5 + 0.5 * aCorner.y) + side * aCorner.x * (shape > 8.5 ? aSpan.z * 0.28 : len * 0.17);
@@ -371,6 +396,23 @@ vec3 hue(float t) { return clamp(abs(fract(t + vec3(0.0, 0.667, 0.333)) * 6.0 - 
 void main() {
   vec3 hot = mix(vMid, vec3(1.0), 0.38), edge = mix(vMid, vec3(1.0), 0.88), tone = mix(vMid, vAccent, vR.w * 0.7), col; vec2 q = abs(vQ);
   float a, core, light0 = 1.0, heat = exp(-vK * 3.5), r = length(vQ);
+  if (vShape > 9.5) {                       // laser: a white-hot core in a coloured glow, with pulses racing along it
+    float s = vParam.x, L = vParam.y, t = min(vAge / ${LASER_FLIGHT.toFixed(3)}, 1.0), back = (L + 0.6) * t - s;
+    if (back < -0.9) discard;
+    float flying = 1.0 - smoothstep(1.0, 1.4, vAge / ${LASER_FLIGHT.toFixed(3)}), off = smoothstep(0.62, 1.0, vK);
+    float power = mix(1.7, 1.0, smoothstep(0.0, 0.16, vAge)) * (1.0 - off * 0.88) * (0.93 + 0.07 * sin(vAge * 130.0));
+    float pulse = pow(0.5 + 0.5 * sin(s * 1.7 - vAge * 62.0), 10.0), tip = mix(1.0, clamp(back / 2.2, 0.0, 1.0), flying), w = 0.105 * power * tip * (1.0 + 0.6 * pulse * (1.0 - off)) + 0.004;
+    float on = smoothstep(-0.06, 0.1, back) * (1.0 - smoothstep(L - 0.02, L + 0.1, s)), side = 1.0 - smoothstep(0.7, 1.0, q.x);
+    core = 1.0 - smoothstep(w * 0.55, w, q.x);
+    float sheath = exp(-pow(q.x / (w * 2.1), 2.0)), glow = exp(-q.x * 5.0) * 0.6 * side * power;
+    // Two fine threads of light wind round the beam
+    float swing = sin(s * 1.9 - vAge * 34.0) * 0.3 * power, thread = max(exp(-abs(vQ.x - swing) * 42.0), exp(-abs(vQ.x + swing) * 42.0)) * 0.7 * (1.0 - off) * tip;
+    vec2 nose = vec2(vQ.x * 1.3, (back - 0.25) * 0.7); float head = exp(-dot(nose, nose) * 9.0) * flying * side;
+    float dim = 1.0 - smoothstep(0.86, 1.0, vK), colour = clamp(max(sheath, thread) + glow, 0.0, 1.0) * on;
+    vec3 lit = vMid * colour * 1.15 + hot * sheath * on * 0.35 + vec3(1.0) * (core * on + head * 1.2);
+    a = clamp(max(colour * 0.72, core * on) + head, 0.0, 1.0);
+    color = vec4(min(lit * vBright, 1.0), a) * dim * vOpacity; return;
+  }
   if (vShape > 8.5) {                       // bolt: a jagged line that flickers
     float y = vQ.y * 0.5 + 0.5, step0 = floor(vAge * 26.0), kink = (abs(fract(y * 3.5 + vR.x * 5.0) - 0.5) * 2.0 - 0.5) * 0.45 + (noise(vec2(y * 9.0 + step0 * 3.7, vR.y * 40.0)) - 0.5) * 0.8;
     float d = abs(vQ.x - kink * smoothstep(0.0, 0.2, y)), thin = mix(0.13, 0.03, y), on = 1.0 - smoothstep(0.45, 1.0, vK);
