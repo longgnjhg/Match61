@@ -1,20 +1,22 @@
 /**
  * Royal Crush's magic, designed in the style of longgnjhg/vfx60 and drawn live. Each blast is a few
  * bold shapes: a wavy shockwave with a bright rim and glowing cracks, a crown of crystals that
- * grows out of the hit, a wide flash, and a little glitter that hangs in the air. There is no
- * smoke. The game only says where each piece starts: the graphics chip moves, shades and fades
+ * grows out of the hit, a wide flash, and a little glitter that hangs in the air. Striped candies
+ * throw twisted candy-cane ribbons along their row. There is no smoke. The game only says where each piece starts: the graphics chip moves, shades and fades
  * all of them, in one draw call.
  */
 import type { CandyColor } from './types';
 
-export type SpellId = 'burst' | 'quake' | 'nova' | 'bloom' | 'pop' | 'gather' | 'lance' | 'strike' | 'crush' | 'splinter' | 'flake';
+export type SpellId = 'burst' | 'quake' | 'nova' | 'bloom' | 'pop' | 'gather' | 'launch' | 'ribbon' | 'strike' | 'crush' | 'splinter' | 'flake';
 export type SpellTint = string | 'rainbow';
 type Rgb = readonly [number, number, number];
 
-const STAR = 0, SHARD = 1, MOTE = 2, WAVE = 6, FLARE = 7, CRYSTAL = 8, BOLT = 9;
+const STAR = 0, SHARD = 1, MOTE = 2, WAVE = 6, FLARE = 7, CRYSTAL = 8, BOLT = 9, RIBBON = 10;
 
 /** Numbers kept per particle; `ATTRIBUTES` below reads them back in the same order. */
 export const STRIDE = 26;
+/** How long the head of a striped candy's ribbon takes to reach the end of its row, in seconds. */
+export const RIBBON_FLIGHT = 0.2;
 export const MAX_SPELL_PARTICLES = 3072;
 const TAU = Math.PI * 2;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -104,7 +106,7 @@ export class SpellField {
   }
 
   cast(id: SpellId, x: number, y: number, radius: number, tint: SpellTint, options: CastOptions = {}): void {
-    const { delay = 0, opacity = 1, amount = 1, size = 1, life = 1, heading = 0 } = options;
+    const { delay = 0, opacity = 1, amount = 1, size = 1, life = 1, heading = 0, reach = 0 } = options;
     const cos = Math.cos(heading), sin = Math.sin(heading);
     const own = tint === 'rainbow' ? null : deepen(rgbOf(tint));
     const beside = own && neighbour(own);
@@ -116,6 +118,7 @@ export class SpellField {
       const angle = Math.atan2(p.vy ?? p.y ?? 0, p.vx ?? p.x ?? 0);
       const around = Math.floor(((angle / TAU + 1) % 1) * RAINBOW.length) % RAINBOW.length;
       const plain = shape === WAVE || shape === FLARE;
+      const lengths = shape === RIBBON ? scale : 1;
       const color = own ?? (plain ? (shape === FLARE ? WHITE : RAINBOW[index++ * 3 % RAINBOW.length]) : RAINBOW[around]);
       const second = beside ?? RAINBOW[(around + 1) % RAINBOW.length];
       const birth = this.time + delay + (p.delay ?? 0) * life;
@@ -128,14 +131,14 @@ export class SpellField {
         x, y, (p.x ?? 0) * scale, (p.y ?? 0) * scale,
         (p.vx ?? 0) * scale / life, (p.vy ?? 0) * scale / life, (p.drag ?? 2.5) / life, (p.gravity ?? 0) * scale / (life * life),
         birth, span, p.size * scale, shape,
-        shape === WAVE ? (p.lobes ?? 0) + (own ? 0 : 100) : p.stretch ?? 0, shape === WAVE ? p.cracks ?? 0 : p.swirl ?? 0, (p.wander ?? 0) * scale, p.bright ?? 1,
+        shape === WAVE ? (p.lobes ?? 0) + (own ? 0 : 100) : (p.stretch ?? 0) * lengths, shape === WAVE ? p.cracks ?? 0 : p.swirl ?? 0, (p.wander ?? 0) * scale, p.bright ?? 1,
         p.look ?? Math.random(), Math.random(), Math.random(), Math.random(),
         ...color, ...second,
       ], at);
       // Opacity travels with the brightness, whose own range is far below 16
       this.data[at + 15] = Math.min(15.9, p.bright ?? 1) + 16 * Math.round(Math.max(0, Math.min(1, opacity)) * 255);
     };
-    RECIPES[id](put, amount);
+    RECIPES[id](put, amount, reach / scale);
     this.version++;
   }
 }
@@ -148,6 +151,8 @@ export interface CastOptions {
   life?: number;
   /** Which way a spell with a direction points, in radians. */
   heading?: number;
+  /** How far a ribbon runs, in the same units as the board. */
+  reach?: number;
 }
 
 type Put = (shape: number, p: Throw) => void;
@@ -198,7 +203,7 @@ const wake = (put: Put, amount: number, count: number, front: number) =>
 const bolts = (put: Put, amount: number, count: number, length: number, life: number, delay = 0) =>
   around(count, amount, (c, s, r) => ({ x: c * 0.06, y: s * 0.06, vx: c, vy: s, size: length * mix(0.7, 1, r), life: life * mix(0.7, 1, r), delay: delay + r * 0.05, bright: 1.4 }), (p) => put(BOLT, p));
 
-const RECIPES: Record<SpellId, (put: Put, amount: number) => void> = {
+const RECIPES: Record<SpellId, (put: Put, amount: number, reach: number) => void> = {
   /** One wrapped candy: the ground cracks and a crown of crystal springs up. */
   burst(put, n) {
     put(WAVE, { size: 1.15, life: 0.52, cracks: 0.9, bright: 1.05 });
@@ -242,14 +247,32 @@ const RECIPES: Record<SpellId, (put: Put, amount: number) => void> = {
     crown(put, n * 0.75, 6, 0.2, 0.42, 0.3);
     around(3, n, thrown(2.8, () => ({ size: 0.2, life: mix(0.28, 0.42, Math.random()), drag: 3.4, bright: 1.25 })), (p) => put(STAR, p));
   },
-  /** What a striped beam raises to both sides at one spot of its path. */
-  lance(put, n) {
-    for (const side of [-1, 1]) {
-      const lean = mix(0.35, 0.9, Math.random());
-      put(CRYSTAL, { y: side * 0.1, vx: lean, vy: side, size: mix(0.6, 0.85, Math.random()), life: mix(0.3, 0.4, Math.random()), bright: 1.15 });
-      if (Math.random() < n) put(MOTE, { y: side * 0.12, vx: 1.6, vy: side * mix(2.4, 4.4, Math.random()), size: 0.1, life: 0.34, drag: 4, stretch: 1.4, bright: 1.4 });
+  /** A striped candy goes off: a flash, and a ring that the ribbons shoot out of. */
+  launch(put, n) {
+    put(FLARE, { size: 1.5, life: 0.24, bright: 0.9 });
+    put(WAVE, { size: 0.95, life: 0.36, cracks: 0, bright: 1.05 });
+    rays(put, n, 6, 4, 0.26);
+  },
+  /**
+   * One arm of a striped beam: a twisted candy-cane ribbon of light. It shoots out behind a
+   * bright head, splashes at the wall, and burns away from the middle outward.
+   */
+  ribbon(put, n, reach) {
+    put(RIBBON, { vx: 1, size: reach, life: 0.56, stretch: 0.85, bright: 1.05 });
+    // The splash at the wall is thrown back into the board
+    const hit = RIBBON_FLIGHT * 0.8;
+    put(WAVE, { x: reach, size: 0.7, life: 0.32, delay: hit, lobes: 7, cracks: 0 });
+    for (let i = 0, total = Math.max(2, Math.round(6 * n)); i < total; i++) {
+      const a = Math.PI + ((i + Math.random()) / total - 0.5) * 2.6;
+      const v = mix(2.4, 5, Math.random());
+      put(i % 3 ? MOTE : STAR, { x: reach - 0.05, vx: Math.cos(a) * v, vy: Math.sin(a) * v, size: i % 3 ? 0.11 : 0.26, life: mix(0.24, 0.4, Math.random()), delay: hit, drag: 4.5, stretch: i % 3 ? 1.6 : 0, bright: 1.35 });
     }
-    if (Math.random() < n * 0.6) put(STAR, { y: mix(-0.4, 0.4, Math.random()), vx: 0.3, size: 0.22, life: 0.36, delay: 0.06, drag: 2, bright: 1.3 });
+    // Glitter is left behind where the ribbon has burnt away
+    for (let i = 0, total = Math.round(reach * n * 1.2); i < total; i++) {
+      const at = (i + Math.random()) / total;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      put(STAR, { x: at * reach, y: side * mix(0.05, 0.3, Math.random()), vx: 0.5, vy: side * mix(0.2, 0.9, Math.random()), size: 0.17, life: mix(0.24, 0.36, Math.random()), delay: mix(0.26, 0.42, at), drag: 2.4, bright: 1.35 });
+    }
   },
   /** Where a bolt of lightning lands. */
   strike(put, n) {
@@ -324,6 +347,11 @@ void main() {
   vQ = aCorner; vParam = aFeel.xy; vK = k; vAge = age; vShape = shape; vR = aRnd; vMid = aMid; vAccent = aAccent; vTail = 0.0;
   vOpacity = floor(aFeel.w / 16.0) / 255.0; vBright = mod(aFeel.w, 16.0); vCool = stretch > 2.0 ? 1.0 - aRnd.x : -1.0;
   if (k < 0.0 || k >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  if (shape > 9.5) {                         // ribbon: a strip along its path, measured in its own half widths
+    vec2 way = normalize(aThrow.xy), side = vec2(way.y, -way.x); float wide = stretch, along = (0.5 + 0.5 * aCorner.y) * (aSpan.z + wide);
+    vParam = vec2(along, aSpan.z) / wide; vec2 on = aPlace.xy + way * along + side * aCorner.x * wide;
+    gl_Position = vec4((on - uView.xy) / uView.zw * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0); return;
+  }
   if (shape > 7.5) {                         // crystal or bolt: rooted where it starts, growing outward
     vec2 way = normalize(aThrow.xy), side = vec2(way.y, -way.x); float grow = 1.0 - pow(1.0 - clamp(age / 0.11, 0.0, 1.0), 3.0), len = aSpan.z * grow;
     vec2 tip = aPlace.xy + aPlace.zw + way * len * (0.5 + 0.5 * aCorner.y) + side * aCorner.x * (shape > 8.5 ? aSpan.z * 0.28 : len * 0.17);
@@ -371,6 +399,25 @@ vec3 hue(float t) { return clamp(abs(fract(t + vec3(0.0, 0.667, 0.333)) * 6.0 - 
 void main() {
   vec3 hot = mix(vMid, vec3(1.0), 0.38), edge = mix(vMid, vec3(1.0), 0.88), tone = mix(vMid, vAccent, vR.w * 0.7), col; vec2 q = abs(vQ);
   float a, core, light0 = 1.0, heat = exp(-vK * 3.5), r = length(vQ);
+  if (vShape > 9.5) {                       // ribbon: twisted stripes, a hot head, and an edge that burns away behind it
+    float s = vParam.x, L = vParam.y, t = min(vAge / ${RIBBON_FLIGHT.toFixed(3)}, 1.0), head = (L + 0.9) * (1.0 - pow(1.0 - t, 1.8)), back = head - s;
+    if (back < -0.5) discard;
+    float flying = 1.0 - smoothstep(0.9, 1.25, vAge / ${RIBBON_FLIGHT.toFixed(3)}), late = smoothstep(0.38, 0.95, vK);
+    float wave = noise(vec2(s * 1.1 - vAge * 16.0, vR.x * 30.0 + sign(vQ.x) * 3.0)) - 0.5, w = 0.44 * (1.0 + wave * 0.34) * mix(1.0, 0.62, late) * mix(1.0, sqrt(clamp(back / 1.5, 0.0, 1.0)), flying) + 0.001;
+    float x = vQ.x / w, ax = abs(x), n = noise(vec2(s * 2.2 - vAge * 3.0, vQ.x * 3.5) + vR.yz * 30.0), burnt = late * 2.2 - s / max(L, 1.0) * 1.0 + (ax - 0.5) * 0.25 * step(0.01, late);
+    float keep = late > 0.0 ? smoothstep(burnt - 0.05, burnt + 0.03, n) : 1.0, fire = late > 0.0 ? 1.0 - smoothstep(burnt + 0.02, burnt + 0.13, n) : 0.0;
+    // Stripes wrap round the ribbon as if it were a stick of rock, and turn as it flies
+    float cx = clamp(x, -1.0, 1.0), wrap = asin(cx) * 0.62, turnS = abs(fract((s + wrap - vAge * 9.0) / 1.25) - 0.5) * 2.0, stripe = smoothstep(0.44, 0.56, turnS), round0 = sqrt(1.0 - cx * cx);
+    vec3 red = mix(vMid, vMid * vMid, 0.35);
+    col = mix(red, mix(vMid, vec3(1.0), 0.9), stripe) * mix(0.7, 1.1, round0) + mix(vMid, hot, 0.7) * smoothstep(0.72, 0.98, ax) * 0.75; // lit from inside, so the rim glows
+    col += vec3(1.0) * exp(-pow((x + 0.38) * 6.0, 2.0)) * 0.45; col = mix(col, hot, fire * 0.8);
+    col = mix(col, edge, exp(-s * 1.4) * 0.8 * (1.0 - late)); // hottest where both arms are born
+    float body = (1.0 - smoothstep(0.9, 1.0, ax)) * keep * step(0.0, back), glow = exp(-max(ax - 0.85, 0.0) * w * 5.0) * 0.8 * keep * step(0.0, back) * (1.0 - smoothstep(0.75, 1.0, q.x));
+    vec2 nose = vec2(vQ.x, back - 0.35); float hot0 = exp(-dot(nose * vec2(1.0, 0.75), nose * vec2(1.0, 0.75)) * 7.0) * 1.3 * flying * (1.0 - smoothstep(0.7, 1.0, q.x));
+    float done = 1.0 - smoothstep(0.85, 1.0, vK), end = 1.0 - smoothstep(L - 0.05, L + 0.12, s);
+    vec3 lit = mix(vMid * 1.05 * glow, min(col * vBright, 1.0) * 0.95, body) + edge * hot0; a = clamp(max(body * 0.95, glow * 0.6) + hot0, 0.0, 1.0);
+    color = vec4(min(lit, 1.0) * end, a * end) * done * vOpacity; return;
+  }
   if (vShape > 8.5) {                       // bolt: a jagged line that flickers
     float y = vQ.y * 0.5 + 0.5, step0 = floor(vAge * 26.0), kink = (abs(fract(y * 3.5 + vR.x * 5.0) - 0.5) * 2.0 - 0.5) * 0.45 + (noise(vec2(y * 9.0 + step0 * 3.7, vR.y * 40.0)) - 0.5) * 0.8;
     float d = abs(vQ.x - kink * smoothstep(0.0, 0.2, y)), thin = mix(0.13, 0.03, y), on = 1.0 - smoothstep(0.45, 1.0, vK);

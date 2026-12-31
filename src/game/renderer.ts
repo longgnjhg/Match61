@@ -422,6 +422,8 @@ interface ActiveLaser {
   life: number;
   maxLife: number;
   edgeBurstSpawned?: boolean;
+  /** Drawn as a candy-cane ribbon by the spells, in place of the plain beam. */
+  ribbon?: 'waiting' | 'thrown';
   minIdx?: number;
   maxIdx?: number;
 }
@@ -1289,6 +1291,25 @@ export class GameVfxState {
     }
   }
 
+  /** Throws both arms of a striped beam, each to the last tile on its side. */
+  private throwRibbons(l: ActiveLaser, metrics: BoardMetrics): void {
+    const horizontal = l.orientation === 'h';
+    const cells = horizontal ? metrics.cols : metrics.rows;
+    const cell = metrics.cellSize;
+    const span = computeStripedActiveSpanBounds(l.minIdx ?? 0, l.maxIdx ?? cells - 1, cells,
+      horizontal ? metrics.originX : metrics.originY, cell);
+    const x = metrics.originX + (l.col + 0.5) * cell;
+    const y = metrics.originY + (l.row + 0.5) * cell;
+    const middle = horizontal ? x : y;
+    const tint = l.candyColor ? CANDY_PALETTE[l.candyColor].glow : l.color;
+    const amount = Math.min(1, 3 / this.lasers.length);
+    for (const dir of [-1, 1]) {
+      const reach = Math.abs((dir < 0 ? span.startPx : span.endPx) - middle);
+      const heading = (horizontal ? 0 : Math.PI / 2) + (dir < 0 ? Math.PI : 0);
+      this.castSpell('ribbon', x, y, cell, tint, { heading, reach, amount });
+    }
+  }
+
   /** Emit once per distance crossed, even when one frame spans several marks. */
   private spawnStripedWake(l: ActiveLaser, previousLife: number, metrics: BoardMetrics): void {
     const from = computeStripedProjectileState(previousLife / l.maxLife).progress;
@@ -1306,21 +1327,6 @@ export class GameVfxState {
     const palLight = tint?.light ?? '#ffffff';
     const palMain = tint?.main ?? l.color;
     const kinds: ParticleKind[] = ['sugar-crystal', 'confetti-ribbon', 'jelly-droplet', 'glow-ember'];
-    // Crystals and sparks fly off to both sides as the head of the beam passes
-    if (spellsReady() && !this.reducedMotion) {
-      const amount = Math.min(1, 3 / this.lasers.length);
-      for (const dir of [-1, 1]) {
-        const reach = (dir < 0 ? span.startPx : span.endPx) - (horizontal ? cx : cy);
-        const heading = (horizontal ? 0 : Math.PI / 2) + (dir < 0 ? Math.PI : 0);
-        const marks = Math.round(Math.abs(reach) / cell);
-        for (let i = 0; i < marks; i++) {
-          const mark = (i + 0.5) / marks;
-          if (mark <= from || mark > to) continue;
-          this.castSpell('lance', cx + (horizontal ? reach * mark : 0), cy + (horizontal ? 0 : reach * mark), cell, palGlow, { heading, amount });
-        }
-      }
-      return;
-    }
     for (let i = 0; i < count; i++) {
       const mark = (i + 0.5) / count;
       if (mark <= from || mark > to) continue;
@@ -1452,6 +1458,7 @@ export class GameVfxState {
       size: tune.size,
       life: (options?.life ?? 1) * tune.life,
       heading: options?.heading,
+      reach: options?.reach,
     });
     return true;
   }
@@ -3455,7 +3462,9 @@ export class GameVfxState {
         const pal = eff.color ? CANDY_PALETTE[eff.color] : CANDY_PALETTE.red;
         const pt = cellCenter(eff.row, eff.col);
         const isH = eff.type === 'laser-h';
+        const ribbon = this.castSpell('launch', pt.x, pt.y, metrics.cellSize, pal.glow);
         this.pushLaser({
+          ribbon: ribbon ? 'waiting' : undefined,
           orientation: isH ? 'h' : 'v',
           row: eff.row,
           col: eff.col,
@@ -3466,7 +3475,7 @@ export class GameVfxState {
           maxLife: 0.56,
         });
 
-        this.spawnStripedLaunch(pt.x, pt.y, metrics.cellSize, isH, pal);
+        if (!ribbon) this.spawnStripedLaunch(pt.x, pt.y, metrics.cellSize, isH, pal);
 
         // Outward-rippling sequential row/column candy-tinted flash & tile punch aligned with the 0.2s explosion delay
         const count = isH ? metrics.cols : metrics.rows;
@@ -4211,7 +4220,12 @@ export class GameVfxState {
     compactInPlace(this.lasers, (l) => {
       const previousLife = l.life;
       l.life += dt;
-      if (metrics && l.life >= 0 && l.life < l.maxLife * 0.78 && !this.reducedMotion && this.particleLevel !== 'off') {
+      // The first frame drawn finds out where the row ends
+      if (metrics && l.ribbon === 'waiting' && l.life >= 0 && (l.minIdx !== undefined || l.life > 0.05)) {
+        l.ribbon = 'thrown';
+        this.throwRibbons(l, metrics);
+      }
+      if (metrics && !l.ribbon && l.life >= 0 && l.life < l.maxLife * 0.78 && !this.reducedMotion && this.particleLevel !== 'off') {
         if (previousLife < l.maxLife * STRIPED_COMET_ARRIVAL_U) {
           this.spawnStripedWake(l, previousLife, metrics);
         }

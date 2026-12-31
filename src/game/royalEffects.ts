@@ -989,7 +989,7 @@ export function renderRoyalEffects(
   if (layer !== 'overlay') {
     for (let li = 0; li < vfx.lasers.length; li++) {
       const laser = vfx.lasers[li];
-      if (laser.life < 0) continue;
+      if (laser.life < 0 || laser.ribbon) continue;
       const x = originX + (laser.col + 0.5) * cellSize;
       const y = originY + (laser.row + 0.5) * cellSize;
       const tint = laser.candyColor && palette[laser.candyColor];
@@ -1310,7 +1310,7 @@ export function renderRoyalEffects(
     const deferredCrests: Array<() => void> = [];
     for (let li = 0; li < vfx.lasers.length; li++) {
     const laser = vfx.lasers[li];
-    if (laser.life < 0) continue;
+    if (laser.life < 0 || laser.ribbon) continue;
     const u = clamp(laser.life / laser.maxLife, 0, 1);
     if (u >= 0.88) continue;
     const env = computeBeamSurgeEnvelope(u);
@@ -1861,6 +1861,7 @@ export function renderRoyalEffects(
   if (layer !== 'overlay' && vfx.particleLevel !== 'off' && !vfx.reducedMotion) {
     const sparks = vfx.particleLevel === 'full' ? 6 : 3;
     for (const laser of vfx.lasers) {
+      if (laser.ribbon) continue;
       const left = 1 - (laser.life / laser.maxLife - STRIPED_COMET_ARRIVAL_U) / 0.42;
       if (left <= 0 || left > 1) continue;
       const isH = laser.orientation === 'h';
