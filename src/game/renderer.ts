@@ -7566,8 +7566,10 @@ const SHATTER_PX = 128;
 const shatterPictures = new Map<string, HTMLCanvasElement>();
 
 /** The drawn stand-in is used until the real artwork has loaded, so the two are told apart. */
-const shatterKey = ({ color, special }: ShatterKey) =>
-  `${color}:${special}:${getLoadedSprite(getCandyIconPath(color, special)) ? 1 : 0}`;
+const shatterKey = ({ color, special }: ShatterKey) => {
+  const picture = getCandyIconPath(color, special.startsWith('striped') ? 'none' : special);
+  return `${color}:${special}:${getLoadedSprite(picture) ? 1 : 0}`;
+};
 
 /** A candy's picture filling a square tile, for breaking into wedges. */
 function getShatterPicture(candy: ShatterKey): HTMLCanvasElement | null {

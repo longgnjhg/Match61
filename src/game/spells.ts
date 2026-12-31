@@ -158,12 +158,29 @@ const thrown = (speed: number, rest: (r: number) => Omit<Throw, 'vx' | 'vy'>) =>
   return { x: c * 0.08, y: s * 0.08, vx: c * v, vy: s * v, ...rest(r) };
 };
 
-/** Comets that lead the blast, each cooling as it goes. */
-const comets = (put: Put, amount: number, count: number, speed: number, life: number) =>
+/** Crystals leave from a ring, so that they fly apart instead of piling up in the middle. */
+const crystal = (speed: number, rest: (r: number) => Omit<Throw, 'vx' | 'vy'>) => (c: number, s: number, r: number): Throw => {
+  const v = speed * mix(0.45, 1, r);
+  return { x: c * 0.24, y: s * 0.24, vx: c * v, vy: s * v, ...rest(r) };
+};
+
+/** Beads of light behind each comet's head. */
+const BEADS = 8;
+
+/** Comets that lead the blast on curved paths, each drawing a trail that cools and thins. */
+const comets = (put: Put, amount: number, count: number, speed: number, life: number, width = 0.085) =>
   around(count, amount, (c, s, r) => {
-    const v = speed * mix(0.65, 1, r);
-    return { x: c * 0.12, y: s * 0.12, vx: c * v, vy: s * v, size: 0.13, life: life * mix(0.7, 1, r), drag: 3.4, stretch: 2.4, bright: 1.25, look: mix(0.55, 1, r) };
-  }, (p) => put(MOTE, p));
+    const v = speed * mix(0.7, 1, r);
+    return {
+      x: c * 0.12, y: s * 0.12, vx: c * v, vy: s * v, size: width, life: life * mix(0.75, 1, r),
+      drag: 3.4, stretch: 0.9, swirl: (Math.random() < 0.5 ? -1 : 1) * mix(0.5, 1.5, Math.random()), look: 0.8, bright: 1.3,
+    };
+  }, (head) => {
+    for (let i = BEADS; i >= 0; i--) {
+      const back = i / BEADS;
+      put(MOTE, { ...head, size: head.size * mix(1, 0.4, back), delay: i * 0.013, bright: mix(1.3, 0.85, back), look: mix(0.8, 0.5, back) });
+    }
+  });
 
 /** Glitter that hangs where the front has passed. */
 const wake = (put: Put, amount: number, count: number, front: number) =>
@@ -177,9 +194,9 @@ const RECIPES: Record<SpellId, (put: Put, amount: number) => void> = {
   burst(put, n) {
     put(RING, { size: 1.12, life: 0.56, bright: 1 });
     put(FLARE, { size: 1.5, life: 0.34, bright: 1 });
-    comets(put, n, 12, 5.4, 0.5);
+    comets(put, n, 11, 5, 0.5);
     around(46, n, thrown(4.6, () => ({ size: 0.1, life: mix(0.34, 0.66, Math.random()), drag: 3.6, stretch: 0.8, gravity: 0.7, bright: 1.5 })), (p) => put(MOTE, p));
-    around(12, n, thrown(3.4, () => ({ size: 0.16, life: mix(0.42, 0.68, Math.random()), drag: 2.8, gravity: 1.2, bright: 1.2 })), (p) => put(SHARD, p));
+    around(9, n, crystal(2.7, () => ({ size: 0.17, life: mix(0.42, 0.68, Math.random()), drag: 2.8, gravity: 1.2, bright: 1.2 })), (p) => put(SHARD, p));
     wake(put, n, 14, 0.34);
   },
   /** The blast at the end of Void Collapse: two fronts and a hail of crystal. Two wrapped candies. */
@@ -187,31 +204,31 @@ const RECIPES: Record<SpellId, (put: Put, amount: number) => void> = {
     put(RING, { size: 1.12, life: 0.62, bright: 1.1 });
     put(RING, { size: 0.76, life: 0.54, delay: 0.09, bright: 0.9 });
     put(FLARE, { size: 1.45, life: 0.4, bright: 1.1 });
-    comets(put, n, 18, 5.4, 0.58);
+    comets(put, n, 16, 5, 0.58);
     around(84, n, thrown(4.8, () => ({ size: 0.075, life: mix(0.4, 0.78, Math.random()), drag: 3.4, stretch: 0.8, gravity: 0.6, bright: 1.6 })), (p) => put(MOTE, p));
-    around(24, n, thrown(3.8, () => ({ size: 0.13, life: mix(0.46, 0.8, Math.random()), drag: 2.7, gravity: 1, bright: 1.25 })), (p) => put(SHARD, p));
+    around(16, n, crystal(3.2, () => ({ size: 0.135, life: mix(0.46, 0.8, Math.random()), drag: 2.7, gravity: 1, bright: 1.25 })), (p) => put(SHARD, p));
     wake(put, n, 26, 0.36);
   },
   /** Nova Rings: rings of light thrown off one after another. A color bomb. */
   nova(put, n) {
     for (let i = 0; i < 3; i++) put(RING, { size: 1.12 - i * 0.22, life: 0.6, delay: i * 0.085, bright: 1.05 - i * 0.1 });
-    put(FLARE, { size: 1.4, life: 0.42, bright: 1.1 });
-    comets(put, n, 16, 5.2, 0.6);
-    around(110, n, thrown(4.9, () => ({ size: 0.066, life: mix(0.42, 0.85, Math.random()), drag: 3.2, stretch: 0.8, swirl: 0.6, bright: 1.6 })), (p) => put(MOTE, p));
+    put(FLARE, { size: 1.1, life: 0.36, bright: 0.9 });
+    comets(put, n, 20, 4.9, 0.6, 0.045);
+    around(110, n, thrown(4.9, () => ({ size: 0.05, life: mix(0.42, 0.85, Math.random()), drag: 3.2, stretch: 0.8, swirl: 0.6, bright: 1.6 })), (p) => put(MOTE, p));
     wake(put, n, 34, 0.4);
   },
   /** Lotus Break: petals that flutter apart. A new special candy, or a small hit. */
   bloom(put, n) {
     put(RING, { size: 1.1, life: 0.46, bright: 0.9 });
     put(FLARE, { size: 1.3, life: 0.28, bright: 0.8 });
-    around(12, n, thrown(3.3, () => ({ size: 0.3, life: mix(0.42, 0.62, Math.random()), drag: 3.6, gravity: 0.8, wander: 0.08, bright: 1.05 })), (p) => put(PETAL, p));
+    around(8, n, crystal(2.6, () => ({ size: 0.32, life: mix(0.42, 0.62, Math.random()), drag: 3.6, gravity: 0.8, wander: 0.08, bright: 1.05 })), (p) => put(PETAL, p));
     around(20, n, thrown(4.4, () => ({ size: 0.12, life: mix(0.3, 0.55, Math.random()), drag: 3.6, stretch: 0.8, bright: 1.5 })), (p) => put(MOTE, p));
     wake(put, n, 6, 0.28);
   },
   /** One matched candy. Kept small: matches happen all the time, and blasts should stand out. */
   pop(put, n) {
     put(FLARE, { size: 1, life: 0.2, bright: 0.55 });
-    around(5, n, thrown(3.6, () => ({ size: 0.34, life: mix(0.32, 0.48, Math.random()), drag: 3.6, gravity: 1.6, wander: 0.1, bright: 1.05 })), (p) => put(PETAL, p));
+    around(5, n, crystal(3, () => ({ size: 0.2, life: mix(0.3, 0.46, Math.random()), drag: 3.6, gravity: 1.4, bright: 1.15 })), (p) => put(SHARD, p));
     around(9, n, thrown(5.4, () => ({ size: 0.14, life: mix(0.26, 0.46, Math.random()), drag: 4, stretch: 0.8, gravity: 1, bright: 1.45 })), (p) => put(MOTE, p));
     around(2, n, thrown(2.4, () => ({ size: 0.26, life: 0.36, delay: 0.05, drag: 3, bright: 1.3 })), (p) => put(STAR, p));
   },
@@ -269,8 +286,10 @@ void main() {
   p += aFeel.z * (1.0 - e) * vec2(sin(aRnd.y * 9.0 + age * 7.0) + cos(aRnd.z * 7.0 + age * 5.0), sin(aRnd.w * 8.0 + age * 6.0));
   float speed = length(v), size = aSpan.z; vec2 dir = vec2(0.0, 1.0);
   if (shape < 5.0) {
-    float turn = (aRnd.y - 0.5) * 1.2 + age * (aRnd.z - 0.5) * 5.0 + (shape > 3.0 ? aRnd.w * 6.3 : 0.0);
-    dir = stretch > 0.0 && speed > 0.001 ? v / speed : vec2(sin(turn), cos(turn));
+    float turn = (aRnd.y - 0.5) * 1.2 + age * (aRnd.z - 0.5) * 5.0; vec2 out0 = length(aThrow.xy) > 0.001 ? normalize(aThrow.xy) : vec2(0.0, 1.0);
+    // Petals and crystals leave pointing outward, like an opening flower, and then tumble
+    bool opens = shape > 3.0 || (shape > 0.5 && shape < 1.5);
+    dir = stretch > 0.0 && speed > 0.001 ? v / speed : opens ? mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * out0 : vec2(sin(turn), cos(turn));
     // A few large particles among many small ones read better than an even spread
     size *= mix(0.55, 1.7, aRnd.x * aRnd.x * aRnd.x) * smoothstep(0.0, 0.08, k) * (1.0 - k * k * 0.8);
     if (drag < 0.0) { vK = 0.62 * (1.0 - k); size *= (0.5 + 0.7 * k) / max(1.0 - k * k * 0.8, 0.2); }
@@ -290,7 +309,7 @@ float hash(vec2 p) { p = fract(p * vec2(0.1031, 0.1137)); p += dot(p, p.yx + 33.
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 void main() {
   vec3 hot = mix(vMid, vec3(1.0), 0.38), edge = mix(vMid, vec3(1.0), 0.88), tone = mix(vMid, vAccent, vR.w * 0.7), col; vec2 q = abs(vQ);
-  float a, core, heat = exp(-vK * 3.5), r = length(vQ);
+  float a, core, light0 = 1.0, heat = exp(-vK * 3.5), r = length(vQ);
   if (vShape > 6.5) {                       // flare: a white heart, rays, and a cross of light
     float rays = noise(vec2(atan(vQ.y, vQ.x) * 5.0 + vR.x * 40.0, r * 1.5 - vAge * 4.0)), fade = 1.0 - smoothstep(0.55, 1.0, r);
     float spike = exp(-q.y * 34.0) * pow(max(1.0 - q.x, 0.0), 2.0) + 0.7 * exp(-q.x * 40.0) * pow(max(1.0 - q.y, 0.0), 2.0);
@@ -310,7 +329,7 @@ void main() {
     color = vec4(min(col, 1.0) * a, a) * vOpacity; return;
   }
   if (vShape > 3.5) {                       // petal: a curved leaf that turns over as it falls
-    float turn = cos(vAge * (5.0 + vR.y * 7.0) + vR.z * 6.3), y = vQ.y * 1.05, wide = 0.62 * sqrt(max(1.0 - y * y, 0.0)) * (0.7 + 0.42 * y) * mix(0.22, 1.0, abs(turn));
+    float turn = cos(vAge * (4.0 + vR.y * 5.0) + vR.z * 1.2), y = vQ.y * 1.05, wide = 0.62 * sqrt(max(1.0 - y * y, 0.0)) * (0.7 + 0.42 * y) * mix(0.4, 1.0, abs(turn));
     float x = (vQ.x - 0.16 * turn * (1.0 - y * y)) / max(wide, 0.02), side = step(0.0, turn), fold = smoothstep(-0.12, 0.12, x * (side * 2.0 - 1.0));
     a = wide < 0.02 ? 0.0 : (1.0 - smoothstep(0.8, 1.0, abs(x))) * (1.0 - smoothstep(0.85, 0.98, y));
     float through = clamp(0.5 + 0.5 * y, 0.0, 1.0);
@@ -328,15 +347,17 @@ void main() {
       float along = clamp((vQ.y + 1.0) / 1.7, 0.0, 1.0), comet = pow(max(1.0 - q.x / (0.15 + 0.7 * along), 0.0), 1.4) * along * along * (1.0 - smoothstep(0.6, 1.0, vQ.y));
       a = mix(min(exp(-r * r * 20.0) * 1.3, 1.0) * (1.0 - smoothstep(0.8, 1.0, r)), comet, vTail); core = mix(exp(-r * r * 34.0), smoothstep(0.35, 0.8, comet), vTail);
     }
+    if (vShape < 0.5 || vShape > 1.5) light0 = mix(0.9, 0.65, smoothstep(0.1, 0.5, vK)); // sparks and stars add light to the board, crystals cover it
     // Born white-hot, cooling through the colours, with a flicker that grows as it dies
     float flicker = 1.0 - (0.1 + 0.4 * vK) * (0.5 + 0.5 * sin(vAge * (22.0 + vR.z * 26.0) + vR.y * 6.3));
-    col = mix(tone, hot, clamp(core + heat * 0.5, 0.0, 1.0)) + edge * core * (0.25 + heat);
+    col = mix(tone, hot, clamp(core + heat * 0.5, 0.0, 1.0)) + edge * core * (0.2 + 0.7 * heat);
+    if (vShape > 0.5 && vShape < 1.5) col = mix(mix(vMid, vAccent, 0.35) * 0.62, mix(vMid, hot, 0.5), smoothstep(0.1, 0.7, core)) + edge * smoothstep(0.75, 1.5, core) * 0.9;
     float cool = vTail * step(1.5, vShape) * (vCool < 0.0 ? smoothstep(0.75, -0.6, vQ.y) : max(vCool, smoothstep(0.6, -0.9, vQ.y)));
     col = mix(col, mix(vMid, vAccent, smoothstep(0.3, 0.9, cool)) * 1.1, cool * 0.8) * vBright; a *= flicker;
   }
   a *= 1.0 - smoothstep(0.6, 1.0, vK);
   if (a < 0.004) discard;
-  color = vec4(min(col, 1.0) * a, a) * vOpacity;
+  color = vec4(min(col, 1.0) * a, a * light0) * vOpacity;
 }`;
 
 class SpellRenderer {
