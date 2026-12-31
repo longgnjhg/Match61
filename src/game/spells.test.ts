@@ -5,7 +5,7 @@ import { applyParticleTuning } from './particleTuning';
 import { GameVfxState } from './renderer';
 
 const METRICS = { originX: 0, originY: 0, cellSize: 50, boardWidth: 400, boardHeight: 400, rows: 8, cols: 8 };
-const IDS: SpellId[] = ['burst', 'quake', 'nova', 'bloom', 'pop', 'gather'];
+const IDS: SpellId[] = ['burst', 'quake', 'nova', 'bloom', 'pop', 'gather', 'lance', 'strike', 'crush', 'splinter', 'flake'];
 
 const blast = (setup?: (vfx: GameVfxState) => void) => {
   const vfx = new GameVfxState();
@@ -74,6 +74,33 @@ test('a storm of blasts stays within the room there is', () => {
   const field = new SpellField();
   for (let i = 0; i < 60; i++) field.cast('quake', 0, 0, 100, '#ff4d6d');
   assert.equal(field.count, MAX_SPELL_PARTICLES);
+});
+
+test('a striped beam sheds crystals to both sides of its path, whichever way it runs', () => {
+  for (const [type, across] of [['laser-h', 5], ['laser-v', 4]] as const) {
+    const vfx = new GameVfxState();
+    vfx.ingestEffects([{ type, row: 4, col: 4, color: 'blue' }], METRICS, 0);
+    let most = 0;
+    let sides = new Set<number>();
+    for (let i = 0; i < 30; i++) {
+      vfx.step(1 / 60, METRICS);
+      if (vfx.spells.count <= most) continue;
+      most = vfx.spells.count;
+      sides = new Set(Array.from({ length: most }, (_, k) => Math.sign(vfx.spells.data[k * STRIDE + across])));
+    }
+    assert.ok(most > 40, `${type} ${most}`);
+    assert.ok(sides.has(1) && sides.has(-1));
+  }
+});
+
+test('blockers break into their own kind of pieces', () => {
+  const shapesOf = (obstacle: 'ice' | 'icing') => {
+    const vfx = new GameVfxState();
+    vfx.spawnObstacleDebris(3, 3, obstacle, METRICS);
+    return new Set(Array.from({ length: vfx.spells.count }, (_, k) => vfx.spells.data[k * STRIDE + 11]));
+  };
+  assert.ok(shapesOf('ice').has(1) && !shapesOf('ice').has(4));
+  assert.ok(shapesOf('icing').has(4) && !shapesOf('icing').has(1));
 });
 
 test('larger blasts use larger spells', () => {

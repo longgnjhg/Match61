@@ -1306,6 +1306,21 @@ export class GameVfxState {
     const palLight = tint?.light ?? '#ffffff';
     const palMain = tint?.main ?? l.color;
     const kinds: ParticleKind[] = ['sugar-crystal', 'confetti-ribbon', 'jelly-droplet', 'glow-ember'];
+    // Crystals and sparks fly off to both sides as the head of the beam passes
+    if (spellsReady() && !this.reducedMotion) {
+      const amount = Math.min(1, 3 / this.lasers.length);
+      for (const dir of [-1, 1]) {
+        const reach = (dir < 0 ? span.startPx : span.endPx) - (horizontal ? cx : cy);
+        const heading = (horizontal ? 0 : Math.PI / 2) + (dir < 0 ? Math.PI : 0);
+        const marks = Math.round(Math.abs(reach) / cell);
+        for (let i = 0; i < marks; i++) {
+          const mark = (i + 0.5) / marks;
+          if (mark <= from || mark > to) continue;
+          this.castSpell('lance', cx + (horizontal ? reach * mark : 0), cy + (horizontal ? 0 : reach * mark), cell, palGlow, { heading, amount });
+        }
+      }
+      return;
+    }
     for (let i = 0; i < count; i++) {
       const mark = (i + 0.5) / count;
       if (mark <= from || mark > to) continue;
@@ -2250,6 +2265,7 @@ export class GameVfxState {
     const meta = OBSTACLE_META[obstacle];
     const full = this.particleLevel === 'full';
     const phase = Math.random() * Math.PI * 2;
+    this.castSpell(profile.emitHardShards ? 'splinter' : 'flake', cx, cy, s, meta.color);
 
     if (profile.emitHardShards) {
       this.spawnParticle(cx, cy, 0, 0, s * 1.25, meta.color, 0.36, 'shockwave-ring', {
@@ -3513,6 +3529,8 @@ export class GameVfxState {
           const { arrival } = lightningTravel(0, flightDuration, distance, index);
           const flashCol = MAGIC_WAND_PRISM_PALETTE[index % MAGIC_WAND_PRISM_PALETTE.length];
           this.pushTileFlash(t.row, t.col, flashCol, CLEAR_TILE_FLASH_DURATION, arrival);
+          const hit = cellCenter(t.row, t.col);
+          this.castSpell('strike', hit.x, hit.y, metrics.cellSize, flashCol, { delay: arrival, amount: Math.min(1, 14 / eff.targets.length) });
           this.pushTileScalePulse(t.row, t.col, 1.18, TILE_EXPLOSION_SCALE_DELAY, TILE_EXPLOSION_SCALE_DURATION, flashCol);
         }
         this.trauma = Math.min(1, this.trauma + 0.58);
@@ -3900,6 +3918,7 @@ export class GameVfxState {
       } else if (eff.type === 'mystery-reveal') {
         const pt = cellCenter(eff.row, eff.col);
         const pal = eff.color ? CANDY_PALETTE[eff.color] : CANDY_PALETTE.blue;
+        this.castSpell('bloom', pt.x, pt.y, metrics.cellSize * 1.35, 'rainbow');
         this.pushExplosionBloom({
           x: pt.x,
           y: pt.y,
@@ -4336,6 +4355,7 @@ export class GameVfxState {
           life: 0,
           maxLife: 0.9,
         });
+        this.castSpell('crush', prop.x, prop.y, prop.cellSize * 1.45, pal?.glow ?? '#fbbf24');
         this.spawnParticle(
           prop.x,
           prop.y,

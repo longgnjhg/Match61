@@ -6,7 +6,7 @@
  */
 import type { CandyColor } from './types';
 
-export type SpellId = 'burst' | 'quake' | 'nova' | 'bloom' | 'pop' | 'gather';
+export type SpellId = 'burst' | 'quake' | 'nova' | 'bloom' | 'pop' | 'gather' | 'lance' | 'strike' | 'crush' | 'splinter' | 'flake';
 export type SpellTint = string | 'rainbow';
 type Rgb = readonly [number, number, number];
 
@@ -100,12 +100,15 @@ export class SpellField {
   }
 
   cast(id: SpellId, x: number, y: number, radius: number, tint: SpellTint, options: CastOptions = {}): void {
-    const { delay = 0, opacity = 1, amount = 1, size = 1, life = 1 } = options;
+    const { delay = 0, opacity = 1, amount = 1, size = 1, life = 1, heading = 0 } = options;
+    const cos = Math.cos(heading), sin = Math.sin(heading);
     const own = tint === 'rainbow' ? null : deepen(rgbOf(tint));
     const beside = own && neighbour(own);
     const scale = radius * size;
     let index = 0;
-    const put = (shape: number, p: Throw) => {
+    const put = (shape: number, given: Throw) => {
+      const { x: px = 0, y: py = 0, vx = 0, vy = 0 } = given;
+      const p = heading === 0 ? given : { ...given, x: px * cos - py * sin, y: px * sin + py * cos, vx: vx * cos - vy * sin, vy: vx * sin + vy * cos };
       const angle = Math.atan2(p.vy ?? p.y ?? 0, p.vx ?? p.x ?? 0);
       const around = Math.floor(((angle / TAU + 1) % 1) * RAINBOW.length) % RAINBOW.length;
       const plain = shape === RING || shape === FLARE;
@@ -139,6 +142,8 @@ export interface CastOptions {
   amount?: number;
   size?: number;
   life?: number;
+  /** Which way a spell with a direction points, in radians. */
+  heading?: number;
 }
 
 type Put = (shape: number, p: Throw) => void;
@@ -231,6 +236,39 @@ const RECIPES: Record<SpellId, (put: Put, amount: number) => void> = {
     around(5, n, crystal(3, () => ({ size: 0.2, life: mix(0.3, 0.46, Math.random()), drag: 3.6, gravity: 1.4, bright: 1.15 })), (p) => put(SHARD, p));
     around(9, n, thrown(5.4, () => ({ size: 0.14, life: mix(0.26, 0.46, Math.random()), drag: 4, stretch: 0.8, gravity: 1, bright: 1.45 })), (p) => put(MOTE, p));
     around(2, n, thrown(2.4, () => ({ size: 0.26, life: 0.36, delay: 0.05, drag: 3, bright: 1.3 })), (p) => put(STAR, p));
+  },
+  /** Frost Lance: what a beam kicks up to both sides at one spot of its path. Striped candies. */
+  lance(put, n) {
+    for (const side of [-1, 1]) {
+      const flies = (speed: number, back: number) => ({ y: side * 0.12, vx: -back * Math.random(), vy: side * speed * mix(0.5, 1, Math.random()) });
+      if (Math.random() < n) put(SHARD, { ...flies(3.4, 1.4), size: 0.2, life: mix(0.34, 0.5, Math.random()), drag: 3.6, gravity: 2, bright: 1.15 });
+      for (let i = 0; i < 2 * n; i++) put(MOTE, { ...flies(5, 3), size: 0.12, life: mix(0.26, 0.46, Math.random()), drag: 4, stretch: 0.8, bright: 1.4 });
+    }
+    if (Math.random() < n * 0.7) put(STAR, { y: mix(-0.4, 0.4, Math.random()), vx: 0.4, size: 0.24, life: mix(0.24, 0.42, Math.random()), delay: 0.05, drag: 2, bright: 1.3 });
+  },
+  /** Storm Web: where a bolt lands. */
+  strike(put, n) {
+    put(STAR, { size: 0.62, life: 0.26, bright: 1.2, look: 0.7 });
+    around(7, n, thrown(5, () => ({ size: 0.12, life: mix(0.2, 0.38, Math.random()), drag: 4.5, stretch: 1.4, swirl: mix(-1, 1, Math.random()), bright: 1.5 })), (p) => put(MOTE, p));
+  },
+  /** Meteor Fall: one heavy blow. The hammer. */
+  crush(put, n) {
+    put(RING, { size: 1.15, life: 0.44, bright: 1.1 });
+    put(FLARE, { size: 1.3, life: 0.26, bright: 1 });
+    comets(put, n, 8, 4.6, 0.44);
+    around(13, n, (c, s, r) => ({ x: c * 0.2, y: s * 0.2, vx: c * mix(1.4, 3.4, r), vy: s * 2 - mix(0.8, 2.6, Math.random()), size: 0.2, life: mix(0.5, 0.78, r), drag: 1.6, gravity: 9, bright: 1.15 }), (p) => put(SHARD, p));
+    around(24, n, thrown(4.8, () => ({ size: 0.09, life: mix(0.3, 0.6, Math.random()), drag: 3.4, stretch: 0.8, gravity: 2, bright: 1.5 })), (p) => put(MOTE, p));
+  },
+  /** A hard blocker breaking: splinters that jump up and drop. */
+  splinter(put, n) {
+    around(8, n, (c, s, r) => ({ x: c * 0.3, y: s * 0.3, vx: c * mix(1.2, 2.8, r), vy: s * 1.6 - mix(0.6, 2.4, Math.random()), size: 0.26, life: mix(0.42, 0.66, r), drag: 1.6, gravity: 9, bright: 1.1 }), (p) => put(SHARD, p));
+    around(9, n, thrown(4.4, () => ({ size: 0.12, life: mix(0.26, 0.46, Math.random()), drag: 3.8, stretch: 0.8, bright: 1.4 })), (p) => put(MOTE, p));
+    around(2, n, thrown(1.6, () => ({ size: 0.28, life: 0.36, delay: 0.06, bright: 1.3 })), (p) => put(STAR, p));
+  },
+  /** A soft blocker breaking: flakes that flutter off. */
+  flake(put, n) {
+    around(7, n, (c, s, r) => ({ x: c * 0.28, y: s * 0.28, vx: c * mix(1.2, 2.6, r), vy: s * 1.6 - mix(0.3, 1.4, Math.random()), size: mix(0.16, 0.26, r), life: mix(0.38, 0.6, r), drag: 2.4, gravity: 5, wander: 0.05, bright: 1.05 }), (p) => put(PETAL, p));
+    around(8, n, thrown(3.8, () => ({ size: 0.12, life: mix(0.26, 0.46, Math.random()), drag: 3.8, gravity: 2, bright: 1.35 })), (p) => put(MOTE, p));
   },
   /** The wind-up all of them share: streamers pulled inward, faster and hotter until the blast. */
   gather(put, n) {
