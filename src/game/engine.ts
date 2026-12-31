@@ -1692,18 +1692,23 @@ export function findSodaSplashTarget(
 }
 
 /** A blocker that leaves something behind on its last hit, so that breaking it is worth a detour. */
-export const BLOCKER_REWARDS: Partial<Record<ObstacleType, 'wrapped' | 'striped' | 'shatter'>> = {
+export const BLOCKER_REWARDS: Partial<Record<ObstacleType, 'wrapped' | 'striped' | 'fish' | 'shatter' | 'fever'>> = {
   cupcake: 'wrapped',
   peppermint: 'striped',
+  meringue: 'fish',
   crystal: 'shatter',
+  truffle: 'fever',
 };
+
+/** Fever a Gold Truffle gives when it breaks, out of 100. */
+const TRUFFLE_FEVER = 8;
 
 /** Puts the special candy a broken blocker held on its square. */
 function leaveBlockerCandy(
   grid: GridCell[][], row: number, col: number, obstacle: ObstacleType, rng: () => number,
 ): void {
   const reward = BLOCKER_REWARDS[obstacle];
-  if (reward !== 'wrapped' && reward !== 'striped') return;
+  if (reward !== 'wrapped' && reward !== 'striped' && reward !== 'fish') return;
   // Only a color already in play: the level may use four of them.
   const colors = [...new Set(
     grid.flat().flatMap(({ active, candy }) =>
@@ -1711,7 +1716,7 @@ function leaveBlockerCandy(
     ),
   )];
   if (colors.length === 0) return;
-  const special = reward === 'wrapped' ? 'wrapped' : rng() < 0.5 ? 'striped-h' : 'striped-v';
+  const special = reward !== 'striped' ? reward : rng() < 0.5 ? 'striped-h' : 'striped-v';
   const candy = makeCandy(colors[Math.floor(rng() * colors.length)], row, col, special);
   candy.scaleX = 1.35;
   candy.scaleY = 1.35;
@@ -1787,6 +1792,7 @@ function clearCellsWithChain(
         recordObjective(objectives, progress, objectiveDelta, effects, solidFrost, row, col);
         leaveBlockerCandy(grid, row, col, solidFrost, rng);
         if (BLOCKER_REWARDS[solidFrost] === 'shatter') shatterAround(row, col);
+        if (BLOCKER_REWARDS[solidFrost] === 'fever') bonusFever += TRUFFLE_FEVER;
       }
       continue;
     }
@@ -1854,6 +1860,7 @@ function clearCellsWithChain(
                 recordObjective(objectives, progress, objectiveDelta, effects, targetObs, nr, nc);
                 leaveBlockerCandy(grid, nr, nc, targetObs, rng);
                 if (BLOCKER_REWARDS[targetObs] === 'shatter') shatterAround(nr, nc);
+                if (BLOCKER_REWARDS[targetObs] === 'fever') bonusFever += TRUFFLE_FEVER;
               }
             }
           }

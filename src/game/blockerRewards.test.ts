@@ -5,7 +5,7 @@ import { getLevelById, LEVELS } from './levels';
 import type { GridCell, MatchGroup, ObstacleType } from './types';
 
 /** A 3x3 board whose middle square holds a blocker on its last layer, beside a match in the top row. */
-function boardWith(obstacle: ObstacleType): { grid: GridCell[][]; hit: () => Record<string, number> } {
+function boardWith(obstacle: ObstacleType): { grid: GridCell[][]; hit: () => Record<string, number>; fever: () => number } {
   const level = { ...getLevelById(6), rows: 3, cols: 3, layout: ['...', '...', '...'], objectives: [],
     presetColors: undefined, underlayLayout: undefined, glassLayout: undefined, portals: undefined };
   const grid = createBoard(level, () => 0.4);
@@ -17,11 +17,12 @@ function boardWith(obstacle: ObstacleType): { grid: GridCell[][]; hit: () => Rec
   } as unknown as MatchGroup;
   const progress: Record<string, number> = {};
   const goal = { id: 'goal', kind: { type: 'obstacle' as const, obstacle }, target: 1, label: '' };
-  return { grid, hit: () => (resolveMatches(grid, [match], [goal], progress, 1, 1, () => 0.4), progress) };
+  const resolve = () => resolveMatches(grid, [match], [goal], progress, 1, 1, () => 0.4);
+  return { grid, hit: () => (resolve(), progress), fever: () => resolve().feverGain };
 }
 
-test('a broken cupcake leaves a Wrapped candy, and a peppermint a Striped one', () => {
-  for (const [obstacle, special] of [['cupcake', /^wrapped$/], ['peppermint', /^striped-/]] as const) {
+test('broken cupcakes, peppermints and meringues leave a special candy', () => {
+  for (const [obstacle, special] of [['cupcake', /^wrapped$/], ['peppermint', /^striped-/], ['meringue', /^fish$/]] as const) {
     const { grid, hit } = boardWith(obstacle);
     assert.equal(hit().goal, 1);
     assert.equal(grid[1][1].obstacle[obstacle], 0);
@@ -47,8 +48,12 @@ test('Rock Candy shatters into the four squares around it', () => {
   assert.ok(grid[2][0].candy, 'but reach no further');
 });
 
+test('a Gold Truffle charges Fever when it breaks', () => {
+  assert.equal(boardWith('truffle').fever(), boardWith('nougat').fever() + 8);
+});
+
 test('other blockers leave an empty square', () => {
-  const { grid, hit } = boardWith('meringue');
+  const { grid, hit } = boardWith('nougat');
   hit();
   assert.equal(grid[1][1].candy, null);
 });

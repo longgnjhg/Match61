@@ -495,7 +495,7 @@ export const PopupShell: React.FC<PopupShellProps> = ({
         style={tokens.shellStyle}
         className={`popup-panel neon-popup-shell ${
           tokens.isRoyal ? 'royal-popup-shell' : ''
-        } animate-modal-spring relative flex ${maxHeightClass} w-full ${maxWidthClass} flex-col overflow-hidden rounded-[2rem] text-slate-100 focus:outline-none`}
+        } animate-modal-spring relative flex ${maxHeightClass} w-full ${maxWidthClass} flex-col overflow-clip rounded-[2rem] text-slate-100 focus:outline-none`}
       >
         {/* Theme-Matched Corner Ornaments */}
         <div className="opacity-80">

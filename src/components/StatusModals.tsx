@@ -2085,7 +2085,7 @@ const OBSTACLE_GUIDE_INFO: Record<
   },
   meringue: {
     hp: '3 HP',
-    hint: 'Triple-layer royal mint meringue crown — heavy 3-HP solid barrier that rewards Striped & Wrapped combos!',
+    hint: 'Takes 3 hits. The last hit leaves a Swedish Fish that swims to one of your goals!',
   },
   cage: {
     hp: '1 HP',
@@ -2098,7 +2098,7 @@ const OBSTACLE_GUIDE_INFO: Record<
   soda: { hp: '1 HP', hint: 'Match over fizzy cyan gel to pop the bubbles' },
   truffle: {
     hp: '2 HP',
-    hint: 'Solid dark-cocoa gold truffle — first hit splits the foil dome into molten hazelnut ganache, second clears!',
+    hint: 'Takes 2 hits: the first cracks the foil dome, the second breaks it and charges your Fever meter!',
   },
   peppermint: {
     hp: '3 HP',

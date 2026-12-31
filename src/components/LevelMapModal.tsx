@@ -29,7 +29,7 @@ import { soundEngine } from '../game/sound';
 import { BOSS_COMBO_BURST_DAMAGE, ensureSugarModeStats, getBossMaxHp, getBossName } from '../game/sugarModes';
 import { DEFAULT_VISUAL_THEME } from '../game/themes';
 import { MAX_TUTORIAL_LEVEL, type TutorialProgressState } from '../game/tutorial';
-import type { DailyChallengeState, LevelConfig, SugarModeStats, VisualThemeId } from '../game/types';
+import type { DailyChallengeState, LevelConfig, LevelDifficulty, SugarModeStats, VisualThemeId } from '../game/types';
 import {
   AcademyCapIcon,
   CalendarBlitzIcon,
@@ -125,7 +125,7 @@ const CHAPTER_TRAIL_COLORS = [
   { active: '#c084fc', glow: 'rgba(192,132,252,0.45)', hillA: 'rgba(192,132,252,0.16)', hillB: 'rgba(99,102,241,0.12)' },
 ];
 
-// Matches Tailwind's `sm` breakpoint, where the trail and its five-node rows appear.
+// Matches Tailwind's `sm` breakpoint, where five levels fit in a row.
 const wideTrailQuery =
   typeof window !== 'undefined' && typeof window.matchMedia === 'function'
     ? window.matchMedia('(min-width: 640px)')
@@ -142,6 +142,150 @@ function useWideTrail(): boolean {
   );
 }
 
+function medallionClass({ unlocked, isCurrent, difficulty, isMastered }: {
+  unlocked: boolean;
+  isCurrent: boolean;
+  difficulty: LevelDifficulty;
+  isMastered: boolean;
+}): string {
+  if (!unlocked) return 'border-white/15 bg-gradient-to-b from-slate-800/90 to-slate-950/95 text-slate-400';
+  if (isCurrent) return 'border-amber-200 bg-gradient-to-b from-cyan-400 via-sky-500 to-indigo-600 text-white shadow-[0_6px_0_rgba(30,58,138,0.85),0_0_24px_rgba(56,189,248,0.55)]';
+  if (difficulty === 'boss') return 'border-amber-300 bg-gradient-to-b from-amber-400 via-orange-500 to-rose-600 text-white shadow-[0_5px_0_rgba(124,45,18,0.85),0_0_16px_rgba(251,191,36,0.35)]';
+  if (difficulty === 'hard') return 'border-rose-300 bg-gradient-to-b from-rose-400 via-pink-500 to-fuchsia-700 text-white shadow-[0_5px_0_rgba(131,24,67,0.85),0_0_14px_rgba(244,63,94,0.3)]';
+  if (isMastered) return 'border-emerald-200 bg-gradient-to-b from-emerald-400 via-teal-500 to-emerald-700 text-white shadow-[0_5px_0_rgba(6,78,59,0.85),0_0_14px_rgba(16,185,129,0.32)]';
+  return 'border-fuchsia-200/80 bg-gradient-to-b from-violet-400 via-purple-500 to-indigo-700 text-white shadow-[0_5px_0_rgba(49,46,129,0.85)]';
+}
+
+/** Where each stop of the phone trail sits across the card, in percent. It winds every six stops. */
+const TRAIL_X = [17, 33, 67, 83, 67, 33] as const;
+const TRAIL_STEP = 84;
+const trailX = (index: number): number => TRAIL_X[index % TRAIL_X.length];
+
+/** The trail from the first stop to the one at `last`, leaving and reaching every stop straight down. */
+function trailPath(last: number): string {
+  const y = (index: number) => (index + 0.5) * TRAIL_STEP;
+  let path = `M ${trailX(0)} ${y(0)}`;
+  for (let i = 1; i <= last; i++) {
+    const bend = y(i) - TRAIL_STEP / 2;
+    path += ` C ${trailX(i - 1)} ${bend}, ${trailX(i)} ${bend}, ${trailX(i)} ${y(i)}`;
+  }
+  return path;
+}
+
+/** Phones: one winding trail, with each level's name and goals in the open space beside its stop. */
+const PhoneChapterTrail: React.FC<SagaChapterPathProps> = ({
+  chapterId, levels, highestLevel, currentLevelId, levelStars, tutorialCompletedLevels,
+  onPreviewLevel, onSelectLevel,
+}) => {
+  const palette = CHAPTER_TRAIL_COLORS[(chapterId - 1) % CHAPTER_TRAIL_COLORS.length];
+  const height = levels.length * TRAIL_STEP;
+  const isUnlocked = (id: number) => id <= highestLevel || id === currentLevelId;
+  const lastUnlocked = levels.findLastIndex((lvl) => isUnlocked(lvl.id));
+  // Goal icons are many small shapes: drawn for every chapter, they made the map slow to open.
+  const showGoals = levels.some((lvl) => lvl.id === currentLevelId);
+
+  return (
+    <div className="relative -mx-2" style={{ height }} data-testid={`saga-path-ch-${chapterId}`}>
+      <svg
+        aria-hidden="true"
+        viewBox={`0 0 100 ${height}`}
+        preserveAspectRatio="none"
+        className="pointer-events-none absolute inset-0 h-full w-full"
+        fill="none"
+        strokeLinecap="round"
+      >
+        <path d={trailPath(levels.length - 1)} stroke="rgba(0,0,0,0.3)" strokeWidth="16" vectorEffect="non-scaling-stroke" />
+        <path d={trailPath(levels.length - 1)} stroke="rgba(255,255,255,0.22)" strokeWidth="6" strokeDasharray="2 12" vectorEffect="non-scaling-stroke" />
+        {lastUnlocked > 0 && (
+          <path d={trailPath(lastUnlocked)} stroke={palette.active} strokeWidth="8" vectorEffect="non-scaling-stroke" />
+        )}
+      </svg>
+      {levels.map((lvl, index) => {
+        const unlocked = isUnlocked(lvl.id);
+        const isCurrent = lvl.id === currentLevelId;
+        const difficulty = getLevelDifficulty(lvl);
+        const stars = levelStars[String(lvl.id)] ?? 0;
+        const x = trailX(index);
+        const labelOnRight = x < 50;
+        const size = difficulty === 'boss' ? 64 : 52;
+        return (
+          <button
+            key={lvl.id}
+            type="button"
+            data-current-level={isCurrent ? 'true' : undefined}
+            data-difficulty={difficulty}
+            disabled={!unlocked}
+            onFocus={() => onPreviewLevel(lvl)}
+            onClick={() => {
+              soundEngine.playLevelSelect();
+              onSelectLevel(lvl.id);
+            }}
+            className={`absolute flex items-center gap-2.5 rounded-2xl transition-transform duration-150 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none ${
+              labelOnRight ? 'right-0 text-left' : 'left-0 flex-row-reverse text-right'
+            } ${unlocked ? 'cursor-pointer active:scale-97' : 'cursor-not-allowed'}`}
+            style={{
+              top: index * TRAIL_STEP,
+              height: TRAIL_STEP,
+              [labelOnRight ? 'left' : 'right']: `calc(${labelOnRight ? x : 100 - x}% - ${size / 2}px)`,
+            }}
+          >
+            <span
+              className={`relative flex shrink-0 items-center justify-center rounded-full border-2 ${medallionClass({
+                unlocked, isCurrent, difficulty, isMastered: stars >= 3,
+              })}`}
+              style={{ width: size, height: size }}
+            >
+              <span aria-hidden="true" className={`absolute inset-x-2 top-1 h-3 rounded-full ${unlocked ? 'bg-white/35' : 'bg-white/10'}`} />
+              {isCurrent && (
+                <span aria-hidden="true" className="animate-saga-beacon absolute -inset-1.5 rounded-full border-2 border-dashed border-amber-300/90" />
+              )}
+              {difficulty === 'boss' && (
+                <CrownBadgeIcon className="absolute -top-3.5 left-1/2 h-5 w-5 -translate-x-1/2" />
+              )}
+              <span className="relative font-display text-lg font-extrabold tabular-nums drop-shadow-[0_1.5px_1.5px_rgba(0,0,0,0.45)]">
+                {lvl.id}
+              </span>
+              {!unlocked && <PadlockGemIcon className="absolute -right-1 -bottom-1 h-4.5 w-4.5" />}
+              {unlocked && tutorialCompletedLevels?.includes(lvl.id) && lvl.id <= MAX_TUTORIAL_LEVEL && (
+                <CheckGemIcon className="absolute -right-1 -bottom-1 h-4.5 w-4.5" />
+              )}
+            </span>
+
+            <span className={`flex min-w-0 flex-col gap-0.5 ${labelOnRight ? 'items-start' : 'items-end'}`}>
+              <span className={`line-clamp-2 text-xs leading-tight font-bold ${unlocked ? 'text-white' : 'text-slate-300/80'}`}>
+                {lvl.name.replace(/^(?:Boss|Hard) · /, '')}
+              </span>
+              <span className={`flex items-center gap-1.5 text-[11px] font-bold tabular-nums ${unlocked ? 'text-slate-200/90' : 'text-slate-400'}`}>
+                {difficulty === 'boss' && <span className="text-amber-300">Boss</span>}
+                {difficulty === 'hard' && <span className="text-rose-300">Hard</span>}
+                {lvl.moves} moves
+              </span>
+              {showGoals && stars === 0 ? (
+                <span className="flex items-center gap-1.5 text-[11px] font-bold text-white/85 tabular-nums">
+                  {lvl.objectives.map((goal) => (
+                    <span key={goal.id} className="inline-flex items-center gap-0.5">
+                      <ObjectiveIcon kind={goal.kind} className="h-4 w-4" />
+                      {goal.target}
+                    </span>
+                  ))}
+                </span>
+              ) : (
+                unlocked && (
+                  <span className="flex items-center gap-0.5" role="img" aria-label={`${stars} of 3 stars`}>
+                    {[1, 2, 3].map((s) => (
+                      <HudStarIcon key={s} filled={s <= stars} isDark className="h-3.5 w-3.5" />
+                    ))}
+                  </span>
+                )
+              )}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+};
+
 interface SagaChapterPathProps {
   chapterId: number;
   levels: LevelConfig[];
@@ -153,7 +297,8 @@ interface SagaChapterPathProps {
   onSelectLevel: (levelId: number) => void;
 }
 
-const SagaChapterPath: React.FC<SagaChapterPathProps> = ({
+/** Wide screens: rows of five on a winding trail, every other row running right to left. */
+const WideChapterTrail: React.FC<SagaChapterPathProps> = ({
   chapterId,
   levels,
   highestLevel,
@@ -164,10 +309,7 @@ const SagaChapterPath: React.FC<SagaChapterPathProps> = ({
   onSelectLevel,
 }) => {
   const palette = CHAPTER_TRAIL_COLORS[(chapterId - 1) % CHAPTER_TRAIL_COLORS.length];
-  // Wide screens draw a winding trail, so every other row of 5 runs right to left. Phones have
-  // no trail to follow: three to a row, always left to right.
-  const winding = useWideTrail();
-  const perRow = winding ? 5 : 3;
+  const perRow = 5;
   const rows: LevelConfig[][] = [];
   for (let i = 0; i < levels.length; i += perRow) {
     rows.push(levels.slice(i, i + perRow));
@@ -176,7 +318,7 @@ const SagaChapterPath: React.FC<SagaChapterPathProps> = ({
   return (
     <div className="relative space-y-2 pt-1 pb-1" data-testid={`saga-path-ch-${chapterId}`}>
       {rows.map((rowLevels, rowIdx) => {
-        const reversed = winding && rowIdx % 2 === 1;
+        const reversed = rowIdx % 2 === 1;
         const displayLevels = reversed ? [...rowLevels].reverse() : rowLevels;
         const hasNextRow = rowIdx < rows.length - 1;
         const nextRowFirst = hasNextRow ? rows[rowIdx + 1][0] : null;
@@ -203,7 +345,7 @@ const SagaChapterPath: React.FC<SagaChapterPathProps> = ({
                 aria-hidden="true"
                 viewBox="0 0 500 44"
                 preserveAspectRatio="none"
-                className="pointer-events-none absolute top-[20px] right-[8%] left-[8%] z-0 hidden h-11 w-[84%] sm:block"
+                className="pointer-events-none absolute top-[20px] right-[8%] left-[8%] z-0 h-11 w-[84%]"
               >
                 <path
                   d={
@@ -236,33 +378,29 @@ const SagaChapterPath: React.FC<SagaChapterPathProps> = ({
               </svg>
             )}
 
-            {/* Vertical hairpin turn connector linking end of row to start of next row */}
+            {/* Turn to the next row, bowing around the outside of the level's name */}
             {hasNextRow && (
-              <div
+              <svg
                 aria-hidden="true"
-                className={`pointer-events-none absolute -bottom-4 z-0 hidden h-8 w-8 sm:block ${
-                  reversed ? 'left-[9%]' : 'right-[9%]'
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+                className={`pointer-events-none absolute top-[34px] z-0 h-[calc(100%+8px)] w-7 overflow-visible ${
+                  reversed ? 'left-[calc(10%-54px)] -scale-x-100' : 'right-[calc(10%-54px)]'
                 }`}
               >
-                <svg viewBox="0 0 32 32" className="h-full w-full overflow-visible">
-                  <path
-                    d={reversed ? 'M 16 0 C 0 8, 0 24, 16 32' : 'M 16 0 C 32 8, 32 24, 16 32'}
-                    fill="none"
-                    stroke={turnUnlocked ? palette.active : 'rgba(255,255,255,0.16)'}
-                    strokeWidth="5.5"
-                    strokeLinecap="round"
-                    strokeDasharray={turnUnlocked ? undefined : '5 6'}
-                    style={
-                      turnUnlocked
-                        ? { filter: `drop-shadow(0 0 5px ${palette.glow})` }
-                        : undefined
-                    }
-                  />
-                </svg>
-              </div>
+                <path
+                  d="M 0 0 C 130 4, 130 96, 0 100"
+                  fill="none"
+                  stroke={turnUnlocked ? palette.active : 'rgba(255,255,255,0.16)'}
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                  strokeDasharray={turnUnlocked ? undefined : '10 9'}
+                  vectorEffect="non-scaling-stroke"
+                />
+              </svg>
             )}
 
-            <div className="relative z-10 grid grid-cols-3 gap-2.5 sm:grid-cols-5 sm:gap-2">
+            <div className="relative z-10 grid grid-cols-5 gap-2">
               {displayLevels.map((lvl, idx) => {
                 const unlocked = lvl.id <= highestLevel || lvl.id === currentLevelId;
                 const stars = levelStars[String(lvl.id)] ?? 0;
@@ -274,19 +412,9 @@ const SagaChapterPath: React.FC<SagaChapterPathProps> = ({
                   Boolean(tutorialCompletedLevels?.includes(lvl.id));
                 // Gentle vertical undulation on desktop so nodes sit naturally along the winding wave
                 const waveOffsetClass =
-                  idx % 2 === 1 ? 'sm:translate-y-1.5' : 'sm:-translate-y-0.5';
+                  idx % 2 === 1 ? 'translate-y-1.5' : '-translate-y-0.5';
 
-                const medallionBg = !unlocked
-                  ? 'border-white/15 bg-gradient-to-b from-slate-800/90 to-slate-950/95 text-slate-400'
-                  : isCurrent
-                    ? 'border-amber-200 bg-gradient-to-b from-cyan-400 via-sky-500 to-indigo-600 text-white shadow-[0_6px_0_rgba(30,58,138,0.85),0_0_24px_rgba(56,189,248,0.55)]'
-                    : difficulty === 'boss'
-                      ? 'border-amber-300 bg-gradient-to-b from-amber-400 via-orange-500 to-rose-600 text-white shadow-[0_5px_0_rgba(124,45,18,0.85),0_0_16px_rgba(251,191,36,0.35)]'
-                      : difficulty === 'hard'
-                        ? 'border-rose-300 bg-gradient-to-b from-rose-400 via-pink-500 to-fuchsia-700 text-white shadow-[0_5px_0_rgba(131,24,67,0.85),0_0_14px_rgba(244,63,94,0.3)]'
-                        : isMastered
-                          ? 'border-emerald-200 bg-gradient-to-b from-emerald-400 via-teal-500 to-emerald-700 text-white shadow-[0_5px_0_rgba(6,78,59,0.85),0_0_14px_rgba(16,185,129,0.32)]'
-                          : 'border-fuchsia-200/80 bg-gradient-to-b from-violet-400 via-purple-500 to-indigo-700 text-white shadow-[0_5px_0_rgba(49,46,129,0.85)]';
+                const medallionBg = medallionClass({ unlocked, isCurrent, difficulty, isMastered });
 
                 return (
                   <div
@@ -391,7 +519,7 @@ const SagaChapterPath: React.FC<SagaChapterPathProps> = ({
 
                       {/* Stage Name + Move Count */}
                       <span
-                        className={`mt-0.5 line-clamp-3 min-h-[2lh] w-full text-center text-[10px] leading-tight font-bold text-balance ${
+                        className={`mt-0.5 line-clamp-3 min-h-[2lh] w-full max-w-[84px] text-center text-[10px] leading-tight font-bold text-balance ${
                           unlocked ? 'text-white/95' : 'text-slate-400'
                         }`}
                       >
@@ -412,6 +540,9 @@ const SagaChapterPath: React.FC<SagaChapterPathProps> = ({
     </div>
   );
 };
+
+const SagaChapterPath: React.FC<SagaChapterPathProps> = (props) =>
+  useWideTrail() ? <WideChapterTrail {...props} /> : <PhoneChapterTrail {...props} />;
 
 interface LevelMapModalProps {
   highestLevel: number;
@@ -1028,7 +1159,7 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
                   <span className="rounded-lg border border-white/20 bg-black/35 px-2 py-0.5 text-[10px] font-black tracking-wider text-white/90 uppercase tabular-nums">
                     Chapter {sec.id}
                   </span>
-                  <h3 className="font-display text-lg font-bold">{sec.title}</h3>
+                  <h3 className="font-display text-lg font-bold">{sec.title.replace(/^Chapter \d+ · /, '')}</h3>
                   {chapProg.mastered && (
                     <span className="inline-flex items-center gap-1 rounded-md border border-amber-300/70 bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-200">
                       <CrownBadgeIcon className="h-3.5 w-3.5" />

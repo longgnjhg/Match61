@@ -36,10 +36,10 @@ test('all levels include +5 moves and start without generated special items', ()
   assert.equal(LEVEL_EXTRA_MOVES, 5);
   assert.equal(getLevelById(1).moves, 23);
   assert.equal(getLevelById(6).moves, 18);
-  assert.equal(getLevelById(20).moves, 31);
-  assert.equal(getLevelById(100).moves, 30);
+  assert.equal(getLevelById(20).moves, 23);
+  assert.equal(getLevelById(100).moves, 29);
   assert.equal(getLevelById(480).moves, 33);
-  assert.equal(getLevelById(481).moves, 40);
+  assert.equal(getLevelById(481).moves, 44);
   assert.equal(createBossLevelConfig().moves, 29);
 
   const daily = getDailyChallengeLevel('2026-12-23');

@@ -16,7 +16,7 @@ import { parseInitialSpecialChar, parseObstacleChar } from './engine';
 import { CAMPAIGN_LEVELS_21_TO_100 } from './campaignLevels';
 import { DROP_HP_EST, getLevelStarThresholds, OBSTACLE_HP_EST } from './starTargets';
 
-import { tightenMoves } from './moveBudgets';
+import { LEVEL_EXTRA_MOVES, tightenMoves } from './moveBudgets';
 
 export const BASE_LEVEL_COUNT = 100;
 export const MIN_LEVEL_ROWS = 9;
@@ -62,8 +62,8 @@ export interface ObstacleClearGuide {
 export const OBSTACLE_CLEAR_GUIDE: Record<ObstacleType, ObstacleClearGuide> = {
   icing: { mode: 'adjacent', maxLayers: 3, ruleShort: 'Match beside', ruleDetail: 'Match beside or blast to peel layers' },
   nougat: { mode: 'adjacent', maxLayers: 2, ruleShort: 'Match beside', ruleDetail: '2-hit berry nougat; match beside' },
-  meringue: { mode: 'adjacent', maxLayers: 3, ruleShort: 'Match beside', ruleDetail: '3-layer mint meringue; match beside' },
-  truffle: { mode: 'adjacent', maxLayers: 2, ruleShort: 'Match beside', ruleDetail: '2-hit gold truffle; match beside' },
+  meringue: { mode: 'adjacent', maxLayers: 3, ruleShort: 'Match beside', ruleDetail: '3 hits; the last one leaves a Swedish Fish' },
+  truffle: { mode: 'adjacent', maxLayers: 2, ruleShort: 'Match beside', ruleDetail: '2 hits; breaking it charges Fever' },
   peppermint: { mode: 'adjacent', maxLayers: 3, ruleShort: 'Match beside', ruleDetail: '3 hits; the last one leaves a Striped candy' },
   cupcake: { mode: 'adjacent', maxLayers: 3, ruleShort: 'Match beside', ruleDetail: '3 hits; the last one leaves a Wrapped candy' },
   crystal: { mode: 'adjacent', maxLayers: 3, ruleShort: 'Match beside', ruleDetail: '3 hits; shatters and hits the 4 squares around it' },
@@ -2176,6 +2176,30 @@ function estimateTightMoves(gridChars: string[][], colorCount: number, shapeFact
   );
 }
 
+/**
+ * Corrects `estimateTightMoves` for blockers that help once broken, and for the difficulty curve in
+ * moveBudgets.ts. Fitted to simulated games on stages 481-680 (R² 0.81).
+ */
+function applyDifficultyCurve(
+  estimate: number, gridChars: string[][], dropTarget: number, isBoss: boolean, isHard: boolean,
+): number {
+  const chars = gridChars.flat();
+  const count = (symbol: string) => chars.filter((ch) => ch === symbol).length;
+  const total = Math.exp(
+    0.516 +
+      0.872 * Math.log(estimate) -
+      0.0158 * count('k') -
+      0.0244 * count('Y') -
+      0.0225 * count('E') -
+      0.0042 * count('c') -
+      0.0077 * count('T') +
+      0.0401 * dropTarget -
+      (isBoss ? 0.135 : 0) +
+      (isHard ? 0.13 : 0),
+  );
+  return total - LEVEL_EXTRA_MOVES;
+}
+
 /** Extra mirrored blocker cells for Endless stages that the Auto player won 78-100% of the time. */
 const EXTRA_BLOCKER_STEPS: Readonly<Record<number, number>> = {
   101: 7, 122: 3, 128: 2, 131: 2, 182: 2, 203: 3, 221: 2, 236: 1, 239: 6, 254: 5, 263: 2, 281: 2, 287: 5, 293: 4,
@@ -2183,7 +2207,9 @@ const EXTRA_BLOCKER_STEPS: Readonly<Record<number, number>> = {
 };
 
 /** Stages where blockers alone change nothing: four colors cascade too well there. */
-const FIVE_COLOR_STAGES: ReadonlySet<number> = new Set([104, 119, 128, 137, 146, 164]);
+const FIVE_COLOR_STAGES: ReadonlySet<number> = new Set([
+  101, 104, 107, 113, 116, 119, 122, 128, 137, 146, 155, 158, 161, 164, 173, 182, 188, 191, 194, 197, 203, 206, 209, 212, 221, 227, 233, 248, 251, 254, 263, 266, 272, 281, 284, 287, 293, 296, 299, 317, 347, 374, 392, 401, 428, 431, 434, 446, 455, 458, 461, 479,
+]);
 
 /** The same need measured directly for stages 101-300. */
 const MEASURED_MOVES_NEEDED: readonly number[] = [
@@ -2540,7 +2566,18 @@ export function generateProceduralLevel(levelId: number): LevelConfig {
   const moves = isPastMeasuredNeeds
     ? Math.min(
         MAX_STAGE_MOVES,
-        Math.max(MIN_STAGE_MOVES, Math.round(estimateTightMoves(gridChars, levelColors.length, shapeFactor))),
+        Math.max(
+          MIN_STAGE_MOVES,
+          Math.round(
+            applyDifficultyCurve(
+              Math.min(MAX_STAGE_MOVES, Math.max(MIN_STAGE_MOVES, estimateTightMoves(gridChars, levelColors.length, shapeFactor))),
+              gridChars,
+              objectives.find((objective) => objective.kind.type === 'drop')?.target ?? 0,
+              isBossMilestone,
+              isHardMilestone,
+            ),
+          ),
+        ),
       )
     : Math.max(finalMoves, Math.min(MAX_STAGE_MOVES, Math.round(movesNeeded)));
   if (movesNeeded > MAX_STAGE_MOVES) {

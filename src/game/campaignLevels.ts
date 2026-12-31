@@ -13,6 +13,8 @@ import { parseObstacleChar } from './engine';
 const FOUR_COLORS: CandyColor[] = ['red', 'yellow', 'green', 'blue'];
 const FIVE_COLORS: CandyColor[] = ['red', 'yellow', 'green', 'blue', 'purple'];
 const MAX_OBJ_TARGET = 30;
+/** Boards that four colors would clear with moves to spare even on the shortest budget. */
+const FIVE_COLOR_LEVELS: ReadonlySet<number> = new Set([31, 42, 49, 61, 67, 72]);
 
 const OBSTACLE_LABELS: Record<ObstacleType, string> = {
   icing: 'Swirl Frosting',
@@ -311,7 +313,7 @@ function buildCampaignLevel(spec: HandcraftedLevelSpec): LevelDraft {
   const requiresPurple = spec.objectives.some(
     (o) => o.type === 'candy' && o.color === 'purple',
   );
-  const useFourColors = !isBoss && !requiresPurple && (spec.id % 3 === 1 || spec.id % 10 === 2);
+  const useFourColors = !FIVE_COLOR_LEVELS.has(spec.id) && !isBoss && !requiresPurple && (spec.id % 3 === 1 || spec.id % 10 === 2);
 
   return {
     id: spec.id,
