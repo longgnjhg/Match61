@@ -2,9 +2,11 @@ import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } fro
 import {
   DAILY_CHALLENGE_REWARD,
   ensureDailyChallengeState,
+  getActiveDailyChallengeStreak,
   getDailyChallengeLevel,
   isDailyChallengeCompletedToday,
 } from '../game/dailyChallenge';
+import { useUtcDay } from '../hooks/useUtcDay';
 import {
   BASE_LEVEL_COUNT,
   getCampaignSummary,
@@ -473,8 +475,10 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
   const [recentChest, setRecentChest] = useState<StarChestMilestone | null>(null);
   const [levelFilter, setLevelFilter] = useState<LevelMapFilter>('all');
   const [mapLayout, setMapLayout] = useState<LevelMapLayout>('path');
-  const dailyLevel = useMemo(() => getDailyChallengeLevel(), []);
+  const today = useUtcDay();
+  const dailyLevel = useMemo(() => getDailyChallengeLevel(today), [today]);
   const dcState = ensureDailyChallengeState(dailyChallengeState);
+  const dailyStreak = getActiveDailyChallengeStreak(dcState);
   const dailyDoneToday = isDailyChallengeCompletedToday(dcState);
   const dailyBestToday = dcState.bestScores[dailyLevel.dailyDateKey ?? ''] ?? 0;
   const maxEndlessId = Math.max(BASE_LEVEL_COUNT + 1, highestLevel, currentLevelId);
@@ -1385,12 +1389,12 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
                   <CalendarBlitzIcon className="h-4 w-4 shrink-0" />
                   Today’s Daily Blitz · {dailyLevel.dailyDateKey}
                 </span>
-                {dcState.streak > 0 && (
+                {dailyStreak > 0 && (
                   <>
                     <span aria-hidden="true">·</span>
                     <span className="inline-flex items-center gap-1 text-amber-300 tabular-nums whitespace-nowrap">
                       <FeverFlameIcon className="h-4 w-4" />
-                      {dcState.streak} Day Streak
+                      {dailyStreak} Day Streak
                     </span>
                   </>
                 )}

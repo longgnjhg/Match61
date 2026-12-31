@@ -105,6 +105,7 @@ import {
   evaluateDailyStatus,
   EXTRA_MOVES_AMOUNT,
   getClaimableStarChests,
+  getUtcDateKey,
   mergeRemotePlayerProfile,
   purchaseExtraMoves,
   purchaseShopItem,
@@ -387,6 +388,8 @@ function SugarCrestApp() {
   const [playingDailyChallenge, setPlayingDailyChallenge] = useState(
     () => (heldRun ? heldRun.dailyDateKey !== null : initialUrlMode === 'daily' && !initialSharedCustom),
   );
+  /** Fixed when a Daily run starts, so one that runs past midnight keeps its board, goals and date. */
+  const [dailyDateKey, setDailyDateKey] = useState(() => getUtcDateKey());
   const [playingRushMode, setPlayingRushMode] = useState(
     () => autostartRush && !initialSharedCustom,
   );
@@ -464,13 +467,14 @@ function SugarCrestApp() {
           : playingRushMode
             ? createRushLevelConfig(rushVariant)
             : playingDailyChallenge
-              ? getDailyChallengeLevel()
+              ? getDailyChallengeLevel(dailyDateKey)
               : getLevelById(currentLevelId),
     [
       activeCustomDraft,
       activeSugarMode,
       bossWinsAtStart,
       currentLevelId,
+      dailyDateKey,
       playingDailyChallenge,
       playingRushMode,
       rushVariant,
@@ -1146,8 +1150,10 @@ function SugarCrestApp() {
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
-    const dailyLvl = getDailyChallengeLevel();
+    const today = getUtcDateKey();
+    // On a new day the level itself changes, and the canvas deals its board.
     const alreadyDaily =
+      today === dailyDateKey &&
       playingDailyChallenge &&
       !playingRushMode &&
       activeCustomDraft === null &&
@@ -1156,6 +1162,7 @@ function SugarCrestApp() {
     setActiveSugarMode(null);
     setPlayingRushMode(false);
     setPlayingDailyChallenge(true);
+    setDailyDateKey(today);
     setRushSummary(null);
     setSugarModeSummary(null);
     setDailyFirstClearBonus(false);
@@ -1164,9 +1171,9 @@ function SugarCrestApp() {
     setActiveModal('none');
     setShellState('playing');
     if (alreadyDaily) {
-      canvasHandleRef.current?.resetLevel(dailyLvl);
+      canvasHandleRef.current?.resetLevel(getDailyChallengeLevel(today));
     }
-  }, [activeCustomDraft, activeSugarMode, playingDailyChallenge, playingRushMode]);
+  }, [activeCustomDraft, activeSugarMode, dailyDateKey, playingDailyChallenge, playingRushMode]);
 
   const handlePlayCustomLevel = useCallback(
     (draft: CustomLevelDraft) => {

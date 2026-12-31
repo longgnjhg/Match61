@@ -309,6 +309,18 @@ export function isDailyChallengeCompletedToday(
   return cur.lastCompletedDate === getUtcDateKey(now);
 }
 
+/** The streak still alive: a missed day ends it, though the stored count only resets on the next clear. */
+export function getActiveDailyChallengeStreak(
+  state: DailyChallengeState | undefined,
+  now: Date = new Date(),
+): number {
+  const cur = ensureDailyChallengeState(state);
+  const today = getUtcDateKey(now);
+  return cur.lastCompletedDate === today || cur.lastCompletedDate === getPreviousUtcDateKey(today)
+    ? cur.streak
+    : 0;
+}
+
 export function recordDailyChallengeCompletion(
   progress: PlayerProgress,
   score: number,
