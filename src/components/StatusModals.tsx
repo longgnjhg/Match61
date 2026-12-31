@@ -2102,15 +2102,15 @@ const OBSTACLE_GUIDE_INFO: Record<
   },
   peppermint: {
     hp: '3 HP',
-    hint: 'Sturdy 3-HP spun starlight peppermint disk — chip through its crystal sugar rim with adjacent matches or combos!',
+    hint: 'Takes 3 hits from matches beside it or blasts. The last hit leaves a Striped candy in its place!',
   },
   cupcake: {
     hp: '3 HP',
-    hint: 'Triple-tier royal cherry cupcake tower — pop the cherry, clear the swirl, then shatter the sponge base!',
+    hint: 'Takes 3 hits: the cherry, the swirl, then the sponge. The last hit leaves a Wrapped candy in its place!',
   },
   crystal: {
     hp: '3 HP',
-    hint: 'Sturdy 3-HP amethyst rock-candy prism cluster — shear away each sparkling spire with combos & blasts!',
+    hint: 'Takes 3 hits. On the last one it shatters, and the shards hit the 4 squares around it!',
   },
   glaze: {
     hp: '1 HP',

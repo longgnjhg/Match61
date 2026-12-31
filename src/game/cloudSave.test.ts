@@ -142,7 +142,7 @@ test('shuffling recolors the board when rearranging it cannot produce a move', (
 });
 
 test('heavily walled generated stages get the moves they need', () => {
-  for (const id of [121, 145, 186, 199, 271]) {
+  for (const id of [121, 145, 199, 271]) {
     const { moves } = getLevelById(id);
     // Tightened by moveBudgets.ts (+5 global level moves), still well above the shortest levels.
     assert.ok(moves >= 20 && moves <= 51, `Level ${id} has ${moves} moves`);

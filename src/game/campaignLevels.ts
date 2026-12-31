@@ -348,8 +348,8 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     layout: [
       'VF   FV',
       '.G. .G.',
-      '.2.P.2.',
-      ' .I*I. ',
+      'I2.P.2I',
+      ' II*II ',
       '.2.P.2.',
       '.G.I.G.',
       '... ...',
@@ -380,7 +380,7 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     ],
     objectives: [
       { type: 'obstacle', obstacle: 'jam', target: 8 },
-      { type: 'obstacle', obstacle: 'ice', target: 5 },
+      { type: 'obstacle', obstacle: 'ice', target: 9 },
       { type: 'candy', color: 'yellow', target: 28 },
     ],
   },
@@ -432,13 +432,13 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     colors: FOUR_COLORS,
     layout: [
       '  .VV.  ',
-      ' .D..D. ',
+      ' .DXXD. ',
       '.D.XX.K.',
       '.K.P*.K.',
-      ' .gXXg. ',
+      ' ggXXgg ',
       '.2.gg.2.',
-      '.K.XX.K.',
-      ' .g..g. ',
+      '.KgXXgK.',
+      ' gggggg ',
       '........',
       ' ..  .. ',
     ],
@@ -460,8 +460,8 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     ],
     objectives: [
       { type: 'drop', target: 3 },
-      { type: 'obstacle', obstacle: 'ice', target: 6 },
-      { type: 'obstacle', obstacle: 'glaze', target: 10 },
+      { type: 'obstacle', obstacle: 'ice', target: 8 },
+      { type: 'obstacle', obstacle: 'glaze', target: 18 },
     ],
   },
   {
@@ -515,11 +515,11 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
       '.D.DD.D.',
       ' .V..V. ',
       '.K.22.K.',
-      '.2 .. 2.',
+      '.2 gg 2.',
       '.K.gg.K.',
-      '.2 .. 2.',
+      '.2 gg 2.',
       '.K.22.K.',
-      '..gggg..',
+      'gggggggg',
       ' ...... ',
       '........',
     ],
@@ -537,8 +537,8 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     ],
     objectives: [
       { type: 'drop', target: 4 },
-      { type: 'obstacle', obstacle: 'glaze', target: 10 },
-      { type: 'special', target: 4 },
+      { type: 'obstacle', obstacle: 'glaze', target: 18 },
+      { type: 'special', target: 6 },
     ],
   },
   {
@@ -661,10 +661,10 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     colors: FIVE_COLORS,
     layout: [
       ' .D..D. ',
-      '.D.**.D.',
-      '.C.GG.C.',
+      'CD.**.DC',
+      'CCKGGKCC',
       '.K.cc.K.',
-      '.G.P..G.',
+      'KG.P..GK',
       '.C.EE.C.',
       '..K..K..',
       '........',
@@ -673,8 +673,8 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     ],
     objectives: [
       { type: 'drop', target: 4 },
-      { type: 'obstacle', obstacle: 'chocolate', target: 4 },
-      { type: 'obstacle', obstacle: 'cage', target: 4 },
+      { type: 'obstacle', obstacle: 'chocolate', target: 8 },
+      { type: 'obstacle', obstacle: 'cage', target: 8 },
     ],
   },
   {
@@ -841,7 +841,7 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     layout: [
       '  ....  ',
       ' .T..T. ',
-      'T..11..T',
+      'TJJ11JJT',
       '..J..J..',
       '.T.JJ.T.',
       '.1.JJ.1.',
@@ -853,7 +853,7 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     objectives: [
       { type: 'obstacle', obstacle: 'jam' },
       { type: 'obstacle', obstacle: 'truffle' },
-      { type: 'special', target: 4 },
+      { type: 'special', target: 6 },
     ],
   },
   {
@@ -866,7 +866,7 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     layout: [
       '. .... .',
       '.T....T.',
-      ' ...... ',
+      ' .N..N. ',
       'J.T..T.J',
       'J.N..N.J',
       'J.T..T.J',
@@ -891,7 +891,7 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     layout: [
       ' ..... ',
       'T.....T',
-      '.T.X.T.',
+      '.TJXJT.',
       ' .J.J. ',
       'T.JXJ.T',
       ' .J.J. ',
@@ -914,9 +914,9 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     moves: 30,
     layout: [
       ' ...... ',
-      '.c....c.',
+      'KcK..KcK',
       '. .KK. .',
-      'c.g..g.c',
+      'cggggggc',
       'c.gKKg.c',
       ' .gKKg. ',
       'c.g..g.c',
@@ -939,10 +939,10 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     moves: 33,
     layout: [
       'D.    .D',
-      'G.    .G',
+      'GG    GG',
       'G      G',
-      'G..D...G',
-      'G.k..k.G',
+      'GGGD.GGG',
+      'GGk..kGG',
       'G..11..G',
       'G.k..k.G',
       'Gk.GG.kG',
@@ -951,7 +951,7 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     ],
     objectives: [
       { type: 'drop' },
-      { type: 'obstacle', obstacle: 'bubblegum', target: 12 },
+      { type: 'obstacle', obstacle: 'bubblegum', target: 20 },
       { type: 'obstacle', obstacle: 'cupcake' },
     ],
   },
@@ -1018,7 +1018,7 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     moves: 26,
     layout: [
       'SS....SS',
-      'S......S',
+      'S.N..N.S',
       ' S.NN.S ',
       '  .YY.  ',
       '  Y..Y  ',
@@ -1070,7 +1070,7 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
       '..    ..',
       'E.    .E',
       'E.    .E',
-      'E......E',
+      'E..KK..E',
       'E.I..I.E',
       'E..KK..E',
       'E.I..I.E',
@@ -1094,7 +1094,7 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     moves: 32,
     layout: [
       ' ...... ',
-      '.N....N.',
+      '........',
       '. .11. .',
       ' .c..c. ',
       'N.c11c.N',
@@ -1102,11 +1102,11 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
       ' .c..c. ',
       '. .NN. .',
       '.N....N.',
-      ' .NNNN. ',
+      ' .N..N. ',
     ],
     objectives: [
       { type: 'obstacle', obstacle: 'crystal' },
-      { type: 'obstacle', obstacle: 'nougat', target: 10 },
+      { type: 'obstacle', obstacle: 'nougat', target: 8 },
       { type: 'special', target: 5 },
     ],
   },
@@ -1323,8 +1323,8 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     moves: 27,
     layout: [
       '  ....  ',
-      ' g....g ',
-      ' T.CC.T ',
+      ' gCCCCg ',
+      ' TCCCCT ',
       'g......g',
       ' .T..T. ',
       'g.TCCT.g',
@@ -1362,7 +1362,7 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     objectives: [
       { type: 'obstacle', obstacle: 'nougat' },
       { type: 'obstacle', obstacle: 'truffle' },
-      { type: 'special', target: 5 },
+      { type: 'special', target: 8 },
     ],
   },
   {
@@ -1404,14 +1404,14 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
       '  g..g  ',
       ' .TTTT. ',
       ' 1.gg.1 ',
-      'TT.11.TT',
+      '.T.11.T.',
       'g.T..T.g',
       '  gggg  ',
     ],
     objectives: [
       { type: 'drop' },
       { type: 'obstacle', obstacle: 'glaze' },
-      { type: 'obstacle', obstacle: 'truffle', target: 12 },
+      { type: 'obstacle', obstacle: 'truffle', target: 10 },
     ],
   },
   {
@@ -1423,7 +1423,7 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     moves: 27,
     layout: [
       ' ...... ',
-      ' ...... ',
+      ' ..CC.. ',
       '.T.CC.T.',
       '..N  N..',
       '.T.NN.T.',
@@ -1576,9 +1576,9 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     moves: 27,
     layout: [
       '  ....  ',
-      ' k....k ',
-      'kS.22.Sk',
-      ' ...... ',
+      ' kS..Sk ',
+      'kSS22SSk',
+      ' .2..2. ',
       ' .S..S. ',
       'k.S22S.k',
       ' .k..k. ',
@@ -1615,7 +1615,7 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     objectives: [
       { type: 'obstacle', obstacle: 'cupcake' },
       { type: 'obstacle', obstacle: 'meringue', target: 11 },
-      { type: 'special', target: 5 },
+      { type: 'special', target: 7 },
     ],
   },
   {
@@ -1629,7 +1629,7 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
       '..   ..',
       '2.....2',
       'g.....g',
-      'g.2.2.g',
+      'g.2G2.g',
       ' .gGg. ',
       ' .2.2. ',
       'G.....G',
@@ -1700,8 +1700,8 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     moves: 29,
     layout: [
       '  ....  ',
-      '.E....E.',
-      '. .NN. .',
+      '.EJJJJE.',
+      '. JNNJ .',
       'E.J..J.E',
       'E.JNNJ.E',
       'N.JNNJ.N',
@@ -1754,8 +1754,8 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     moves: 27,
     layout: [
       ' ..... ',
-      ' ..... ',
-      '.T.g.T.',
+      ' 11g11 ',
+      '.TgggT.',
       ' .1.1. ',
       'T.1g1.T',
       ' .1.1. ',
@@ -1803,9 +1803,9 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     moves: 30,
     layout: [
       '  DDD.  ',
-      ' c....c ',
+      ' cK..Kc ',
       ' K.11.K ',
-      'c......c',
+      'c..KK..c',
       ' .K..K. ',
       'c.K11K.c',
       '1.c..c.1',
@@ -1867,7 +1867,7 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     objectives: [
       { type: 'obstacle', obstacle: 'cage' },
       { type: 'obstacle', obstacle: 'peppermint' },
-      { type: 'special', target: 5 },
+      { type: 'special', target: 8 },
     ],
   },
   {
@@ -1879,8 +1879,8 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     moves: 28,
     layout: [
       '. .... .',
-      '.k....k.',
-      '........',
+      '.k.11.k.',
+      '..1..1..',
       ' .k..k. ',
       'T.1..1.T',
       'T.k..k.T',
@@ -1929,7 +1929,7 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     moves: 28,
     layout: [
       ' ...... ',
-      'g......g',
+      'g..SS..g',
       '.g.SS.g.',
       '..Y  Y..',
       ' g.YY.g ',
@@ -1955,7 +1955,7 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     layout: [
       '  DDD.  ',
       ' T....T ',
-      ' g.11.g ',
+      ' gg11gg ',
       ' ...... ',
       ' .g..g. ',
       'T.g11g.T',
@@ -2011,7 +2011,7 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
       'Y.    .Y',
       'Y.    .Y',
       'Y......Y',
-      'Y.g..g.Y',
+      'Y.gSSg.Y',
       ' ..SS.. ',
       'Y.g..g.Y',
       'Yg.YY.gY',
@@ -2060,8 +2060,8 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
       ' ...... ',
       ' S....S ',
       '  .kk.  ',
-      'S.G..G.S',
-      'S.GkkG.S',
+      'SGGGGGGS',
+      'SGGkkGGS',
       'k.GkkG.k',
       'S.G..G.S',
       '. .SS. .',
@@ -2122,7 +2122,7 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     objectives: [
       { type: 'obstacle', obstacle: 'peppermint' },
       { type: 'obstacle', obstacle: 'crystal' },
-      { type: 'special', target: 6 },
+      { type: 'special', target: 9 },
     ],
   },
   {
@@ -2263,7 +2263,7 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     moves: 28,
     layout: [
       '  ....  ',
-      ' k....k ',
+      ' kggggk ',
       ' E.gg.E ',
       'k......k',
       ' .E..E. ',
@@ -2289,7 +2289,7 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     layout: [
       '  ....  ',
       ' N....N ',
-      'Ng.TT.gN',
+      'NggTTggN',
       ' ...... ',
       ' .g..g. ',
       ' .gTTg. ',
@@ -2338,8 +2338,8 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     moves: 29,
     layout: [
       ' ...... ',
-      ' Y....Y ',
-      '. .NN. .',
+      ' YggggY ',
+      '. gNNg .',
       ' .g..g. ',
       'Y.gNNg.Y',
       'N.gNNg.N',
@@ -2377,7 +2377,7 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     objectives: [
       { type: 'obstacle', obstacle: 'nougat' },
       { type: 'obstacle', obstacle: 'cupcake', target: 10 },
-      { type: 'special', target: 6 },
+      { type: 'special', target: 8 },
     ],
   },
   {
@@ -2414,8 +2414,8 @@ const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
     moves: 29,
     layout: [
       ' ..... ',
-      'X.....X',
-      '.X.J.X.',
+      'XccJccX',
+      '.XJJJX.',
       ' .c.c. ',
       'X.cJc.X',
       ' .c.c. ',

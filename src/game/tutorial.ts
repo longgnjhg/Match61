@@ -699,7 +699,7 @@ export const TUTORIAL_LESSONS: TutorialLesson[] = [
       {
         id: 'lv16-peppermint-intro',
         title: 'Crack Royal Peppermints!',
-        message: 'Peppermint discs are sturdy 3-layer blockers. Match right beside them or pop a Wrapped Candy to chip them down!',
+        message: 'Peppermint discs are sturdy 3-layer blockers. Match right beside them to chip them down: the last hit leaves a Striped candy!',
         mascot: 'rex',
         visual: { type: 'obstacle', obstacle: 'peppermint' },
         action: 'acknowledge',

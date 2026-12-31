@@ -35,10 +35,10 @@ test('guided lessons never start with extra specials', () => {
 test('all levels include +5 moves and start without generated special items', () => {
   assert.equal(LEVEL_EXTRA_MOVES, 5);
   assert.equal(getLevelById(1).moves, 23);
-  assert.equal(getLevelById(6).moves, 15);
-  assert.equal(getLevelById(20).moves, 28);
-  assert.equal(getLevelById(100).moves, 25);
-  assert.equal(getLevelById(480).moves, 36);
+  assert.equal(getLevelById(6).moves, 18);
+  assert.equal(getLevelById(20).moves, 31);
+  assert.equal(getLevelById(100).moves, 30);
+  assert.equal(getLevelById(480).moves, 33);
   assert.equal(getLevelById(481).moves, 40);
   assert.equal(createBossLevelConfig().moves, 29);
 

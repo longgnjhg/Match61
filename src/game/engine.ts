@@ -1691,6 +1691,33 @@ export function findSodaSplashTarget(
   return null;
 }
 
+/** A blocker that leaves something behind on its last hit, so that breaking it is worth a detour. */
+export const BLOCKER_REWARDS: Partial<Record<ObstacleType, 'wrapped' | 'striped' | 'shatter'>> = {
+  cupcake: 'wrapped',
+  peppermint: 'striped',
+  crystal: 'shatter',
+};
+
+/** Puts the special candy a broken blocker held on its square. */
+function leaveBlockerCandy(
+  grid: GridCell[][], row: number, col: number, obstacle: ObstacleType, rng: () => number,
+): void {
+  const reward = BLOCKER_REWARDS[obstacle];
+  if (reward !== 'wrapped' && reward !== 'striped') return;
+  // Only a color already in play: the level may use four of them.
+  const colors = [...new Set(
+    grid.flat().flatMap(({ active, candy }) =>
+      active && candy && candy.special !== 'drop-target' && candy.special !== 'color-bomb' ? [candy.color] : [],
+    ),
+  )];
+  if (colors.length === 0) return;
+  const special = reward === 'wrapped' ? 'wrapped' : rng() < 0.5 ? 'striped-h' : 'striped-v';
+  const candy = makeCandy(colors[Math.floor(rng() * colors.length)], row, col, special);
+  candy.scaleX = 1.35;
+  candy.scaleY = 1.35;
+  grid[row][col].candy = candy;
+}
+
 function clearCellsWithChain(
   grid: GridCell[][],
   initialQueue: GridPos[],
@@ -1728,6 +1755,11 @@ function clearCellsWithChain(
     }
   };
 
+  /** Rock Candy bursts into shards that hit the four squares around it. */
+  const shatterAround = (r: number, c: number) => {
+    for (const [dr, dc] of SPLASH_DIRS) enqueue(r + dr, c + dc);
+  };
+
   while (queue.length > 0) {
     const { row, col } = queue.shift()!;
     const key = posKey(row, col);
@@ -1753,6 +1785,8 @@ function clearCellsWithChain(
       });
       if (cell.obstacle[solidFrost] === 0) {
         recordObjective(objectives, progress, objectiveDelta, effects, solidFrost, row, col);
+        leaveBlockerCandy(grid, row, col, solidFrost, rng);
+        if (BLOCKER_REWARDS[solidFrost] === 'shatter') shatterAround(row, col);
       }
       continue;
     }
@@ -1818,6 +1852,8 @@ function clearCellsWithChain(
               });
               if (nCell.obstacle[targetObs] === 0) {
                 recordObjective(objectives, progress, objectiveDelta, effects, targetObs, nr, nc);
+                leaveBlockerCandy(grid, nr, nc, targetObs, rng);
+                if (BLOCKER_REWARDS[targetObs] === 'shatter') shatterAround(nr, nc);
               }
             }
           }
