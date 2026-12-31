@@ -5,6 +5,7 @@
  */
 import { tuningOf } from './particleTuning';
 import { drawFlourish } from './flourishes';
+import { drawActiveSpell } from './spells';
 import {
   BLAST_WAVE_DURATION,
   computeShockwaveRippleEnvelope,
@@ -2103,7 +2104,7 @@ export function renderRoyalEffects(
 
   // 3. Color Bomb Supernovas (Chromatic vortex charging collar + multi-tier prismatic detonation shockwave)
   for (const event of vfx.colorBombNovas) {
-    if (event.life < 0) continue;
+    if (event.life < 0 || event.spell) continue;
     const tint = event.color && palette[event.color];
     const nova = {
       ...event,
@@ -2405,7 +2406,7 @@ export function renderRoyalEffects(
   // 7. Blast fronts and cascade pulses
   const overlap = 1 / Math.sqrt(Math.max(1, vfx.explosionBlooms.length));
   for (const bloom of vfx.explosionBlooms) {
-    if (bloom.life < 0) continue;
+    if (bloom.life < 0 || bloom.spell) continue;
     const u = clamp(bloom.life / bloom.maxLife, 0, 1);
     const sCell = cellSize;
 
@@ -2463,6 +2464,8 @@ export function renderRoyalEffects(
   }
 
   if (vfx.particleLevel === 'off' || vfx.reducedMotion) return;
+  const crowd = 1 / Math.sqrt(Math.max(1, vfx.spells.length / 3));
+  for (const spell of vfx.spells) drawActiveSpell(ctx, spell, crowd);
   // Later flourishes in a crowd stay lighter, so a chain of them does not hide the board
   const share = 1 / Math.sqrt(Math.max(1, vfx.flourishes.length / 2));
   for (const flourish of vfx.flourishes) {

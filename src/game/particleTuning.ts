@@ -51,6 +51,7 @@ export const PARTICLE_ELEMENTS = {
   'shockwave-ring': { label: 'Shock rings', fields: ['amount', 'size', 'life', 'opacity'], tintable: true },
   splash: { label: 'Juice splash', fields: ['size', 'life'], tintable: true },
   swirl: { label: 'Light swirls', fields: ['amount', 'size', 'life'], tintable: true },
+  spell: { label: 'Magic blasts', fields: ['size', 'life', 'opacity'], tintable: true },
   lightning: { label: 'Lightning bolts', fields: ['size'], tintable: false },
 } as const satisfies Record<string, { label: string; fields: readonly TuningField[]; tintable: boolean }>;
 
