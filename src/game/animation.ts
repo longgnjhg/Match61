@@ -1374,10 +1374,6 @@ export function computeParticleScaleEnvelope(
 ): number {
   const u = Math.max(0, Math.min(1, uRaw));
   if (kind === 'shockwave-ring') return 1;
-  if (kind === 'smoke-puff') {
-    const easeOut = 1 - Math.pow(1 - u, 2.1);
-    return 0.44 + easeOut * 1.46;
-  }
   if (kind === 'lightning-bolt') {
     if (u < 0.14) {
       return 0.72 + (u / 0.14) * 0.48;
@@ -1982,7 +1978,7 @@ export interface ExplosionRippleLayer {
 
 /**
  * Computes staggered harmonic shockwave layers for multi-band explosion and supernova blooms
- * so inner plasma flashes peak slightly ahead of wider chromatic smoke & lightning rings.
+ * so inner plasma flashes peak slightly ahead of wider lightning rings.
  */
 export function computeExplosionRippleLayers(
   progressRaw: number,
@@ -2146,8 +2142,6 @@ export function computeObstacleExplosionShockShake(
   return { dx, dy, rot, pulseAlpha };
 }
 
-export const EXPLOSION_SMOKE_DURATION_MULTIPLIER = 2;
-export const EXPLOSION_SMOKE_SIZE_MULTIPLIER = 1;
 
 /**
  * Resting board candies cast a grounded contact shadow, whereas flying objective items

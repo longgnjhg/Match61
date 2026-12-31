@@ -106,7 +106,7 @@ test('computePetalFlutterState, computeEmberTurbulence, and computeSparkleTwinkl
   assert.ok(Number.isFinite(nanEmber.driftX) && Number.isFinite(nanEmber.corePulse));
 });
 
-test('renderRoyalParticles renders all 13 particle kinds cleanly with balanced canvas stack and valid alpha', () => {
+test('renderRoyalParticles renders all 12 particle kinds cleanly with balanced canvas stack and valid alpha', () => {
   const vfx = new GameVfxState();
   vfx.particleLevel = 'full';
   const kinds = [
@@ -116,7 +116,6 @@ test('renderRoyalParticles renders all 13 particle kinds cleanly with balanced c
     'star-burst',
     'confetti-ribbon',
     'petal-spark',
-    'smoke-puff',
     'lightning-bolt',
     'shockwave-ring',
     'glow-ember',
@@ -189,51 +188,3 @@ test('renderRoyalParticles renders all 13 particle kinds cleanly with balanced c
   assert.ok(fills > 30, `Expected rich particle fill draw calls, got ${fills}`);
   assert.ok(strokes > 0, 'Rings and bubbles are stroked');
 });
-
-test('smoke-puff particles spawn at 0.5x count with 0.3s delay on obstacles and hammer hits', () => {
-  const metrics = {
-    rows: 8,
-    cols: 8,
-    cellSize: 56,
-    originX: 40,
-    originY: 60,
-    boardWidth: 448,
-    boardHeight: 448,
-  };
-
-  // Reduced particle level: 3 icing smoke puffs at 1.4s maxLife, delayed 0.3s
-  const reducedVfx = new GameVfxState();
-  reducedVfx.particleLevel = 'reduced';
-  reducedVfx.spawnObstacleDebris(3, 3, 'icing', metrics);
-  const reducedIcingSmoke = reducedVfx.particles.filter((p) => p.active && p.kind === 'smoke-puff');
-  assert.equal(reducedIcingSmoke.length, 3);
-  assert.ok(reducedIcingSmoke.every((p) => Math.abs(p.maxLife - 1.4) < 1e-6));
-  assert.ok(reducedIcingSmoke.every((p) => p.life <= -0.3 + 1e-6 && p.alpha === 0), 'smoke puffs must stay hidden for 0.3s delay');
-  reducedVfx.step(0.25, metrics);
-  assert.ok(reducedIcingSmoke.every((p) => p.life < 0 && p.alpha === 0), 'smoke puffs remain hidden at t=0.25s');
-  reducedVfx.step(0.1, metrics);
-  assert.ok(reducedIcingSmoke.every((p) => p.life > 0 && p.alpha > 0), 'smoke puffs appear after 0.3s delay');
-
-  // Full particle level: 7 frost smoke puffs at 1.0s maxLife on ice, delayed 0.3s
-  const fullVfx = new GameVfxState();
-  fullVfx.particleLevel = 'full';
-  fullVfx.spawnObstacleDebris(3, 3, 'ice', metrics);
-  const fullIceSmoke = fullVfx.particles.filter((p) => p.active && p.kind === 'smoke-puff');
-  assert.equal(fullIceSmoke.length, 7);
-  assert.ok(fullIceSmoke.every((p) => Math.abs(p.maxLife - 1.0) < 1e-6));
-  assert.ok(fullIceSmoke.every((p) => p.life <= -0.3 + 1e-6));
-
-  // Hammer strike: 2 smoke puffs at 0.92..1.16s maxLife, delayed 0.3s after smash impact
-  const hammerVfx = new GameVfxState();
-  hammerVfx.particleLevel = 'reduced';
-  hammerVfx.spawnHammerProp(3, 3, metrics);
-  hammerVfx.step(0.45, metrics);
-  const hammerSmoke = hammerVfx.particles.filter((p) => p.active && p.kind === 'smoke-puff');
-  assert.equal(hammerSmoke.length, 2);
-  assert.ok(hammerSmoke.every((p) => p.maxLife >= 0.92 && p.maxLife <= 1.16 + 1e-6));
-  assert.ok(hammerSmoke.every((p) => p.life < 0 && p.alpha === 0), 'hammer smoke puffs must wait 0.3s after impact');
-  hammerVfx.step(0.32, metrics);
-  assert.ok(hammerSmoke.every((p) => p.life > 0 && p.alpha > 0), 'hammer smoke puffs appear 0.3s after impact');
-});
-
-

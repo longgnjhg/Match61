@@ -30,14 +30,6 @@ export function sparkScale(left: number): number {
 
 export type BlastTone = 'fire' | 'cyan' | 'violet';
 
-/** Opacity curve from vfx.ts: swells in quickly as the flash subsides, then drifts away softly. */
-export function smokeAlpha(left: number): number {
-  const l = clamp01(Number.isFinite(left) ? left : 0);
-  const fadeIn = smooth(0, 0.18, 1 - l);
-  const fadeOut = Math.pow(l, 1.2);
-  return clamp01(fadeIn * fadeOut * 0.95);
-}
-
 /** Gentle cinder twinkle for embers and motes; stays calm when reduced motion is enabled. */
 export function emberFlicker(phase: number, time: number, calm: boolean): number {
   if (calm || !Number.isFinite(time) || !Number.isFinite(phase)) return 0.88;
@@ -158,14 +150,6 @@ function ringNoise(u: number, v: number, freq: number, seed: number): number {
   const top = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * fx;
   const low = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * fx;
   return top + (low - top) * fy;
-}
-
-/** Blends two hex/rgb colors by `t` in [0..1] and returns a `#rrggbb` string. */
-export function blendHexColors(baseColor: string, tintColor: string, amount: number): string {
-  const t = clamp01(amount);
-  const mixed = mix(parseColorRgb(baseColor), parseColorRgb(tintColor), t);
-  const hex = (v: number) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0');
-  return `#${hex(mixed[0])}${hex(mixed[1])}${hex(mixed[2])}`;
 }
 
 const SHOCK_PX = 288;
@@ -330,104 +314,6 @@ const ringSprite = (color: string) => sprite(`ring|${color}`, 160, 160, (c) => {
   c.fillStyle = fill;
   c.fillRect(0, 0, 160, 160);
 });
-
-/** Soft pearlescent lilac-white, so blast smoke reads cleanly on dark and pastel boards alike. */
-export const BLAST_SMOKE_COLOR = '#e4dff0';
-export const SMOKE_SHAPES = 6;
-
-/** Material-aware shading ramp: warm creams get peach-caramel shadows, frost gets crisp sky-blue, blasts get velvet violet. */
-export function smokeShadeRamp(base: Rgb): { shadow: Rgb; mid: Rgb; lit: Rgb; rim: Rgb } {
-  const warmth = (base[0] - base[2]) / 255;
-  const coolGreen = (base[1] - base[0]) / 255;
-  const lum = (base[0] * 0.299 + base[1] * 0.587 + base[2] * 0.114) / 255;
-  const shadowTint: Rgb =
-    warmth > 0.12
-      ? [164, 108, 86] // warm toasted peach-caramel
-      : coolGreen > 0.05 || base[2] > base[0] + 14
-        ? [82, 128, 184] // crisp glacial sky-blue
-        : [108, 78, 158]; // velvety royal violet
-  const shadowStrength = lum > 0.8 ? 0.50 : lum > 0.45 ? 0.54 : 0.58;
-  const litTint: Rgb = warmth > 0.14 ? [255, 250, 240] : WHITE;
-  return {
-    shadow: mix(base, shadowTint, shadowStrength),
-    mid: mix(base, shadowTint, shadowStrength * 0.26),
-    lit: mix(base, litTint, lum > 0.8 ? 0.58 : 0.40),
-    rim: mix(base, litTint, 0.88),
-  };
-}
-
-export interface SmokePose {
-  radius: number;
-  scaleX: number;
-  scaleY: number;
-  rotation: number;
-  opacity: number;
-  heat: number;
-  wispAlpha: number;
-}
-
-/**
- * Pure per-frame billowing smoke state for age `u` in [0..1].
- * Pops in silky and plush, widens gently horizontally as it cools and rises,
- * and clears out smoothly without abruptly cutting off.
- */
-export function computeSmokeState(
-  baseSize: number,
-  baseAlpha: number,
-  uRaw: number,
-  isBlast: boolean,
-  vx: number,
-  rotation: number,
-  seed: number,
-): SmokePose {
-  const u = clamp01(uRaw);
-  const expand = 1 - Math.pow(1 - u, isBlast ? 2.3 : 1.9);
-  const radius = baseSize * (isBlast ? 0.58 + expand * 1.50 : 0.64 + expand * 1.16);
-  // Real buoyant puffs flatten slightly wider as they rise and lose momentum
-  const flatten = smooth(0.22, 0.96, u);
-  const scaleX = 1 + flatten * (isBlast ? 0.19 : 0.14);
-  const scaleY = 1 - flatten * (isBlast ? 0.10 : 0.07);
-  // Gentle sway & velocity lean keep the upper-left key light consistent across the board
-  const lean = Math.max(-0.24, Math.min(0.24, vx * 0.0012));
-  const sway = Math.sin(rotation + u * 2.1 + seed * 0.15) * 0.16;
-  const fadeIn = smooth(0, isBlast ? 0.10 : 0.15, u);
-  const fadeOut = 1 - Math.pow(smooth(isBlast ? 0.28 : 0.32, 1, u), 1.3);
-  const maxOpacity = 0.5;
-  const opacity = clamp01(baseAlpha * fadeIn * fadeOut * maxOpacity);
-  // Fresh blast smoke catches vibrant candy bounce light on its lower belly
-  const heat = isBlast ? Math.pow(clamp01(1 - u / 0.52), 1.45) : 0;
-  // Secondary sunlit inner curl layer adds plush volumetric depth to young puffs
-  const wispAlpha = clamp01(opacity * (1 - smooth(0.20, 0.64, u)) * 0.36);
-  return { radius, scaleX, scaleY, rotation: lean + sway, opacity, heat, wispAlpha };
-}
-
-/**
- * Pure buoyant curl advection step for a live smoke particle.
- * Combines dual-harmonic sway, gentle upward thermal lift as it cools,
- * and subtle tangential curl so blast rings roll organically outward.
- */
-export function computeSmokeCurlStep(
-  time: number,
-  life: number,
-  maxLife: number,
-  seed: number,
-  vx: number,
-  vy: number,
-  index: number,
-): { dx: number; dy: number } {
-  const u = maxLife > 0 ? clamp01(life / maxLife) : 0;
-  const swayX = Math.sin(time * 3.1 + index * 1.9) * 18 + Math.cos(time * 5.7 + seed) * 9;
-  const swayY = Math.sin(time * 2.6 + seed * 0.7) * 8;
-  // Gentle upward thermal buoyancy ramps in as the initial blast pulse slows down
-  const thermalLift = -smooth(0.12, 0.85, u) * 26;
-  // Subtle vortex-ring curl perpendicular to current motion
-  const curlSign = index % 2 === 0 ? 1 : -1;
-  const curlStrength = (1 - u) * 0.08 * curlSign;
-  return {
-    dx: swayX - vy * curlStrength,
-    dy: swayY + thermalLift + vx * curlStrength * 0.55,
-  };
-}
 
 export interface WarmTone {
   main: string;
@@ -865,51 +751,6 @@ export function drawSkySpokes(
       r * 0.14 * Math.min(1, 0.35 + ease) * (1 - u * 0.45), ang + u * 2.4, color,
     );
   }
-  c.globalAlpha = alpha;
-}
-
-/**
- * Luminous energy particle cluster (adapted from vfx.ts) replacing opaque smoke clouds:
- * expanding soft ring, cooling orbiting motes with white-hot cores, a subtle flare streak,
- * and a crisp twinkling star glint. Multiplies caller's `globalAlpha` and restores it cleanly.
- */
-export function drawSkySmoke(c: Paint, r: number, color: string, u = 0, shape = 0): void {
-  const alpha = c.globalAlpha;
-  if (r <= 0.4 || alpha <= 0.01) return;
-  const age = clamp01(Number.isFinite(u) ? u : 0);
-  const left = 1 - age;
-  const ease = 1 - Math.pow(1 - age, 2.2);
-  const tone = inferBlastTone(color);
-  const heat = sparkHeatColor(tone, left, color);
-  const seed = Math.abs(Number.isFinite(shape) ? shape : 0) * 1.618 + 0.7;
-
-  // 1. Soft expanding energy ripple ring
-  c.globalAlpha = clamp01(alpha * (0.68 - age * 0.28));
-  drawSkyRing(c, 0, 0, r * (0.36 + ease * 0.56), heat);
-
-  // 2. Three cooling luminous energy motes fanning gently outward
-  const moteScale = sparkScale(left);
-  for (let i = 0; i < 3; i++) {
-    const ang = seed + (i * TAU) / 3 + age * 0.55;
-    const dist = r * (0.14 + ease * (0.36 + (i % 2) * 0.14));
-    const moteR = Math.max(0.8, r * (0.28 + (i === 0 ? 0.08 : 0)) * Math.min(1.15, moteScale));
-    c.globalAlpha = clamp01(alpha * (0.78 + (i === 0 ? 0.16 : 0)));
-    drawSkyMote(c, Math.cos(ang) * dist, Math.sin(ang) * dist, moteR, color, heat);
-  }
-
-  // 3. Delicate lens flare streak while fresh
-  if (left > 0.32) {
-    const flareFade = clamp01((left - 0.32) / 0.68);
-    const flareLen = r * (0.55 + ease * 0.45);
-    c.globalAlpha = clamp01(alpha * flareFade * 0.72);
-    drawSkyStreak(c, 0, 0, seed * 0.5, -flareLen, flareLen, Math.max(1, r * 0.1 * flareFade), heat);
-  }
-
-  // 4. Crisp 8-point twinkle star glint
-  const starR = Math.max(0.8, r * (0.38 + 0.18 * (1 - age)) * Math.min(1.15, moteScale));
-  c.globalAlpha = clamp01(alpha * (0.85 * Math.min(1, left * 1.45)));
-  drawSkyStar(c, 0, 0, starR, seed + age * 0.9, heat);
-
   c.globalAlpha = alpha;
 }
 
