@@ -82,12 +82,14 @@ test('a striped candy fires a laser each way, to the last tile of its row or col
     vfx.ingestEffects([{ type, row: 4, col: 2, color: 'blue' }], METRICS, 0);
     Object.assign(vfx.lasers[0], { minIdx: 1, maxIdx: 6 });
     for (let i = 0; i < 6; i++) vfx.step(1 / 60, METRICS);
-    const arms = Array.from({ length: vfx.spells.count }, (_, k) => vfx.spells.data.subarray(k * STRIDE, (k + 1) * STRIDE)).filter((p) => p[11] === 10);
+    const arms = Array.from({ length: vfx.underSpells.count }, (_, k) => vfx.underSpells.data.subarray(k * STRIDE, (k + 1) * STRIDE)).filter((p) => p[11] === 10);
     assert.equal(arms.length, 2, type);
     const middle = type === 'laser-h' ? 125 : 225;
     const ends = arms.map((p) => Math.round(middle + Math.sign(p[across]) * p[10]));
     assert.ok(Math.abs(ends[0] - 50) <= 6 && Math.abs(ends[1] - 350) <= 6, `${type} ${ends}`);
     assert.equal(flying(vfx, 'lightning-bolt'), 0);
+    assert.equal(vfx.spells.count, 0, 'nothing of it covers the candies');
+    for (const p of arms) assert.equal(Math.floor(p[15] / 16), 128, 'half opacity');
   }
 });
 

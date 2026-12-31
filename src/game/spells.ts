@@ -2,7 +2,7 @@
  * Royal Crush's magic, designed in the style of longgnjhg/vfx60 and drawn live. Each blast is a few
  * bold shapes: a wavy shockwave with a bright rim and glowing cracks, a crown of crystals that
  * grows out of the hit, a wide flash, and a little glitter that hangs in the air. Striped candies
- * fire a slim, white-hot laser along their row. There is no smoke. The game only says where each piece starts: the graphics chip moves, shades and fades
+ * fire a broad laser along their row, underneath the candies. There is no smoke. The game only says where each piece starts: the graphics chip moves, shades and fades
  * all of them, in one draw call.
  */
 import type { CandyColor } from './types';
@@ -17,7 +17,11 @@ const STAR = 0, SHARD = 1, MOTE = 2, WAVE = 6, FLARE = 7, CRYSTAL = 8, BOLT = 9,
 export const STRIDE = 26;
 /** How long a striped candy's laser takes to reach the end of its row, and to burn out, in seconds. */
 export const LASER_FLIGHT = 0.1;
+/** Lasers are large and lie underneath the candies, so they let the tiles show through. */
+export const LASER_OPACITY = 0.5;
 const LASER_SECONDS = 0.42;
+/** Half the width of a laser with all its glow, in tiles. The white core is about half a tile wide. */
+const LASER_REACH = 1.3;
 export const MAX_SPELL_PARTICLES = 3072;
 const TAU = Math.PI * 2;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -250,25 +254,25 @@ const RECIPES: Record<SpellId, (put: Put, amount: number, reach: number) => void
   },
   /** A striped candy goes off: the light gathers to a point and fires. */
   launch(put, n) {
-    put(FLARE, { size: 1.25, life: 0.3, bright: 1 });
-    put(STAR, { size: 0.62, life: 0.42, bright: 1.3, look: 0.8 });
+    put(FLARE, { size: 2.6, life: 0.3, bright: 1 });
+    put(STAR, { size: 1.3, life: 0.42, bright: 1.3, look: 0.8 });
     rays(put, n, 5, 3.4, 0.22);
   },
   /** One arm of a striped candy's laser, with the sparks it cuts from the wall. */
   laser(put, n, reach) {
-    put(LASER, { vx: 1, size: reach, life: LASER_SECONDS, stretch: 0.62, bright: 1 });
+    put(LASER, { vx: 1, size: reach, life: LASER_SECONDS, stretch: LASER_REACH, bright: 1 });
     const hit = LASER_FLIGHT * 0.85;
-    put(FLARE, { x: reach, size: 0.85, life: 0.34, delay: hit, bright: 1 });
+    put(FLARE, { x: reach, size: 1.8, life: 0.34, delay: hit, bright: 1 });
     for (let i = 0, total = Math.max(3, Math.round(9 * n)); i < total; i++) {
       const a = Math.PI + (Math.random() - 0.5) * 2.4;
       const v = mix(2.6, 6.5, Math.random());
-      put(MOTE, { x: reach - 0.04, vx: Math.cos(a) * v, vy: Math.sin(a) * v, size: 0.085, life: mix(0.16, 0.34, Math.random()), delay: hit + Math.random() * 0.16, drag: 4.5, gravity: 4, stretch: 1.8, bright: 1.45 });
+      put(MOTE, { x: reach - 0.04, y: mix(-0.25, 0.25, Math.random()), vx: Math.cos(a) * v, vy: Math.sin(a) * v, size: 0.17, life: mix(0.16, 0.34, Math.random()), delay: hit + Math.random() * 0.16, drag: 4.5, gravity: 4, stretch: 1.8, bright: 1.45 });
     }
     // A spark or two leaps off to the sides wherever the beam cuts
     for (let i = 0, total = Math.round(reach * n); i < total; i++) {
       const at = (i + Math.random()) / total;
       const side = i % 2 ? 1 : -1;
-      put(MOTE, { x: at * reach, y: side * 0.05, vx: mix(0.6, 2, Math.random()), vy: side * mix(1.6, 3.4, Math.random()), size: 0.075, life: mix(0.18, 0.3, Math.random()), delay: LASER_FLIGHT * at, drag: 5, stretch: 1.5, bright: 1.45 });
+      put(MOTE, { x: at * reach, y: side * 0.26, vx: mix(0.6, 2, Math.random()), vy: side * mix(2.4, 5, Math.random()), size: 0.15, life: mix(0.18, 0.3, Math.random()), delay: LASER_FLIGHT * at, drag: 5, stretch: 1.5, bright: 1.45 });
     }
   },
   /** Where a bolt of lightning lands. */
@@ -344,9 +348,9 @@ void main() {
   vQ = aCorner; vParam = aFeel.xy; vK = k; vAge = age; vShape = shape; vR = aRnd; vMid = aMid; vAccent = aAccent; vTail = 0.0;
   vOpacity = floor(aFeel.w / 16.0) / 255.0; vBright = mod(aFeel.w, 16.0); vCool = stretch > 2.0 ? 1.0 - aRnd.x : -1.0;
   if (k < 0.0 || k >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-  if (shape > 9.5) {                         // laser: a strip along its path, measured in its own half widths
+  if (shape > 9.5) {                         // laser: a strip along its path, measured in tiles or so
     vec2 way = normalize(aThrow.xy), side = vec2(way.y, -way.x); float wide = stretch, along = (0.5 + 0.5 * aCorner.y) * (aSpan.z + wide);
-    vParam = vec2(along, aSpan.z) / wide; vec2 on = aPlace.xy + way * along + side * aCorner.x * wide;
+    vParam = vec2(along, aSpan.z) / (wide * 0.76); vec2 on = aPlace.xy + way * along + side * aCorner.x * wide;
     gl_Position = vec4((on - uView.xy) / uView.zw * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0); return;
   }
   if (shape > 7.5) {                         // crystal or bolt: rooted where it starts, growing outward
@@ -401,15 +405,15 @@ void main() {
     if (back < -0.9) discard;
     float flying = 1.0 - smoothstep(1.0, 1.4, vAge / ${LASER_FLIGHT.toFixed(3)}), off = smoothstep(0.62, 1.0, vK);
     float power = mix(1.7, 1.0, smoothstep(0.0, 0.16, vAge)) * (1.0 - off * 0.88) * (0.93 + 0.07 * sin(vAge * 130.0));
-    float pulse = pow(0.5 + 0.5 * sin(s * 1.7 - vAge * 62.0), 10.0), tip = mix(1.0, clamp(back / 2.2, 0.0, 1.0), flying), w = 0.105 * power * tip * (1.0 + 0.6 * pulse * (1.0 - off)) + 0.004;
-    float on = smoothstep(-0.06, 0.1, back) * (1.0 - smoothstep(L - 0.02, L + 0.1, s)), side = 1.0 - smoothstep(0.7, 1.0, q.x);
+    float pulse = pow(0.5 + 0.5 * sin(s * 1.7 - vAge * 62.0), 10.0), tip = mix(1.0, clamp(back / 2.2, 0.0, 1.0), flying), w = 0.2 * power * tip * (1.0 + 0.6 * pulse * (1.0 - off)) + 0.004;
+    float on = smoothstep(-0.06, 0.1, back) * (1.0 - smoothstep(L - 0.02, L + 0.1, s)), side = 1.0 - smoothstep(0.5, 1.0, q.x);
     core = 1.0 - smoothstep(w * 0.55, w, q.x);
-    float sheath = exp(-pow(q.x / (w * 2.1), 2.0)), glow = exp(-q.x * 5.0) * 0.6 * side * power;
+    float sheath = exp(-pow(q.x / (w * 1.7), 2.0)), glow = exp(-q.x * 5.0) * 0.6 * side * power;
     // Two fine threads of light wind round the beam
     float swing = sin(s * 1.9 - vAge * 34.0) * 0.3 * power, thread = max(exp(-abs(vQ.x - swing) * 42.0), exp(-abs(vQ.x + swing) * 42.0)) * 0.7 * (1.0 - off) * tip;
-    vec2 nose = vec2(vQ.x * 1.3, (back - 0.25) * 0.7); float head = exp(-dot(nose, nose) * 9.0) * flying * side;
+    vec2 nose = vec2(vQ.x * 1.1, (back - 0.25) * 0.8); float head = exp(-dot(nose, nose) * 9.0) * flying * side;
     float dim = 1.0 - smoothstep(0.86, 1.0, vK), colour = clamp(max(sheath, thread) + glow, 0.0, 1.0) * on;
-    vec3 lit = vMid * colour * 1.15 + hot * sheath * on * 0.35 + vec3(1.0) * (core * on + head * 1.2);
+    vec3 lit = vMid * colour * 1.15 + hot * sheath * on * 0.35 + vec3(1.0) * (core * on * 0.9 + head * 1.2);
     a = clamp(max(colour * 0.72, core * on) + head, 0.0, 1.0);
     color = vec4(min(lit * vBright, 1.0), a) * dim * vOpacity; return;
   }

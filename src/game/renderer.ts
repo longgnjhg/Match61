@@ -2,7 +2,7 @@ import { collectBoardLights, drawBoardLights, drawRimLight, rimLightAt, type Boa
 import { MAX_FLOURISHES, type Flourish, type FlourishKind } from './flourishes';
 import { COLOR_BOMB_LIGHTNING_THICKNESS_SCALE, pickRandomRainbowHue } from './lightningBolt';
 import { tuningOf, type ParticleElementId } from './particleTuning';
-import { SpellField, spellForBlast, spellsReady, spellTint, type CastOptions, type SpellId, type SpellTint } from './spells';
+import { drawSpells, LASER_OPACITY, SpellField, spellForBlast, spellsReady, spellTint, type CastOptions, type SpellId, type SpellTint } from './spells';
 import {
   CREAM_RELEASE, creamJetPose, drawBrokenShell, drawCreamJets, drawGumSnap, drawJamSplash,
   drawSodaJet, JAM_SPOKES, jamJetPose, jamRelease, shellChipPose, shellFragmentPose, shellRelease, splitLockPose,
@@ -719,6 +719,8 @@ export class GameVfxState {
   matchBeams: ActiveMatchBeam[] = [];
   flourishes: Flourish[] = [];
   readonly spells = new SpellField();
+  /** Spells drawn underneath the candies: a striped candy's laser. */
+  readonly underSpells = new SpellField();
   swapArcs: ActiveSwapArc[] = [];
   juiceSplashes: ActiveJuiceSplash[] = [];
   explosionBlooms: ActiveExplosionBloom[] = [];
@@ -831,6 +833,7 @@ export class GameVfxState {
     this.matchBeams = [];
     this.flourishes = [];
     this.spells.clear();
+    this.underSpells.clear();
     this.swapArcs = [];
     this.juiceSplashes = [];
     this.explosionBlooms = [];
@@ -1200,6 +1203,7 @@ export class GameVfxState {
       this.impactCracks.length > 0 ||
       this.matchBeams.length > 0 ||
       this.spells.active ||
+      this.underSpells.active ||
       this.flourishes.length > 0 ||
       this.swapArcs.length > 0 ||
       this.juiceSplashes.length > 0 ||
@@ -1306,7 +1310,7 @@ export class GameVfxState {
     for (const dir of [-1, 1]) {
       const reach = Math.abs((dir < 0 ? span.startPx : span.endPx) - middle);
       const heading = (horizontal ? 0 : Math.PI / 2) + (dir < 0 ? Math.PI : 0);
-      this.castSpell('laser', x, y, cell, tint, { heading, reach, amount });
+      this.castSpell('laser', x, y, cell, tint, { heading, reach, amount, opacity: LASER_OPACITY });
     }
   }
 
@@ -1451,7 +1455,8 @@ export class GameVfxState {
   castSpell(id: SpellId, x: number, y: number, radius: number, tint: SpellTint, options?: CastOptions): boolean {
     if (this.particleLevel === 'off' || this.reducedMotion || !spellsReady()) return false;
     const tune = tuningOf('spell');
-    this.spells.cast(id, x, y, radius, tune.tint ?? tint, {
+    const field = id === 'launch' || id === 'laser' ? this.underSpells : this.spells;
+    field.cast(id, x, y, radius, tune.tint ?? tint, {
       delay: this.impactDelay + (options?.delay ?? 0),
       opacity: (options?.opacity ?? 1) * tune.opacity,
       amount: (options?.amount ?? 1) * tune.amount * (this.particleLevel === 'full' ? 1.4 : 1),
@@ -3462,7 +3467,7 @@ export class GameVfxState {
         const pal = eff.color ? CANDY_PALETTE[eff.color] : CANDY_PALETTE.red;
         const pt = cellCenter(eff.row, eff.col);
         const isH = eff.type === 'laser-h';
-        const spell = this.castSpell('launch', pt.x, pt.y, metrics.cellSize, pal.glow);
+        const spell = this.castSpell('launch', pt.x, pt.y, metrics.cellSize, pal.glow, { opacity: LASER_OPACITY });
         this.pushLaser({
           spell: spell ? 'waiting' : undefined,
           orientation: isH ? 'h' : 'v',
@@ -4342,6 +4347,7 @@ export class GameVfxState {
     });
 
     this.spells.step(dt);
+    this.underSpells.step(dt);
 
     compactInPlace(this.colorBombNovas, (n) => {
       n.life += dt;
@@ -10983,6 +10989,12 @@ export function renderGameFrame(
     ctx.save();
     clipToTiles();
     renderRoyalEffects(ctx, vfx, metrics, CANDY_PALETTE, 'striped');
+    ctx.restore();
+  }
+  if (vfx.underSpells.active) {
+    ctx.save();
+    clipToTiles();
+    drawSpells(ctx, vfx.underSpells, metrics.originX, metrics.originY, metrics.boardWidth, metrics.boardHeight);
     ctx.restore();
   }
 

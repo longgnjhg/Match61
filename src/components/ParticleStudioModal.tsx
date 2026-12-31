@@ -39,7 +39,7 @@ function elementsIn(vfx: GameVfxState): ParticleElementId[] {
   if (vfx.shatter.wedges.length > 0) seen.add('candy-piece');
   if (vfx.juiceSplashes.length > 0) seen.add('splash');
   if (vfx.flourishes.length > 0) seen.add('swirl');
-  if (vfx.spells.active) seen.add('spell');
+  if (vfx.spells.active || vfx.underSpells.active) seen.add('spell');
   if (vfx.lightnings.length > 0) seen.add('lightning');
   return [...seen];
 }
