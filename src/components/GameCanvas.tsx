@@ -144,7 +144,6 @@ import type { ComebackSpecial } from '../game/comeback';
 import { WIN_WAVE_SECONDS } from '../game/winWave';
 import { isNearMiss, summarizeGoals, type GoalResult } from '../game/runSummary';
 import { colToStereoPan, soundEngine } from '../game/sound';
-import { preloadSpells } from '../game/spells';
 import { getSpriteLoadVersion, preloadCoreSprites } from '../game/spriteAtlas';
 import {
   findHighlightCellsForStep,
@@ -2643,7 +2642,6 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
       if (!ctx) return;
 
       preloadCoreSprites();
-      preloadSpells();
       const s = simRef.current;
 
       // Seed ambient floating title candies strictly in outer thirds

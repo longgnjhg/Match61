@@ -206,7 +206,7 @@ test('computeObstaclePracticalProfile distinguishes powdery frosting vs brittle 
   assert.equal(peppermint.emitHardShards, true);
 });
 
-test('GameVfxState emits candy-shard on clears/explosions without lightning-bolt', () => {
+test('GameVfxState emits candy-shard on clears/explosions without lightning-bolt, smokes only from explosions, and emits puffs on frosting obstacles', () => {
   const vfx = new GameVfxState();
   vfx.particleLevel = 'full';
 
@@ -222,13 +222,16 @@ test('GameVfxState emits candy-shard on clears/explosions without lightning-bolt
 
   const active = vfx.particles.filter((p) => p.active);
   const shardCount = active.filter((p) => p.kind === 'candy-shard').length;
+  const smoke = active.filter((p) => p.kind === 'smoke-puff');
   const boltCount = active.filter((p) => p.kind === 'lightning-bolt').length;
   assert.ok(shardCount >= 1, `expected candy-shard particles on clear/explosion, got ${shardCount}`);
+  assert.ok(smoke.length > 0 && smoke.every((p) => p.explosionId > 0), 'explosions smoke, clears do not');
   assert.equal(boltCount, 0, 'clears/explosions must never spawn lightning-bolt particles');
 
   vfx.clearDynamic();
   vfx.spawnObstacleDebris(3, 3, 'icing', TEST_METRICS);
-  assert.ok(vfx.activeParticleCount > 0, 'icing debris throws crumbs');
+  const icingActive = vfx.particles.filter((p) => p.active);
+  assert.ok(icingActive.some((p) => p.kind === 'smoke-puff'), 'icing debris should puff frosting cloudlets');
 
   vfx.clearDynamic();
   vfx.spawnObstacleDebris(3, 3, 'peppermint', TEST_METRICS);
@@ -316,7 +319,7 @@ test('soft fillings eject two drops on compression and stay quiet with reduced m
     assert.ok(drops[0].x < center && drops[0].vx < 0);
     assert.ok(drops[1].x > center && drops[1].vx > 0);
     assert.ok(drops.every(p => p.life === -CREAM_RELEASE * vfx.obstacleHits[0].maxLife));
-    assert.equal(vfx.activeParticleCount, 6);
+    assert.equal(vfx.activeParticleCount, 9);
     vfx.clearDynamic();
     vfx.reducedMotion = true;
     vfx.ingestEffects([hit], TEST_METRICS, 0);
@@ -338,6 +341,7 @@ test('only the final layer breaks apart and delayed hits stay on the hammer stri
   assert.ok(vfx.particles.filter(p => p.active).every(p => p.life <= -0.15));
   vfx.step(0.16, TEST_METRICS);
   assert.ok(vfx.particles.some(p => p.active && p.kind === 'candy-shard' && p.life > 0));
+  assert.ok(vfx.particles.some(p => p.active && p.kind === 'smoke-puff' && p.life < 0));
 });
 
 test('obstacle chips rebound according to the material at identical impact speeds', () => {

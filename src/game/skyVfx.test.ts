@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  drawSkyBlast, drawSkyCrystal, drawSkyDebris,
+  blendHexColors, computeSmokeCurlStep, computeSmokeState, drawSkyBlast, drawSkyCrystal, drawSkyDebris,
   drawSkyFireball, drawSkyFireWave, drawSkyImpact, drawSkyIntake, drawSkyMote, drawSkyRing, drawSkyScorch,
-  drawSkyShockwave, drawSkySpokes, drawSkyVortex, emberFlicker, inferBlastTone, parseColorRgb,
-  skyWarmSteps, sparkHeatColor, sparkScale, tumbleGlint, tumbleScale, warmSkyVfx,
+  drawSkyShockwave, drawSkySmoke, drawSkySpokes, drawSkyVortex, emberFlicker, inferBlastTone, parseColorRgb,
+  skyWarmSteps, SMOKE_SHAPES, smokeAlpha, smokeShadeRamp, sparkHeatColor, sparkScale, tumbleGlint, tumbleScale, warmSkyVfx,
 } from './skyVfx';
 
 /** Records how much was drawn, and fails on any coordinate that is not a finite number. */
@@ -82,6 +82,8 @@ test('Sky fragments each draw a body and a highlight', () => {
   assert.equal(drawn.fills, 2);
   drawSkyDebris(ctx, 8, 0.4, '#92400e', '#fde68a');
   assert.equal(drawn.fills, 4);
+  drawSkySmoke(ctx, 8, '#ffffff');
+  assert.ok(drawn.fills >= 5, 'replaced smoke cluster draws motes, flare, and star');
 });
 
 test('the warm-up covers every tone in small steps and is safe without a DOM', () => {
@@ -114,12 +116,75 @@ test('layers too faint to see are not drawn, and a blast on a fire wave leaves o
   assert.ok(widest(true) < widest(false));
 });
 
+test('smoke replacement stays finite at any age and shape, and leaves the canvas opacity as it found it', () => {
+  for (const u of [-1, 0, 0.2, 0.5, 0.99, 1, 2]) {
+    for (const shape of [-450.7, 0, 1, 2, 3, 4, 899.3]) {
+      const { ctx, drawn } = mockCtx();
+      ctx.globalAlpha = 0.6;
+      drawSkySmoke(ctx, 20, '#e4dff0', u, shape);
+      assert.equal(ctx.globalAlpha, 0.6);
+      assert.ok(drawn.fills >= 4, 'draws ring, motes, and star glint');
+      assert.equal(drawn.depth, 0);
+    }
+  }
+  assert.equal(smokeAlpha(1), 0);
+  assert.equal(smokeAlpha(0), 0);
+  assert.ok(smokeAlpha(0.75) > 0.4 && smokeAlpha(0.75) <= 0.95);
+});
+
 test('parseColorRgb handles hex, shorthand hex, rgb(), rgba(), and falls back cleanly', () => {
   assert.deepEqual(parseColorRgb('#f08'), [255, 0, 136]);
   assert.deepEqual(parseColorRgb('#e4dff0'), [228, 223, 240]);
   assert.deepEqual(parseColorRgb('rgb(12, 34, 56)'), [12, 34, 56]);
   assert.deepEqual(parseColorRgb('rgba(255, 241, 224, 0.82)'), [255, 241, 224]);
   assert.deepEqual(parseColorRgb('not-a-color'), [255, 255, 255]);
+});
+
+test('smokeShadeRamp adapts shadow hue to warm dust, cool frost, and blast lilac', () => {
+  const warm = smokeShadeRamp([255, 224, 150]);
+  assert.ok(warm.shadow[0] > warm.shadow[2], 'warm dust shadows stay warm instead of turning purple');
+  const frost = smokeShadeRamp([224, 242, 254]);
+  assert.ok(frost.shadow[2] > frost.shadow[0], 'frost shadows stay glacial blue');
+  const blast = smokeShadeRamp([228, 223, 240]);
+  assert.ok(blast.shadow[2] > blast.shadow[1], 'blast smoke shadows keep velvet violet depth');
+  assert.ok(blast.rim[0] >= blast.lit[0] && blast.rim[1] >= blast.lit[1] && blast.rim[2] >= blast.lit[2]);
+  assert.ok(SMOKE_SHAPES >= 6, 'provides 6 distinct organic cloud silhouettes');
+});
+
+test('computeSmokeState pops in smoothly, widens as it rises, and clears cleanly', () => {
+  const start = computeSmokeState(20, 0.9, 0, true, 120, 0.3, 1.2);
+  const peak = computeSmokeState(20, 0.9, 0.25, true, 120, 0.3, 1.2);
+  const end = computeSmokeState(20, 0.9, 1, true, 120, 0.3, 1.2);
+  const dust = computeSmokeState(20, 0.9, 0.1, false, -80, 0.1, 2.0);
+
+  assert.equal(start.opacity, 0, 'fades in smoothly instead of popping');
+  assert.ok(peak.opacity > 0.4 && peak.opacity <= 0.5, 'holds volume capped at 0.5 opacity near peak curl');
+  assert.equal(end.opacity, 0, 'dissolves fully by end of life');
+  assert.ok(start.radius < peak.radius && peak.radius < end.radius, 'expands monotonically outward');
+  assert.ok(end.scaleX > start.scaleX && end.scaleY < start.scaleY, 'flattens slightly wider as it rises');
+  assert.ok(start.heat > peak.heat && end.heat === 0, 'blast under-glow cools away smoothly');
+  assert.equal(dust.heat, 0, 'non-blast dust carries no fire under-glow');
+});
+
+test('blendHexColors mixes candy tints softly into smoke base and clamps bounds', () => {
+  assert.equal(blendHexColors('#000000', '#ffffff', 0), '#000000');
+  assert.equal(blendHexColors('#000000', '#ffffff', 1), '#ffffff');
+  assert.equal(blendHexColors('#e4dff0', '#ff8fa3', -0.5), '#e4dff0');
+  const rose = blendHexColors('#e4dff0', '#ff6b8b', 0.22);
+  const roseRgb = parseColorRgb(rose);
+  const baseRgb = parseColorRgb('#e4dff0');
+  assert.ok(roseRgb[0] > baseRgb[0], 'red blast subtly warms smoke tint');
+  assert.ok(roseRgb[2] < baseRgb[2], 'blue channel softens relative to base lilac');
+});
+
+test('computeSmokeCurlStep stays finite, swirls opposing puffs, and adds upward buoyancy', () => {
+  const early = computeSmokeCurlStep(1.2, 0.05, 1.0, 0.4, 80, -20, 0);
+  const late = computeSmokeCurlStep(1.2, 0.85, 1.0, 0.4, 0, 0, 0);
+  const opposite = computeSmokeCurlStep(0, 0.1, 1.0, 0, 120, 120, 1);
+  const even = computeSmokeCurlStep(0, 0.1, 1.0, 0, 120, 120, 0);
+  assert.ok(Number.isFinite(early.dx) && Number.isFinite(early.dy));
+  assert.ok(late.dy < -10, 'mature smoke rises with thermal buoyancy');
+  assert.notEqual(even.dx, opposite.dx, 'adjacent puffs curl in opposing directions');
 });
 
 test('emberFlicker, sparkHeatColor, inferBlastTone, tumbleScale, tumbleGlint, and drawSkyMote stay bounded and crisp', () => {

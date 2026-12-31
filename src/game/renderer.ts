@@ -2,7 +2,6 @@ import { collectBoardLights, drawBoardLights, drawRimLight, rimLightAt, type Boa
 import { MAX_FLOURISHES, type Flourish, type FlourishKind } from './flourishes';
 import { COLOR_BOMB_LIGHTNING_THICKNESS_SCALE, pickRandomRainbowHue } from './lightningBolt';
 import { tuningOf, type ParticleElementId } from './particleTuning';
-import { SpellField, spellForBlast, spellsReady, spellTint, type CastOptions, type SpellId, type SpellTint } from './spells';
 import {
   CREAM_RELEASE, creamJetPose, drawBrokenShell, drawCreamJets, drawGumSnap, drawJamSplash,
   drawSodaJet, JAM_SPOKES, jamJetPose, jamRelease, shellChipPose, shellFragmentPose, shellRelease, splitLockPose,
@@ -11,7 +10,7 @@ import { drawTargetFocus, drawImpactPips, type TargetGuide } from './targetGuide
 import { drawComet, drawBurstArc } from './particleShapes';
 import { computeEmberTurbulence } from './particlePhysics';
 import { CandyShatter } from './candyShatter';
-import { drawSkyCrystal, drawSkyGlow, drawSkyStar, drawSkyTrail } from './skyVfx';
+import { BLAST_SMOKE_COLOR, blendHexColors, computeSmokeCurlStep, drawSkyCrystal, drawSkyGlow, drawSkyStar, drawSkyTrail } from './skyVfx';
 import {
   computeAmbientSunbeamState,
   computeCascadeAtmosphereEnergy,
@@ -52,6 +51,7 @@ import {
   MAGIC_WAND_PRISM_PALETTE,
   MAX_TOP_PANEL_FLYERS,
   selectMagicWandNovaIndices,
+  SMOKE_PUFF_DELAY,
   STRIPED_CELL_RIPPLE_DELAY,
   STRIPED_ITEM_EXPLOSION_DELAY,
   STRIPED_MAX_RIPPLE_DELAY,
@@ -296,6 +296,7 @@ type ParticleKind =
   | 'star-burst'
   | 'confetti-ribbon'
   | 'petal-spark'
+  | 'smoke-puff'
   | 'lightning-bolt'
   | 'shockwave-ring'
   | 'glow-ember'
@@ -309,7 +310,7 @@ function tuneOfKind(kind: ParticleKind) {
 }
 
 function particleOpacity(kind: ParticleKind, age: number): number {
-  const soft = kind === 'bubble' || kind === 'glow-ember';
+  const soft = kind === 'smoke-puff' || kind === 'bubble' || kind === 'glow-ember';
   const hold = soft ? 0.22 : 0.36;
   const fade = Math.max(0, (age - hold) / (1 - hold));
   return (soft ? Math.min(1, age / 0.18) : 1) * (1 - fade * fade * (3 - 2 * fade));
@@ -527,8 +528,6 @@ interface ActiveColorBombNova {
   color?: CandyColor;
   isSupernova: boolean;
   accompaniesStrike?: boolean;
-  /** Drawn as a spell instead. */
-  spell?: boolean;
   life: number;
   maxLife: number;
 }
@@ -615,8 +614,6 @@ interface ActiveExplosionBloom {
   maxLife: number;
   explosionId?: number;
   cascadeTier?: number;
-  /** Drawn as a spell instead. It still lights the board. */
-  spell?: boolean;
 }
 
 export const CANDY_PALETTE: Record<
@@ -716,7 +713,6 @@ export class GameVfxState {
   impactDelay = 0;
   matchBeams: ActiveMatchBeam[] = [];
   flourishes: Flourish[] = [];
-  readonly spells = new SpellField();
   swapArcs: ActiveSwapArc[] = [];
   juiceSplashes: ActiveJuiceSplash[] = [];
   explosionBlooms: ActiveExplosionBloom[] = [];
@@ -828,7 +824,6 @@ export class GameVfxState {
     this.impactDelay = 0;
     this.matchBeams = [];
     this.flourishes = [];
-    this.spells.clear();
     this.swapArcs = [];
     this.juiceSplashes = [];
     this.explosionBlooms = [];
@@ -1197,7 +1192,6 @@ export class GameVfxState {
       this.blastJolts.length > 0 ||
       this.impactCracks.length > 0 ||
       this.matchBeams.length > 0 ||
-      this.spells.active ||
       this.flourishes.length > 0 ||
       this.swapArcs.length > 0 ||
       this.juiceSplashes.length > 0 ||
@@ -1306,21 +1300,6 @@ export class GameVfxState {
     const palLight = tint?.light ?? '#ffffff';
     const palMain = tint?.main ?? l.color;
     const kinds: ParticleKind[] = ['sugar-crystal', 'confetti-ribbon', 'jelly-droplet', 'glow-ember'];
-    // Crystals and sparks fly off to both sides as the head of the beam passes
-    if (spellsReady() && !this.reducedMotion) {
-      const amount = Math.min(1, 3 / this.lasers.length);
-      for (const dir of [-1, 1]) {
-        const reach = (dir < 0 ? span.startPx : span.endPx) - (horizontal ? cx : cy);
-        const heading = (horizontal ? 0 : Math.PI / 2) + (dir < 0 ? Math.PI : 0);
-        const marks = Math.round(Math.abs(reach) / cell);
-        for (let i = 0; i < marks; i++) {
-          const mark = (i + 0.5) / marks;
-          if (mark <= from || mark > to) continue;
-          this.castSpell('lance', cx + (horizontal ? reach * mark : 0), cy + (horizontal ? 0 : reach * mark), cell, palGlow, { heading, amount });
-        }
-      }
-      return;
-    }
     for (let i = 0; i < count; i++) {
       const mark = (i + 0.5) / count;
       if (mark <= from || mark > to) continue;
@@ -1438,29 +1417,6 @@ export class GameVfxState {
     this.matchBeams.push(beam);
   }
 
-  /**
-   * Plays a spell where a blast goes off. False when it cannot, and the caller then draws the
-   * plain version: on devices without WebGL 2, and for players who want fewer effects.
-   */
-  castSpell(id: SpellId, x: number, y: number, radius: number, tint: SpellTint, options?: CastOptions): boolean {
-    if (this.particleLevel === 'off' || this.reducedMotion || !spellsReady()) return false;
-    const tune = tuningOf('spell');
-    this.spells.cast(id, x, y, radius, tune.tint ?? tint, {
-      delay: this.impactDelay + (options?.delay ?? 0),
-      opacity: (options?.opacity ?? 1) * tune.opacity,
-      amount: (options?.amount ?? 1) * tune.amount * (this.particleLevel === 'full' ? 1.4 : 1),
-      size: tune.size,
-      life: (options?.life ?? 1) * tune.life,
-    });
-    return true;
-  }
-
-  /** Winds up for a blast. Safe to call on every frame until it goes off. */
-  chargeSpell(row: number, col: number, x: number, y: number, radius: number, tint: SpellTint): boolean {
-    if (!spellsReady()) return false;
-    return !this.spells.startsCharging(`${row},${col}`) || this.castSpell('gather', x, y, radius, tint);
-  }
-
   private addFlourish(
     kind: FlourishKind, x: number, y: number, r: number, colors: readonly string[], count: number, maxLife: number,
     options?: { delay?: number; angle?: number },
@@ -1576,8 +1532,10 @@ export class GameVfxState {
     p.vy = vy;
     p.gravity =
       options?.gravity ??
-      (kind === 'lightning-bolt'
-        ? 0
+      (kind === 'smoke-puff'
+        ? -64
+        : kind === 'lightning-bolt'
+          ? 0
           : kind === 'glow-ember' || kind === 'bubble'
             ? -95
             : kind === 'petal-spark'
@@ -1591,8 +1549,10 @@ export class GameVfxState {
                     : 460);
     p.drag =
       options?.drag ??
-      (kind === 'lightning-bolt'
-        ? 0.9
+      (kind === 'smoke-puff'
+        ? 0.925
+        : kind === 'lightning-bolt'
+          ? 0.9
           : kind === 'confetti-ribbon'
             ? 0.94
             : kind === 'petal-spark'
@@ -1619,6 +1579,8 @@ export class GameVfxState {
     p.vRot =
       kind === 'shockwave-ring' || kind === 'lightning-bolt'
         ? 0
+        : kind === 'smoke-puff'
+          ? (Math.random() - 0.5) * 1.8
           : (Math.random() - 0.5) *
             (kind === 'confetti-ribbon'
               ? 14
@@ -1688,6 +1650,65 @@ export class GameVfxState {
         x, y, Math.cos(a) * speed, Math.sin(a) * speed - cell * 1.4,
         cell * 0.12 * scale, i % 2 ? pal.light : '#ffcf6b', 0.64 + Math.random() * 0.16, 'glow-ember',
         { delay: 0.12 + i * 0.025, gravity: -cell * 1.5, drag: 0.95, explosionId, keepAll: true },
+      );
+    }
+  }
+
+  /** Smoke left by a blast: a billowing outer collar rolls outward while softer crown plumes curl upward. */
+  private spawnBlastSmoke(
+    x: number,
+    y: number,
+    cellSize: number,
+    radius: number,
+    density: number,
+    tint: string,
+    explosionId: number,
+  ): void {
+    if (this.reducedMotion || this.particleLevel === 'off') return;
+    const full = this.particleLevel === 'full';
+    const ring = Math.max(2, Math.round((full ? 7 : 4) * density * density));
+    const rising = Math.max(1, Math.round((full ? 3 : 1) * density * density));
+    const reach = cellSize * Math.min(2.4, radius);
+    const turn = Math.random() * Math.PI * 2;
+    const radiusScale = Math.min(1.28, 0.62 + radius * 0.26);
+    for (let i = 0; i < ring + rising; i++) {
+      const rolls = i < ring;
+      const idx = rolls ? i : i - ring;
+      const total = rolls ? ring : rising;
+      const ang = turn + (Math.PI * 2 * idx) / total + (Math.random() - 0.5) * 0.45;
+      const start = reach * (rolls ? 0.26 : 0.1);
+      // Alternating hero billows and smaller satellite wisps give the collar an organic silhouette
+      const isHero = rolls ? idx % 2 === 0 : idx === 0;
+      const speed = rolls
+        ? reach * (isHero ? 2.15 + Math.random() * 0.7 : 1.55 + Math.random() * 0.65)
+        : reach * (0.32 + Math.random() * 0.34);
+      const puffSize = cellSize * (rolls
+        ? (isHero ? 0.64 + Math.random() * 0.26 : 0.46 + Math.random() * 0.2)
+        : 0.58 + Math.random() * 0.28) * radiusScale;
+      const delay = rolls ? 0.04 + (idx % 3) * 0.018 : 0.11 + idx * 0.022;
+      // Keep delay + maxLife <= 1.2s so blasts always clear cleanly within a single window
+      const maxLife = rolls
+        ? 0.84 + Math.random() * 0.18
+        : 0.88 + Math.random() * 0.14;
+      // Whisper-tint each blast puff with the candy's color for cohesive, jewel-like plumes
+      const puffColor = blendHexColors(BLAST_SMOKE_COLOR, tint, isHero ? 0.22 : 0.14);
+      this.spawnParticle(
+        x + Math.cos(ang) * start,
+        y + Math.sin(ang) * start,
+        Math.cos(ang) * speed,
+        Math.sin(ang) * speed - (rolls ? cellSize * 0.16 : cellSize * 0.82),
+        puffSize,
+        puffColor,
+        maxLife,
+        'smoke-puff',
+        {
+          gravity: -cellSize * (rolls ? 0.75 : 1.25),
+          drag: rolls ? 0.885 : 0.915,
+          secondaryColor: tint,
+          explosionId,
+          delay,
+          keepAll: true,
+        },
       );
     }
   }
@@ -2261,16 +2282,35 @@ export class GameVfxState {
     const cx = metrics.originX + (col + 0.5) * s;
     const cy = metrics.originY + (row + 0.5) * s;
     const profile = computeObstaclePracticalProfile(obstacle);
-    const { shardColors, restitution } = profile;
+    const { puffColors, shardColors, restitution } = profile;
     const meta = OBSTACLE_META[obstacle];
     const full = this.particleLevel === 'full';
     const phase = Math.random() * Math.PI * 2;
-    this.castSpell(profile.emitHardShards ? 'splinter' : 'flake', cx, cy, s, meta.color);
 
     if (profile.emitHardShards) {
       this.spawnParticle(cx, cy, 0, 0, s * 1.25, meta.color, 0.36, 'shockwave-ring', {
         gravity: 0, drag: 1, secondaryColor: meta.lightColor,
       });
+    }
+
+    // Powder trails the first chips. Frost from a hard shell dissipates faster
+    // than the billowing cream inside a soft block.
+    if (profile.emitPowderPuff) {
+      const count = full ? 7 : 3;
+      const frost = profile.emitHardShards;
+      for (let i = 0; i < count; i++) {
+        const angle = phase + (Math.PI * 2 * i) / count;
+        const dx = Math.cos(angle);
+        const dy = Math.sin(angle);
+        const speedScale = i % 2 === 0 ? 1 : 0.72;
+        this.spawnParticle(
+          cx + dx * s * 0.16, cy + dy * s * 0.12,
+          dx * s * 1.7 * speedScale, (dy * 1.3 * speedScale - 0.85) * s,
+          (frost ? 0.24 : 0.34) * s, puffColors[i % puffColors.length],
+          frost ? 1.0 : 1.4, 'smoke-puff',
+          { gravity: -s, drag: 0.92, delay: SMOKE_PUFF_DELAY + i * 0.006, keepAll: true },
+        );
+      }
     }
 
     // The secondary spray separates from the moving material. Schedule it once,
@@ -2743,15 +2783,12 @@ export class GameVfxState {
     const cy = metrics.originY + (row + 0.5) * metrics.cellSize;
     const pal = CANDY_PALETTE[color];
     const ringColor = special === 'color-bomb' ? '#22d3ee' : pal.main;
-    // A color bomb arrives with a spell of its own (color-bomb-spawn)
-    if (special === 'color-bomb' || !this.castSpell('bloom', cx, cy, metrics.cellSize * 1.15, pal.glow, { delay })) {
-      this.spawnParticle(cx, cy, 0, 0, metrics.cellSize * 1.32, ringColor, 0.4, 'shockwave-ring', {
-        delay,
-        gravity: 0,
-        drag: 1,
-        secondaryColor: pal.light,
-      });
-    }
+    this.spawnParticle(cx, cy, 0, 0, metrics.cellSize * 1.32, ringColor, 0.4, 'shockwave-ring', {
+      delay,
+      gravity: 0,
+      drag: 1,
+      secondaryColor: pal.light,
+    });
     this.boardFlash = Math.max(this.boardFlash, special === 'color-bomb' ? 0.24 : 0.13);
     this.boardFlashColor = special === 'color-bomb' ? '#f472b6' : pal.light;
     const glints = special === 'color-bomb' ? 14 : 10;
@@ -3090,22 +3127,16 @@ export class GameVfxState {
     const spec = computeComboFusionBurstSpec(comboKind, metrics.cellSize);
     const mx = metrics.originX + ((a.col + b.col) * 0.5 + 0.5) * metrics.cellSize;
     const my = metrics.originY + ((a.row + b.row) * 0.5 + 0.5) * metrics.cellSize;
-    // Two wrapped candies and color bombs bring their own blast from the same place
-    const spell = comboKind === 'wrapped-wrapped' || comboKind.startsWith('color')
-      ? this.spells.active
-      : this.castSpell('burst', mx, my, metrics.cellSize * 1.7, spec.primaryColor);
-    if (!spell) {
-      this.spawnParticle(mx, my, 0, 0, spec.ringRadius, spec.primaryColor, 0.44, 'shockwave-ring', {
-        gravity: 0,
-        drag: 1,
-        secondaryColor: spec.secondaryColor,
-      });
-      this.spawnParticle(mx, my, 0, 0, spec.ringRadius * 0.68, spec.secondaryColor, 0.34, 'shockwave-ring', {
-        gravity: 0,
-        drag: 1,
-        secondaryColor: '#ffffff',
-      });
-    }
+    this.spawnParticle(mx, my, 0, 0, spec.ringRadius, spec.primaryColor, 0.44, 'shockwave-ring', {
+      gravity: 0,
+      drag: 1,
+      secondaryColor: spec.secondaryColor,
+    });
+    this.spawnParticle(mx, my, 0, 0, spec.ringRadius * 0.68, spec.secondaryColor, 0.34, 'shockwave-ring', {
+      gravity: 0,
+      drag: 1,
+      secondaryColor: '#ffffff',
+    });
     this.boardFlash = Math.max(this.boardFlash, spec.flashAlpha);
     this.boardFlashColor = spec.primaryColor;
     this.punchCameraZoom('combo', spec.cameraZoomIntensity);
@@ -3122,7 +3153,7 @@ export class GameVfxState {
         { gravity: 120, drag: 0.92, secondaryColor: '#ffffff' },
       );
     }
-    if (!spell) this.addFlourish('fuse', mx, my, spec.ringRadius * 1.15,
+    this.addFlourish('fuse', mx, my, spec.ringRadius * 1.15,
       comboKind === 'color-color' ? RAINBOW : [spec.primaryColor, spec.secondaryColor], 14, 0.7);
   }
 
@@ -3193,13 +3224,11 @@ export class GameVfxState {
     const prismPalette = MAGIC_WAND_PRISM_PALETTE;
     const mainCol = color ? CANDY_PALETTE[color].glow : '#00f5ff';
 
-    const reach = Math.max(metrics.boardWidth, metrics.boardHeight) * (isSupernova ? 0.54 : 0.42);
     // Expanding multi-tier prismatic Magic Wand rainbow supernova from origin
     this.pushColorBombNova({
       x: sx,
       y: sy,
-      maxRadius: reach,
-      spell: this.castSpell('nova', sx, sy, reach * (isSupernova ? 0.9 : 0.72), isSupernova ? 'rainbow' : mainCol),
+      maxRadius: Math.max(metrics.boardWidth, metrics.boardHeight) * (isSupernova ? 0.54 : 0.42),
       color,
       isSupernova: true,
       life: -this.impactDelay,
@@ -3403,9 +3432,6 @@ export class GameVfxState {
         this.pushTileFlash(eff.row, eff.col, pal.light, CLEAR_TILE_FLASH_DURATION, CLEAR_TILE_FLASH_DELAY + stripedDelay);
         if (this.reducedMotion) continue;
         const unit = metrics.cellSize;
-        this.castSpell('pop', pt.x, pt.y, unit * 0.8, pal.glow, {
-          delay: POP_RELEASE + stripedDelay, amount: Math.min(1, 6 / clearCount),
-        });
         const splash = this.spawnJuiceSplash(
           pt.x, pt.y, unit, color, Boolean(snap && snap.special !== 'none'), stripedDelay,
         );
@@ -3529,8 +3555,6 @@ export class GameVfxState {
           const { arrival } = lightningTravel(0, flightDuration, distance, index);
           const flashCol = MAGIC_WAND_PRISM_PALETTE[index % MAGIC_WAND_PRISM_PALETTE.length];
           this.pushTileFlash(t.row, t.col, flashCol, CLEAR_TILE_FLASH_DURATION, arrival);
-          const hit = cellCenter(t.row, t.col);
-          this.castSpell('strike', hit.x, hit.y, metrics.cellSize, flashCol, { delay: arrival, amount: Math.min(1, 14 / eff.targets.length) });
           this.pushTileScalePulse(t.row, t.col, 1.18, TILE_EXPLOSION_SCALE_DELAY, TILE_EXPLOSION_SCALE_DURATION, flashCol);
         }
         this.trauma = Math.min(1, this.trauma + 0.58);
@@ -3543,7 +3567,6 @@ export class GameVfxState {
           x: pt.x,
           y: pt.y,
           maxRadius: metrics.cellSize * 2.1,
-          spell: this.castSpell('nova', pt.x, pt.y, metrics.cellSize * 1.45, 'rainbow', { amount: 0.6, life: 0.8 }),
           color: eff.color,
           isSupernova: true,
           life: 0,
@@ -3608,11 +3631,7 @@ export class GameVfxState {
         const burstScale = Math.max(0.35, Math.min(1, radius / 1.6));
 
         const density = 1 / Math.sqrt(Math.min(explosionIndices.length, MAX_CONCURRENT_EXPLOSION_EFFECTS));
-        const spell = this.castSpell(
-          spellForBlast(radius), pt.x, pt.y, metrics.cellSize * radius, pal.glow, { amount: density },
-        );
         this.pushExplosionBloom({
-          spell,
           x: pt.x,
           y: pt.y,
           radius: metrics.cellSize * radius,
@@ -3650,15 +3669,15 @@ export class GameVfxState {
         if (!this.reducedMotion) {
           this.blastJolts.push({ row: eff.row, col: eff.col, radius, life: -this.impactDelay });
         }
-        if (!spell) {
-          // Use the same palette and timing for the shock front and the shattered tiles.
-          this.spawnParticle(pt.x, pt.y, 0, 0, metrics.cellSize * radius / PARTICLE_SIZE_MULTIPLIER, pal.glow, BLAST_WAVE_DURATION, 'shockwave-ring', {
-            gravity: 0,
-            drag: 1,
-            secondaryColor: pal.light,
-            explosionId,
-          });
-        }
+        // Use the same palette and timing for the shock front and the shattered tiles.
+        this.spawnParticle(pt.x, pt.y, 0, 0, metrics.cellSize * radius / PARTICLE_SIZE_MULTIPLIER, pal.glow, BLAST_WAVE_DURATION, 'shockwave-ring', {
+          gravity: 0,
+          drag: 1,
+          secondaryColor: pal.light,
+          explosionId,
+        });
+
+        this.spawnBlastSmoke(pt.x, pt.y, metrics.cellSize, radius, density, pal.light, explosionId);
 
         this.spawnBlastSpray(pt.x, pt.y, metrics.cellSize, radius, density, blastColor, explosionId);
 
@@ -3918,7 +3937,6 @@ export class GameVfxState {
       } else if (eff.type === 'mystery-reveal') {
         const pt = cellCenter(eff.row, eff.col);
         const pal = eff.color ? CANDY_PALETTE[eff.color] : CANDY_PALETTE.blue;
-        this.castSpell('bloom', pt.x, pt.y, metrics.cellSize * 1.35, 'rainbow');
         this.pushExplosionBloom({
           x: pt.x,
           y: pt.y,
@@ -4102,6 +4120,10 @@ export class GameVfxState {
             p.y += turb.driftY * elapsed;
           } else if (p.kind === 'bubble') {
             p.x += Math.sin(this.time * 6.5 + i) * 24 * elapsed;
+          } else if (p.kind === 'smoke-puff') {
+            const drift = computeSmokeCurlStep(this.time, p.life, p.maxLife, p.seed, p.vx, p.vy, i);
+            p.x += drift.dx * elapsed;
+            p.y += drift.dy * elapsed;
           } else if (p.kind === 'confetti-ribbon') {
             p.x += Math.sin(this.time * 7.2 + i * 1.7) * 34 * elapsed;
           } else if (p.kind === 'petal-spark') {
@@ -4326,8 +4348,6 @@ export class GameVfxState {
       return p.life < p.maxLife;
     });
 
-    this.spells.step(dt);
-
     compactInPlace(this.colorBombNovas, (n) => {
       n.life += dt;
       return n.life < n.maxLife;
@@ -4355,7 +4375,6 @@ export class GameVfxState {
           life: 0,
           maxLife: 0.9,
         });
-        this.castSpell('crush', prop.x, prop.y, prop.cellSize * 1.45, pal?.glow ?? '#fbbf24');
         this.spawnParticle(
           prop.x,
           prop.y,
@@ -4367,6 +4386,20 @@ export class GameVfxState {
           'shockwave-ring',
           { gravity: 0, drag: 1, secondaryColor: '#ffffff' },
         );
+        // Warm cream dust kicked out to both sides along the face of the board
+        for (const side of [-1, 1]) {
+          this.spawnParticle(
+            prop.x + side * prop.cellSize * 0.22,
+            prop.y + prop.cellSize * 0.26,
+            side * (56 + Math.random() * 38) * unit,
+            -16 * unit,
+            (10.5 + Math.random() * 3.5) * unit,
+            '#fff1e0',
+            (0.46 + Math.random() * 0.12) * 2,
+            'smoke-puff',
+            { gravity: -36 * unit, drag: 0.89, secondaryColor: '#fde68a', delay: SMOKE_PUFF_DELAY, keepAll: true },
+          );
+        }
         // Heavy chunks of the smashed candy: thrown up, then falling and bouncing
         const burstCount = this.particleLevel === 'full' ? 18 : 12;
         for (let k = 0; k < burstCount; k++) {
@@ -7586,10 +7619,8 @@ const SHATTER_PX = 128;
 const shatterPictures = new Map<string, HTMLCanvasElement>();
 
 /** The drawn stand-in is used until the real artwork has loaded, so the two are told apart. */
-const shatterKey = ({ color, special }: ShatterKey) => {
-  const picture = getCandyIconPath(color, special.startsWith('striped') ? 'none' : special);
-  return `${color}:${special}:${getLoadedSprite(picture) ? 1 : 0}`;
-};
+const shatterKey = ({ color, special }: ShatterKey) =>
+  `${color}:${special}:${getLoadedSprite(getCandyIconPath(color, special)) ? 1 : 0}`;
 
 /** A candy's picture filling a square tile, for breaking into wedges. */
 function getShatterPicture(candy: ShatterKey): HTMLCanvasElement | null {
@@ -12347,7 +12378,6 @@ export function renderGameFrame(
   }
 
   // 4a-telegraph. Compact single-tile imploding charge-up glow + converging motes at impending blast centers
-  const streamers = vfx.particleLevel !== 'off' && !vfx.reducedMotion && (obstacleShake?.blastCenters?.length ?? 0) <= 4;
   if (obstacleShake && obstacleShake.blastCenters && obstacleShake.blastCenters.length > 0 && obstacleShake.progress > 0.001) {
     const p = Math.max(0, Math.min(1, obstacleShake.progress));
     const easeIn = p * p;
@@ -12356,13 +12386,6 @@ export function renderGameFrame(
     for (const center of obstacleShake.blastCenters) {
       const bx = originX + (center.col + 0.5) * cellSize;
       const by = originY + (center.row + 0.5) * cellSize;
-      // Streamers rush inward and gather speed until the blast. A color bomb charges the whole
-      // board, and there they would hide it.
-      if (streamers) {
-        const charge = grid[center.row]?.[center.col]?.candy;
-        const tint = spellTint(CANDY_PALETTE, charge?.special === 'color-bomb' ? undefined : charge?.color ?? 'yellow');
-        if (vfx.chargeSpell(center.row, center.col, bx, by, cellSize * 1.6, tint)) continue;
-      }
       drawBlurredCircle(ctx, bx, by, cellSize * (0.28 + 0.14 * p), '#fb923c', 0.22 + 0.36 * p, '#fef08a', 0.34);
 
       const sparkleR = cellSize * Math.max(0.16, 0.42 - easeIn * 0.22);
