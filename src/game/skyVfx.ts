@@ -146,10 +146,15 @@ function ringNoise(u: number, v: number, freq: number, seed: number): number {
   const y0 = Math.floor(v);
   const fx = smooth(0, 1, x - x0);
   const fy = smooth(0, 1, v - y0);
-  const at = (ix: number, iy: number) => noiseHash(seed + iy * 3.17, ix % freq) * 0.5 + 0.5;
-  const top = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * fx;
-  const low = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * fx;
-  return top + (low - top) * fy;
+  const left = x0 % freq;
+  const right = (x0 + 1) % freq;
+  const upper = seed + y0 * 3.17;
+  const lower = seed + (y0 + 1) * 3.17;
+  const topLeft = noiseHash(upper, left);
+  const lowLeft = noiseHash(lower, left);
+  const top = topLeft + (noiseHash(upper, right) - topLeft) * fx;
+  const low = lowLeft + (noiseHash(lower, right) - lowLeft) * fx;
+  return (top + (low - top) * fy) * 0.5 + 0.5;
 }
 
 const SHOCK_PX = 288;
@@ -321,14 +326,18 @@ export interface WarmTone {
   glow: string;
 }
 
-/** The painting to do before the first blast, cut into pieces small enough to fit between frames. */
-export function skyWarmSteps(tones: readonly WarmTone[]): Array<() => void> {
-  const steps: Array<() => void> = [shockMaps, waveMaps, vortexSprite];
+/**
+ * The painting to do before the first blast, cut into pieces small enough to fit between frames.
+ * With `spells` drawing the blasts, the big coloured rings and fire waves are left out: 15 MB of
+ * pictures that would hardly ever show.
+ */
+export function skyWarmSteps(tones: readonly WarmTone[], spells = false): Array<() => void> {
+  const steps: Array<() => void> = spells ? [shockMaps, vortexSprite] : [shockMaps, waveMaps, vortexSprite];
   const colors = [...new Set(tones.flatMap((t) => [t.main, t.light, t.glow]))];
-  for (const color of ['#ffffff', ...tones.map((t) => t.glow)]) {
+  for (const color of ['#ffffff', ...(spells ? [] : tones.map((t) => t.glow))]) {
     for (let k = 0; k < SHOCK_FRAMES; k++) steps.push(() => { shockFrame(color, k); });
   }
-  for (const { glow } of tones) {
+  for (const { glow } of spells ? [] : tones) {
     for (let k = 0; k < WAVE_FRAMES; k++) steps.push(() => { waveSprite(glow, k); });
   }
   for (const color of ['#ffffff', ...colors]) {
@@ -338,9 +347,9 @@ export function skyWarmSteps(tones: readonly WarmTone[]): Array<() => void> {
 }
 
 /** Runs the warm-up a step at a time. Returns a function that stops it. */
-export function warmSkyVfx(tones: readonly WarmTone[]): () => void {
+export function warmSkyVfx(tones: readonly WarmTone[], spells = false): () => void {
   if (!hasDom) return () => {};
-  const steps = skyWarmSteps(tones);
+  const steps = skyWarmSteps(tones, spells);
   let timer = 0;
   const next = () => {
     const until = performance.now() + 4;

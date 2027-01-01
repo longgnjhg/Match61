@@ -638,6 +638,8 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                             {entry.isCurrentUser && (
                               <span className={`text-xs font-extrabold ${isDark ? 'text-cyan-300' : 'text-rose-600'}`}>(You)</span>
                             )}
+                          </div>
+                          <div className={`flex items-center gap-1.5 text-[11px] font-semibold tabular-nums ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                             {entry.isBot && (
                               <span
                                 title="Built-in rival, not a real player"
@@ -648,9 +650,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                                 Bot
                               </span>
                             )}
-                          </div>
-                          <div className={`truncate text-[11px] font-semibold tabular-nums ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                            Lv {entry.highestLevel} · {entry.winStreak} Streak
+                            <span className="truncate">Lv {entry.highestLevel} · {entry.winStreak} Streak</span>
                           </div>
                         </div>
                       </div>

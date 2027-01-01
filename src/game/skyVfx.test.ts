@@ -90,6 +90,8 @@ test('the warm-up covers every tone in small steps and is safe without a DOM', (
   assert.ok(steps.length > 15);
   assert.ok(skyWarmSteps([tone, { main: '#0ea5e9', light: '#7dd3fc', glow: '#38bdf8' }]).length > steps.length);
   assert.doesNotThrow(() => steps.forEach((step) => step()));
+  // The spells draw the big blasts themselves, so their pictures are not painted
+  assert.ok(skyWarmSteps([tone], true).length < steps.length);
   assert.doesNotThrow(() => warmSkyVfx([tone])());
 });
 

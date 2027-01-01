@@ -15,7 +15,7 @@ test('computeSmartFrameDelayMs preserves 60fps, paces 30fps, and yields proporti
   assert.equal(computeSmartFrameDelayMs(55, 60, false, false), 25);
   assert.equal(computeSmartFrameDelayMs(120, 60, false, false), 54);
   assert.equal(computeSmartFrameDelayMs(240, 60, false, false), 72);
-  assert.equal(computeSmartFrameDelayMs(10, 30, false, false), 23);
+  assert.equal(computeSmartFrameDelayMs(10, 30, false, false), 17);
   assert.equal(computeSmartFrameDelayMs(40, 30, false, false), 4);
   assert.equal(computeSmartFrameDelayMs(10, 60, true, false), 60);
   assert.equal(computeSmartFrameDelayMs(100, 60, true, false), 120);

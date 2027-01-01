@@ -500,7 +500,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                 </div>
               )}
 
-              <div className="mt-3 flex flex-col gap-2.5">
+              <div className="pause-rows mt-3 flex flex-col gap-2.5">
                 <div className="pause-links grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -1345,7 +1345,7 @@ export const OutcomeModal: React.FC<OutcomeModalProps> = ({
               <span aria-hidden="true" className="relative z-10">★</span>
             </div>
           )}
-          <div className="relative flex items-center justify-center">
+          <div className="outcome-medal relative flex items-center justify-center">
             {isVictoryBanner && (
               <>
                 <span
@@ -1437,7 +1437,7 @@ export const OutcomeModal: React.FC<OutcomeModalProps> = ({
         </p>
 
         {/* Arched Star Rating Showcase with Crisp Rotating Sunburst Rays & Gold Sparkles */}
-        <div className="relative mt-3 flex items-end justify-center gap-2.5 overflow-hidden py-2">
+        <div className="outcome-stars relative mt-3 flex items-end justify-center gap-2.5 overflow-hidden py-2">
           {isVictoryBanner && (
             <>
               {/* Fades the rays out before the row's clip can cut them into a hard rectangle */}
@@ -1727,7 +1727,7 @@ export const OutcomeModal: React.FC<OutcomeModalProps> = ({
         )}
 
         {/* Mastery / Progress Stat Tiles */}
-        <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-2.5 tabular-nums">
+        <div className="outcome-stats mt-4 grid grid-cols-3 gap-2 sm:gap-2.5 tabular-nums">
           <div
             className={`relative overflow-hidden min-w-0 rounded-2xl border px-2 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] sm:p-3 ${
               isVictoryBanner ? 'animate-win-stagger' : ''
@@ -1775,14 +1775,14 @@ export const OutcomeModal: React.FC<OutcomeModalProps> = ({
             <div className={`text-[11px] font-bold ${vTheme.isDark ? 'text-slate-300' : 'text-slate-500'}`}>
               {level.isRushMode
                 ? 'BONUS TIME'
-                : outcome.won
+                : outcome.won || level.sugarMode
                   ? 'COMBO'
                   : 'TARGETS'}
             </div>
             <div className={`mt-0.5 font-display text-[15px] min-[400px]:text-lg font-bold ${vTheme.isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
               {level.isRushMode
                 ? `+${outcome.bonusTimeEarned ?? 0}s`
-                : outcome.won
+                : outcome.won || level.sugarMode
                   ? `${outcome.maxCascade}×`
                   : `${outcome.objectivesCompleted}/${outcome.objectivesTotal}`}
             </div>

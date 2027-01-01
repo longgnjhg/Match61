@@ -49,7 +49,8 @@ export function computeSmartFrameDelayMs(
     return Math.max(60, Math.min(120, Math.round(safeFrameMs * 1.5)));
   }
   if (safeTargetFps <= 30) {
-    return Math.max(4, Math.round(33.3 - safeFrameMs));
+    // Wake a little early: a timer that ends right on the screen's refresh misses it half the time.
+    return Math.max(4, Math.round(27.3 - safeFrameMs));
   }
   if (safeFrameMs > 48) {
     return Math.min(72, Math.max(16, Math.round(safeFrameMs * 0.45)));

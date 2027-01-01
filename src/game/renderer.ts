@@ -16962,6 +16962,7 @@ function drawSolidIcingBlock(
   ctx.restore();
 }
 
+let badgeFontReady = false;
 function drawFrostLayerBadge(
   ctx: CanvasRenderingContext2D,
   ix: number,
@@ -16977,7 +16978,34 @@ function drawFrostLayerBadge(
   const br = Math.max(7.5, cellSize * 0.155);
   const bx = ix + iw - br - 1.5;
   const by = iy + iw - br - 1.5;
+  const fontSize = Math.max(10, Math.round(cellSize * 0.215));
+  const label = String(badgeState.badgeCount);
+  const box = (br + 3) * 2;
+  // Painted once at a generous size, as a full board shows dozens of these in every frame.
+  // Not before the font is in, or the numbers would keep the fallback letters.
+  badgeFontReady ||= typeof document !== 'undefined' && (document.fonts?.check('800 12px "Fredoka"') ?? true);
+  const stamp = badgeFontReady && getCachedObstacleSprite(
+    `layerBadge:${bgColor}:${ringColor}:${label}:${fontSize}`,
+    box * 1.5,
+    (octx, size) => {
+      octx.scale(size / box, size / box);
+      paintLayerBadge(octx, box / 2, box / 2, br, fontSize, label, bgColor, ringColor);
+    },
+  );
+  if (stamp) ctx.drawImage(stamp, bx - box / 2, by - box / 2, box, box);
+  else paintLayerBadge(ctx, bx, by, br, fontSize, label, bgColor, ringColor);
+}
 
+function paintLayerBadge(
+  ctx: CanvasRenderingContext2D,
+  bx: number,
+  by: number,
+  br: number,
+  fontSize: number,
+  label: string,
+  bgColor: string,
+  ringColor: string,
+): void {
   ctx.save();
   // Grounded drop shadow so crest separates cleanly over light or dark frostings
   ctx.fillStyle = 'rgba(15, 23, 42, 0.44)';
@@ -17019,14 +17047,13 @@ function drawFrostLayerBadge(
   ctx.fill();
 
   // Crisp readable layer numeral with dark micro-outline
-  const fontSize = Math.max(10, Math.round(cellSize * 0.215));
   ctx.font = `800 ${fontSize}px "Fredoka", sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-  ctx.fillText(String(badgeState.badgeCount), bx + 0.6, by + 1.2);
+  ctx.fillText(label, bx + 0.6, by + 1.2);
   ctx.fillStyle = '#ffffff';
-  ctx.fillText(String(badgeState.badgeCount), bx, by + 0.4);
+  ctx.fillText(label, bx, by + 0.4);
   ctx.restore();
 }
 

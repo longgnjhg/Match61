@@ -239,7 +239,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         >
           <SugarCoinIcon className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
           <CoinCounter id="title" value={coins} />
-          <span className="text-[10px] font-extrabold uppercase tracking-wider opacity-85 sm:text-[11px]">
+          <span className="title-shop-word text-[10px] font-extrabold uppercase tracking-wider opacity-85 sm:text-[11px]">
             Shop
           </span>
           {freeWheelSpin && (

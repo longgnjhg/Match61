@@ -1084,6 +1084,12 @@
   cursor: pointer;
 }
 
+/* Easier to grab with a thumb */
+@media (pointer: coarse) {
+  .candy-slider::-webkit-slider-thumb { width: 24px; height: 24px; }
+  .candy-slider::-moz-range-thumb { width: 24px; height: 24px; }
+}
+
 .candy-slider:focus-visible {
   box-shadow: 0 0 0 2px rgba(103, 232, 249, 0.85);
 }
@@ -2134,7 +2140,8 @@
   .hud-tools [data-testid="hud-fever-bar"] > div { width: 68px; }
   .hud-tools .hud-fever-word,
   .hud-strip .hud-boss-name { display: none; }
-  .hud-strip [data-testid="hud-boss-hp-text"] { font-size: 10px; }
+  .hud-strip .hud-boss-hp-long { display: none; }
+  .hud-strip .hud-boss-hp-short { display: inline; }
   .hud-strip > :is([data-testid="hud-boss-bar"], [data-testid="hud-duel-board"]) { flex-basis: 100%; }
   .hud-dock-rail .truncate { overflow: visible; white-space: normal; }
 
@@ -2150,13 +2157,22 @@
   .practice-coach > div { padding: 10px 12px 8px; }
 
   /* Results: the buttons sit beside the summary, so they show without scrolling. */
-  .outcome-backdrop { padding-top: 74px; }
+  .outcome-backdrop { padding: 44px 12px 8px; }
   [data-testid="outcome-modal-card"] {
-    max-width: 720px;
+    max-width: 760px;
     min-height: 310px;
-    padding-right: 272px;
+    padding: 46px 272px 12px 16px;
   }
+  /* The score has to show too: no mascot, smaller stars, tighter rows. */
+  .outcome-medal { display: none; }
+  [data-testid="outcome-modal-card"] > div:has(> .outcome-medal) { top: -20px; }
+  [data-testid="outcome-modal-card"] > div:has(> .outcome-medal):has(> [data-testid="victory-tier-eyebrow"]) { top: -34px; }
+  [data-testid="outcome-modal-card"] .outcome-stars { margin-top: 0; padding-block: 8px 0; }
+  .outcome-stars svg:not([viewBox="0 0 200 200"]) { max-width: 40px; max-height: 40px; }
+  [data-testid="outcome-modal-card"] > :is(.mt-4, .mt-3, .mt-3\.5, .mt-2\.5):not(.outcome-stars, .outcome-actions) { margin-top: 6px; }
+  .outcome-stats > div { padding-block: 4px; }
   .outcome-actions { position: absolute; top: 60px; right: 20px; width: 236px; margin: 0; }
+  .outcome-actions > button { padding-inline: 10px; font-size: 1rem; white-space: nowrap; }
   .outcome-actions > div:has(> [data-testid="outcome-replay-btn"]) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .outcome-actions > div > [data-testid="outcome-replay-btn"] { grid-column: 1 / -1; }
 }
@@ -2184,6 +2200,8 @@
 /* Narrow phones: drop the pop-up crest and tighten the tabs so titles and labels fit. */
 @media (max-width: 360px) {
   .popup-icon { display: none; }
+  .popup-subtitle { white-space: normal; }
+  .outcome-actions > div:has(> [data-testid="outcome-replay-btn"]) > button { padding-inline: 8px; font-size: 13px; }
   .popup-panel [role="tablist"] > button {
     min-width: 0;
     padding-inline: 4px;
@@ -2222,6 +2240,11 @@
   .pause-card .compact-popup-head [role="tab"] { min-height: 32px; padding-block: 4px; }
   .pause-card .pause-links { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .pause-card .compact-popup-foot button { min-height: 40px; padding-block: 6px; font-size: 1rem; }
+  /* Full screen, Restart and Title share a row, so all of them show without scrolling. */
+  .pause-card .pause-rows { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; margin-top: 8px; }
+  .pause-card .pause-rows > * { grid-column: 1 / -1; }
+  .pause-card .pause-rows > [data-testid="pause-fullscreen-btn"] { grid-column: 1; }
+  .pause-card .pause-rows > [data-testid="pause-fullscreen-btn"] + div { grid-column: 2; border-top: 0; padding-top: 0; }
   .compact-popup-foot { padding-block: 6px; }
 
   .pause-card .pause-stage { display: none; }
@@ -2238,7 +2261,11 @@
 /* Short upright phones: tighten the results so the next step shows without scrolling. */
 @media (max-height: 680px) and (max-aspect-ratio: 1/1) {
   .outcome-backdrop { padding: 68px 12px 12px; }
-  [data-testid="outcome-modal-card"] { padding: 66px 14px 14px; }
+  [data-testid="outcome-modal-card"] { padding: 74px 14px 14px; }
+  [data-testid="outcome-modal-card"] .outcome-stars { margin-top: 0; }
+  /* Tips go below the buttons */
+  [data-testid="outcome-modal-card"] { display: flex; flex-direction: column; }
+  .outcome-stats ~ :not(.outcome-actions) { order: 1; }
   [data-testid="outcome-modal-card"] > .mt-4 { margin-top: 8px; }
   .outcome-goals { gap: 4px; }
   .outcome-goals > * { padding: 1px 6px; font-size: 11px; }

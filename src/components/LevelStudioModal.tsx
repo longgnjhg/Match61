@@ -799,7 +799,7 @@ export const LevelStudioModal: React.FC<LevelStudioModalProps> = ({
                               soundEngine.playClick();
                               setSymmetry(opt.id);
                             }}
-                            className={`rounded-xl border min-h-8 px-2 py-1 text-[11px] font-extrabold transition-colors whitespace-nowrap ${
+                            className={`rounded-xl border min-h-8 min-w-9 px-2 py-1 text-[11px] font-extrabold transition-colors whitespace-nowrap ${
                               active
                                 ? 'border-cyan-400 bg-cyan-500 text-slate-950 shadow-sm'
                                 : subtleBtnClass
@@ -1049,7 +1049,7 @@ export const LevelStudioModal: React.FC<LevelStudioModalProps> = ({
                               onClick={() =>
                                 setDraft((prev) => ({ ...prev, bonusColor: col }))
                               }
-                              className={`flex h-7 w-7 items-center justify-center rounded-lg border transition-all duration-150 hover:-translate-y-0.5 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
+                              className={`flex h-9 w-9 items-center justify-center rounded-lg border transition-all duration-150 hover:-translate-y-0.5 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
                                 selected
                                   ? 'border-amber-300 bg-amber-400/25 ring-2 ring-amber-300'
                                   : subtleBtnClass
@@ -1250,7 +1250,7 @@ export const LevelStudioModal: React.FC<LevelStudioModalProps> = ({
                                     soundEngine.playClick();
                                     setConfirmDeleteId(null);
                                   }}
-                                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-white/8 text-slate-300 hover:bg-white/15 hover:text-white"
+                                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/8 text-slate-300 hover:bg-white/15 hover:text-white"
                                 >
                                   <X className="h-3.5 w-3.5" />
                                 </button>
@@ -1264,7 +1264,7 @@ export const LevelStudioModal: React.FC<LevelStudioModalProps> = ({
                                   soundEngine.playClick();
                                   setConfirmDeleteId(item.id);
                                 }}
-                                className="ml-auto flex h-7 w-7 items-center justify-center rounded-lg border border-rose-400/40 bg-rose-500/15 text-rose-400 hover:bg-rose-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
+                                className="ml-auto flex h-8 w-8 items-center justify-center rounded-lg border border-rose-400/40 bg-rose-500/15 text-rose-400 hover:bg-rose-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>

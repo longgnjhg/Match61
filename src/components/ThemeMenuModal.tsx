@@ -347,7 +347,7 @@ export const ThemeMenuModal: React.FC<ThemeMenuModalProps> = ({
                         ) : (
                           <SunburstGemIcon className="h-3.5 w-3.5 shrink-0" />
                         )}
-                        <span className="truncate">{spec.tagline}</span>
+                        <span className="line-clamp-2 leading-tight">{spec.tagline}</span>
                       </div>
                     </div>
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   DAILY_CHALLENGE_REWARD,
   ensureDailyChallengeState,
@@ -688,13 +688,12 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
     if (claimed) setRecentChest(claimed);
   };
 
-  useEffect(() => {
+  // Open on the player's own level at once. Gliding there from the top passed a whole campaign.
+  useLayoutEffect(() => {
     if (currentLevelId <= 5) return;
-    const timer = window.setTimeout(() => {
-      const el = document.querySelector('[data-current-level="true"]');
-      el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    }, 80);
-    return () => window.clearTimeout(timer);
+    document
+      .querySelector('[data-current-level="true"]')
+      ?.scrollIntoView({ block: 'center', behavior: 'instant' });
   }, [currentLevelId]);
 
   // On phones the chapters are one scrolling row, so bring the player's own chapter into view.
@@ -1172,9 +1171,11 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-lg border border-white/20 bg-black/35 px-2 py-0.5 text-[10px] font-black tracking-wider text-white/90 uppercase tabular-nums">
-                    Chapter {sec.id}
+                    Chapter {sec.id} · Lv {sec.startId}–{sec.endId}
                   </span>
-                  <h3 className="font-display text-lg font-bold">{sec.title.replace(/^Chapter \d+ · /, '')}</h3>
+                  <h3 className="font-display text-lg leading-tight font-bold">
+                    {sec.title.replace(/^Chapter \d+ · | \(Lv .*\)$/g, '')}
+                  </h3>
                   {chapProg.mastered && (
                     <span className="inline-flex items-center gap-1 rounded-md border border-amber-300/70 bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-200">
                       <CrownBadgeIcon className="h-3.5 w-3.5" />
@@ -1478,7 +1479,7 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
                       : 'border-white/12 bg-black/30'
                 }`}
               >
-                <div className="flex items-center justify-between gap-1">
+                <div>
                   <span className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-300 tabular-nums">
                     <TreasureChestIcon
                       ready={isReady}
@@ -1487,7 +1488,7 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
                     />
                     {chest.starsRequired}★
                   </span>
-                  <span className="truncate text-[11px] font-bold text-slate-100">
+                  <span className="mt-0.5 block text-[11px] leading-tight font-bold text-slate-100">
                     {chest.title}
                   </span>
                 </div>

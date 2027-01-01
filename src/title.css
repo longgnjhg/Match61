@@ -161,15 +161,26 @@
   .title-center { --row-gap: 12px; }
 }
 
+/* Phones: the Play button already names the level, and the bar needs the room for coins and stars. */
 @media (max-width: 430px) {
-  .title-stats[data-streak="true"] .title-level,
-  .title-stats[data-streak="true"] > span[aria-hidden="true"]:not(.absolute) { display: none; }
-  .title-stats[data-streak="true"] { gap: 4px; }
+  .title-stats .title-level,
+  .title-stats > span[aria-hidden="true"]:not(.absolute),
+  .title-stats[data-streak="true"] [data-testid="title-guide-btn"] span { display: none; }
+  .title-stats { column-gap: 8px; }
+  .title-stats[data-streak="true"] { column-gap: 4px; }
 }
 @media (max-width: 375px) {
-  .title-stats [data-testid="title-guide-btn"] span { display: none; }
+  .title-stats [data-testid="title-guide-btn"] span,
+  .title-stats[data-streak="true"] .title-shop-word { display: none; }
   .title-mode small { font-size: 10px; }
   .title-nav > button { gap: 2px; }
+}
+
+@media (max-width: 345px) {
+  .title-stats .title-shop-word { display: none; }
+  .title-stats { column-gap: 4px; }
+  .title-stats[data-streak="true"] { column-gap: 2px; }
+  .title-stats[data-streak="true"] button { min-width: 28px; padding-inline: 4px; }
 }
 
 /* Short landscape screens keep the level button beside the logo. */

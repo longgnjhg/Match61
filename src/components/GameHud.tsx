@@ -918,8 +918,8 @@ const GameHudBase: React.FC<GameHudProps> = ({
                   data-testid="hud-boss-hp-text"
                   className="pointer-events-none absolute inset-0 flex items-center justify-center whitespace-nowrap text-[10px] font-black text-white tabular-nums [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]"
                 >
-                  <span className="sm:hidden">{bossHp.toLocaleString()}</span>
-                  <span className="hidden sm:inline">
+                  <span className="hud-boss-hp-short sm:hidden">{bossHp.toLocaleString()}</span>
+                  <span className="hud-boss-hp-long hidden sm:inline">
                     {bossHp.toLocaleString()} / {bossMaxHp.toLocaleString()} HP
                   </span>
                 </span>
@@ -1035,7 +1035,7 @@ const GameHudBase: React.FC<GameHudProps> = ({
                     e.currentTarget.blur();
                     onShuffleZenBoard();
                   }}
-                  className="min-h-8 rounded-xl border border-teal-200/75 bg-teal-500/25 px-1.5 py-1 sm:px-2 text-[10px] sm:text-[11px] font-extrabold text-teal-50 transition-colors hover:bg-teal-500/45 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-200 whitespace-nowrap"
+                  className="min-h-9 max-sm:min-h-10 min-w-10 rounded-xl border border-teal-200/75 bg-teal-500/25 px-1.5 py-1 sm:px-2 text-[10px] sm:text-[11px] font-extrabold text-teal-50 transition-colors hover:bg-teal-500/45 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-200 whitespace-nowrap"
                 >
                   Shuffle
                 </button>
@@ -1045,7 +1045,7 @@ const GameHudBase: React.FC<GameHudProps> = ({
                   type="button"
                   data-testid="hud-zen-finish-btn"
                   onClick={onFinishZenSession}
-                  className="min-h-8 rounded-xl border border-emerald-200/80 bg-emerald-500/30 px-1.5 py-1 sm:px-2.5 text-[10px] sm:text-[11px] font-extrabold text-white transition-colors hover:bg-emerald-500/45 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200 whitespace-nowrap"
+                  className="min-h-9 max-sm:min-h-10 min-w-10 rounded-xl border border-emerald-200/80 bg-emerald-500/30 px-1.5 py-1 sm:px-2.5 text-[10px] sm:text-[11px] font-extrabold text-white transition-colors hover:bg-emerald-500/45 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200 whitespace-nowrap"
                 >
                   Finish
                 </button>

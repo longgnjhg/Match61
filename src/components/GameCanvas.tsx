@@ -144,7 +144,7 @@ import type { ComebackSpecial } from '../game/comeback';
 import { WIN_WAVE_SECONDS } from '../game/winWave';
 import { isNearMiss, summarizeGoals, type GoalResult } from '../game/runSummary';
 import { colToStereoPan, soundEngine } from '../game/sound';
-import { preloadSpells } from '../game/spells';
+import { preloadSpells, spellsReady } from '../game/spells';
 import { getSpriteLoadVersion, preloadCoreSprites } from '../game/spriteAtlas';
 import {
   findHighlightCellsForStep,
@@ -420,6 +420,9 @@ function buildSpecialImplosionMap(
   }
   return map;
 }
+
+/** The title slows down once it has been left alone this long. */
+const TITLE_CALM_MS = 10_000;
 
 export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
   function GameCanvas(
@@ -2585,7 +2588,14 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
 
     const levelKey = `${level.id}|${level.sugarMode ?? ''}|${level.dailyDateKey ?? ''}|${level.customLevelId ?? ''}|${level.isRushMode ? level.name : ''}|${level.moves}|${level.layout.join('/')}`;
     // Paint the blast sprites ahead of time, so the first one does not stutter
-    useEffect(() => warmSkyVfx(Object.values(CANDY_PALETTE)), []);
+    const plainBlasts = graphicsSettings.particleLevel === 'off';
+    useEffect(
+      () => warmSkyVfx(
+        Object.values(CANDY_PALETTE),
+        !plainBlasts && spellsReady() && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+      ),
+      [plainBlasts],
+    );
 
     useEffect(() => {
       resetSimulation(level);
@@ -2937,7 +2947,10 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
           (row, col) => Boolean(s.grid[row]?.[col]?.active),
         );
 
+      let titleSince = 0;
+      let lastInputAt = 0;
       const onPointerDown = (e: PointerEvent) => {
+        lastInputAt = performance.now();
         if (propsRef.current.modalOpen) return;
         if (e.isPrimary === false && s.dragStart) return;
         syncViewportIfChanged();
@@ -3211,6 +3224,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
       };
 
       const onPointerMove = (e: PointerEvent) => {
+        lastInputAt = performance.now();
         if (propsRef.current.shellState === 'title') {
           s.titlePointer = { x: e.clientX - canvasRectLeft, y: e.clientY - canvasRectTop };
           return;
@@ -3923,15 +3937,12 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
 
       /** Whether the last frame asked for the next one at once, so the gap shows the real speed. */
       let fullSpeed = false;
-      const scheduleNext = (frameMs: number, isResting: boolean) => {
+      /** `calm`: only a hint or the title's drifting candies move, so half the frames save battery. */
+      const scheduleNext = (frameMs: number, isResting: boolean, calm = false) => {
         if (disposed) return;
-        const delayMs = computeSmartFrameDelayMs(
-          frameMs,
-          propsRef.current.graphicsSettings.targetFps,
-          isResting,
-          propsRef.current.modalOpen,
-        );
-        fullSpeed = !isResting && !propsRef.current.modalOpen && propsRef.current.graphicsSettings.targetFps === 60;
+        const targetFps = calm ? 30 : propsRef.current.graphicsSettings.targetFps;
+        const delayMs = computeSmartFrameDelayMs(frameMs, targetFps, isResting, propsRef.current.modalOpen);
+        fullSpeed = !isResting && !propsRef.current.modalOpen && targetFps === 60;
         if (delayMs > 0) {
           timerId = window.setTimeout(() => {
             timerId = 0;
@@ -4043,9 +4054,15 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
           }
           renderPostProcessingPass(ctx, s.viewportW, s.viewportH, s.vfx, curTheme);
           const titleFrameMs = performance.now() - frameStart;
-          scheduleNext(titleFrameMs, !s.vfx.ambientEffectsEnabled && !hasTitleVfx);
+          titleSince ||= now;
+          scheduleNext(
+            titleFrameMs,
+            !s.vfx.ambientEffectsEnabled && !hasTitleVfx,
+            now - Math.max(titleSince, lastInputAt) > TITLE_CALM_MS,
+          );
           return;
         }
+        titleSince = 0;
 
         if (state === 'paused' || propsRef.current.modalOpen) {
           if (lastRenderedSignature !== renderSig) {
@@ -5990,7 +6007,7 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
             flyerLayerDirty = false;
           }
         }
-        const isResting =
+        const isQuiet =
           !curLevel.isRushMode &&
           !(curLevel.sugarMode === 'duel' && s.duelTurn === 'bot') &&
           !propsRef.current.autoPlay &&
@@ -5999,11 +6016,10 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(
           !anyBlastMotion &&
           !anyEntryAnim &&
           !anyRotMotion &&
-          !s.hint &&
           !s.selected &&
           !tutorialHighlight && !targetGuide &&
           !s.vfx.hasActiveAnimation();
-        scheduleNext(performance.now() - frameStart, isResting);
+        scheduleNext(performance.now() - frameStart, isQuiet && !s.hint, isQuiet);
       };
 
       rafId = requestAnimationFrame(tick);
