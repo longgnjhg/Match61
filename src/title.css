@@ -40,7 +40,15 @@
   filter: drop-shadow(0 6px 0 #73206480) drop-shadow(0 13px 8px #86246657);
 }
 .title-logo > svg { display: block; width: 100%; }
-.title-emblem .title-mascot { width: 72px; height: 72px; }
+@media (min-width: 736px) {
+  .title-emblem .title-mascot { width: clamp(68px, 12svh, 112px); height: auto; aspect-ratio: 1; }
+  .title-mascot > span {
+    border-color: #fff7be;
+    box-shadow: inset 0 4px 3px #fff9, inset 0 -6px 5px #96248b38,
+      0 0 0 2px #e3922e, 0 5px 0 #ae5067, 0 12px 18px #7733724d;
+  }
+  .title-mascot img { scale: 1.14; filter: drop-shadow(0 3px 2px #79265955); }
+}
 .title-play, .title-mode {
   position: relative;
   display: flex;
@@ -120,7 +128,24 @@
 }
 .title-nav > button > :is(img,svg) { width: 32px; height: 32px; }
 .title-lobby[data-theme="classic"] .title-nav > button:not([data-testid]) {
-  background: linear-gradient(#fff, #fff6fe);
+  background: linear-gradient(#fff 20%, #fff5ff 60%, #ecd5ff);
+  color: #562285;
+}
+.title-lobby[data-theme="classic"] .title-nav {
+  position: relative;
+}
+.title-lobby[data-theme="classic"] .title-nav::before {
+  content: "";
+  position: absolute;
+  inset: -7px -6px -9px;
+  border: 2px solid #fff1a6;
+  border-radius: 23px;
+  background: linear-gradient(120deg, #8634bb, #4a238f 55%, #514dc3);
+  box-shadow: inset 0 2px 2px #ffffff80, 0 1px 0 1px #bd722b, 0 5px 0 #813567, 0 10px 18px #65255c45;
+  pointer-events: none;
+}
+.title-lobby[data-theme="classic"] .title-nav > button {
+  box-shadow: inset 0 -3px 1px #a655ca2e, 0 3px 0 #30126280;
 }
 .title-lobby[data-theme="classic"] .title-keys {
   padding: 4px 12px;

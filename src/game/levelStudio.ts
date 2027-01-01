@@ -303,7 +303,30 @@ export const STUDIO_BRUSHES: StudioBrushSpec[] = [
   },
 ];
 
+export const FEATURED_STUDIO_TEMPLATE: StudioTemplate = {
+  id: 'peppermint-wings',
+  name: 'Peppermint Wings',
+  tagline: 'Break the peppermints to release striped candies. Use them to clear the jam on both wings.',
+  world: 'lotus-honey',
+  moves: 18,
+  colorCount: 5,
+  bonusColor: null,
+  bonusColorTarget: 20,
+  layout: [
+    '..     ..',
+    '...   ...',
+    '.JJ...JJ.',
+    '.JJ1.1JJ.',
+    ' ..Y2Y.. ',
+    '  .1.1.  ',
+    ' .JJ.JJ. ',
+    ' .JJ.JJ. ',
+    ' ..   .. ',
+  ],
+};
+
 export const STUDIO_TEMPLATES: StudioTemplate[] = [
+  FEATURED_STUDIO_TEMPLATE,
   {
     id: 'castle-fortress',
     name: 'Castle Fortress',

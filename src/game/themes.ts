@@ -41,6 +41,10 @@ export interface VisualThemeSpec {
   modalSecondaryBtnClass: string;
 }
 
+const classicFrame =
+  'border-[#fff1a6] bg-gradient-to-r from-[#480972]/70 via-[#260961]/70 to-[#112671]/70 ' +
+  'shadow-[inset_0_2px_1px_#ffffff59,inset_0_-4px_0_#26095655,0_0_0_1px_#ad5c23,0_4px_0_#793464,0_9px_18px_#32106047]';
+
 export const VISUAL_THEMES: VisualThemeSpec[] = [
   {
     id: 'neon-pulse',
@@ -242,10 +246,8 @@ export const VISUAL_THEMES: VisualThemeSpec[] = [
     swatchPrimary: '#c084fc',
     swatchSecondary: '#ff8cc6',
     swatchAccent: '#67e8f9',
-    hudStripClass:
-      'border-white/95 bg-gradient-to-r from-[#521077]/70 via-[#381282]/70 to-[#102f82]/70 shadow-[0_6px_0_rgba(126,34,206,0.7),0_12px_28px_rgba(126,34,206,0.28)]',
-    hudDockClass:
-      'border-white/95 bg-gradient-to-r from-[#521077]/70 via-[#381282]/70 to-[#102f82]/70 shadow-[0_6px_0_rgba(126,34,206,0.7),0_14px_30px_rgba(126,34,206,0.34)]',
+    hudStripClass: classicFrame,
+    hudDockClass: classicFrame,
     hudScoreTextClass: 'text-white [text-shadow:0_1.5px_2px_rgba(88,28,135,0.72)]',
     hudSubTextClass: 'text-purple-50',
     hudTrackBgClass: 'bg-[#581c87]/45',

@@ -22,7 +22,12 @@ import {
   LEVEL_CHAPTERS,
   LEVELS,
 } from '../game/levels';
-import type { CustomLevelDraft } from '../game/levelStudio';
+import {
+  buildCustomLevelConfig,
+  createDraftFromTemplate,
+  FEATURED_STUDIO_TEMPLATE,
+  type CustomLevelDraft,
+} from '../game/levelStudio';
 import { STAR_CHESTS, type StarChestMilestone } from '../game/rewards';
 import { RUSH_ARENAS } from '../game/rushMode';
 import { soundEngine } from '../game/sound';
@@ -58,6 +63,9 @@ import { PopupShell } from './PopupShell';
 
 /** Endless levels listed at a time. Someone deep into endless mode has thousands. */
 const ENDLESS_PAGE = 24;
+
+// Preview the same board the Workshop builds, without allocating a player's draft ID.
+const featuredBoard = buildCustomLevelConfig({ ...FEATURED_STUDIO_TEMPLATE, updatedAt: 0 });
 
 type LevelMapFilter = 'all' | 'unlocked' | 'needs-3star' | 'challenge';
 type LevelMapLayout = 'path' | 'grid';
@@ -1523,6 +1531,39 @@ export const LevelMapModal: React.FC<LevelMapModalProps> = ({
 
       {/* Special Modes: Daily Blitz, Endless Sugar Rush & Candy Workshop */}
       <div data-chapter-anchor="special-modes" className="space-y-3.5 sm:space-y-4">
+        {onPlayCustomLevel && (
+          <section
+            aria-label="Featured puzzle"
+            className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2.5 rounded-2xl border-2 border-amber-200 bg-gradient-to-br from-[#642075] via-[#411957] to-[#8a2855] p-3.5 text-white shadow-lg sm:grid-cols-[auto_1fr_auto] sm:p-4"
+          >
+            <MiniBoardSilhouette level={featuredBoard} unlocked size="md" />
+            <div>
+              <p className="text-[11px] font-extrabold uppercase tracking-wide text-amber-200">
+                Featured puzzle · {featuredBoard.moves} moves
+              </p>
+              <h3 className="font-display text-xl font-bold">{featuredBoard.name}</h3>
+              <div className="mt-1 flex flex-wrap gap-1.5">
+                {featuredBoard.objectives.map((obj) => (
+                  <span key={obj.id} className="inline-flex items-center gap-1 rounded-lg bg-black/30 px-1.5 py-1 text-xs font-bold">
+                    <ObjectiveIcon kind={obj.kind} className="h-4 w-4" />
+                    <span className="sr-only">{obj.label}</span>
+                    ×{obj.target}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <p className="col-span-2 text-xs font-medium text-pink-100">{FEATURED_STUDIO_TEMPLATE.tagline}</p>
+            <button
+              type="button"
+              aria-label={`Play ${featuredBoard.name}`}
+              onClick={() => onPlayCustomLevel(createDraftFromTemplate(FEATURED_STUDIO_TEMPLATE))}
+              className="candy-btn-green col-span-2 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-2xl px-5 py-2 font-display text-base font-bold sm:col-span-1 sm:col-start-3 sm:row-span-2 sm:row-start-1"
+            >
+              <PlayGemIcon className="h-5 w-5" />
+              Play
+            </button>
+          </section>
+        )}
         {/* Today's Daily Blitz Challenge */}
         <section
           aria-label="Daily Blitz Challenge"

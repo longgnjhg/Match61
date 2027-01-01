@@ -20,7 +20,6 @@ import {
 import {
   clearLayoutObstacles,
   createDraftFromTemplate,
-  createStudioDraftId,
   decodeCustomLevelCode,
   encodeCustomLevelCode,
   fillEntireLayout,
@@ -271,7 +270,8 @@ export const LevelStudioModal: React.FC<LevelStudioModalProps> = ({
     if (!tpl) return;
     soundEngine.playClick();
     pushUndoSnapshot(draft.layout);
-    setDraft(createDraftFromTemplate(tpl, draft.id));
+    // Playtest saves automatically. A starter must not replace the player's last saved board.
+    setDraft(createDraftFromTemplate(tpl));
     flashBanner('ok', `Loaded "${tpl.name}" template.`);
   };
 
@@ -1140,7 +1140,7 @@ export const LevelStudioModal: React.FC<LevelStudioModalProps> = ({
                   type="button"
                   onClick={() => {
                     soundEngine.playClick();
-                    setDraft(createDraftFromTemplate(STUDIO_TEMPLATES[0], createStudioDraftId()));
+                    setDraft(createDraftFromTemplate(STUDIO_TEMPLATES.find((tpl) => tpl.id === 'classic-sandbox')));
                     setActiveTab('designer');
                   }}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-fuchsia-600 px-3 min-h-[38px] py-1.5 font-display text-xs font-bold text-white shadow hover:bg-fuchsia-500"

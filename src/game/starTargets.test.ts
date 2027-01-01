@@ -20,7 +20,9 @@ import {
   type ResolutionResult,
 } from './engine';
 import { getLevelById } from './levels';
+import { buildCustomLevelConfig, createDraftFromTemplate, STUDIO_TEMPLATES } from './levelStudio';
 import { getCustomLevelStarThresholds } from './starTargets';
+import type { LevelConfig } from './types';
 
 function seededRandom(seed: number): () => number {
   let a = seed;
@@ -33,8 +35,7 @@ function seededRandom(seed: number): () => number {
 }
 
 /** Plays one level the way Auto does and returns its stars, or null for a loss. */
-function autoPlayStars(levelId: number, seed: number): number | null {
-  const level = getLevelById(levelId);
+function autoPlayStars(level: LevelConfig, seed: number): number | null {
   const rng = seededRandom(seed);
   const grid = createBoard(level, rng);
   const progress: Record<string, number> = {};
@@ -99,7 +100,7 @@ test('every level has rounded, rising star targets', () => {
 test('3 stars takes a good run: reachable, but not handed out for every win', () => {
   // If this fails after a scoring or level change, the targets in starTargets.ts need re-measuring.
   const stars = [2, 12, 22, 40, 60, 75, 110, 170, 230, 340].flatMap((id) =>
-    Array.from({ length: 12 }, (_, game) => autoPlayStars(id, id * 1000 + game)),
+    Array.from({ length: 12 }, (_, game) => autoPlayStars(getLevelById(id), id * 1000 + game)),
   );
   const wins = stars.filter((s) => s !== null);
   const share = (min: number) => wins.filter((s) => s >= min).length / wins.length;
@@ -112,9 +113,23 @@ test('levels that used to be walls can be won without boosters', () => {
   // Careful play won 0-50% of these before move budgets came from simulated games. Budgets are
   // tight on purpose now (moveBudgets.ts), but no level may become a wall again.
   for (const id of [9, 29, 30, 38, 44, 65, 86, 121, 145, 186, 361]) {
-    const wins = Array.from({ length: 40 }, (_, game) => autoPlayStars(id, id * 1000 + game)).filter((s) => s !== null);
+    const wins = Array.from({ length: 40 }, (_, game) => autoPlayStars(getLevelById(id), id * 1000 + game)).filter((s) => s !== null);
     assert.ok(wins.length >= 16, `level ${id}: ${wins.length} of 40 won`);
   }
+});
+
+test('Peppermint Wings can be cleared within its move limit without boosters', () => {
+  const template = STUDIO_TEMPLATES.find((tpl) => tpl.id === 'peppermint-wings');
+  assert.ok(template);
+  const level = buildCustomLevelConfig(createDraftFromTemplate(template));
+  assert.deepEqual(Object.fromEntries(level.objectives.map((obj) => [obj.id, obj.target])), {
+    'custom-jam': 16,
+    'custom-icing': 5,
+    'custom-peppermint': 2,
+  });
+  const wins = Array.from({ length: 20 }, (_, game) => autoPlayStars(level, 56700 + game))
+    .filter((stars) => stars !== null);
+  assert.ok(wins.length >= 13, `Peppermint Wings: ${wins.length} of 20 won`);
 });
 
 test('Daily star targets follow the board of the day', () => {
