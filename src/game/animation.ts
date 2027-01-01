@@ -5398,39 +5398,6 @@ export function computeCrystalIceShimmer(
   };
 }
 
-export interface CrystalIceOverlayState {
-  layers: 1 | 2;
-  /** Translucent center pane tint alpha — kept low so candy colors behind stay vivid. */
-  centerTintAlpha: number;
-  /** Edge sapphire pane tint alpha around tile perimeter. */
-  edgeTintAlpha: number;
-  /** Perimeter beveled facet opacity. */
-  bevelOpacity: number;
-  /** Corner glacier prism opacity. */
-  prismOpacity: number;
-  /** Diagonal glass specular streak alpha. */
-  streakAlpha: number;
-  /** Outer high-contrast rim width factor relative to tile size. */
-  rimWidthFactor: number;
-}
-
-/**
- * Computes optical transparency and facet contrast for Crystal Ice rendered above candies,
- * ensuring the crystalline glass shell reads clearly in front while items behind stay sharp.
- */
-export function computeCrystalIceOverlayState(layersRaw = 1): CrystalIceOverlayState {
-  const isThick = Number.isFinite(layersRaw) && layersRaw >= 2;
-  return {
-    layers: isThick ? 2 : 1,
-    centerTintAlpha: isThick ? 0.14 : 0.08,
-    edgeTintAlpha: isThick ? 0.56 : 0.36,
-    bevelOpacity: isThick ? 0.86 : 0.64,
-    prismOpacity: isThick ? 0.78 : 0.56,
-    streakAlpha: isThick ? 0.24 : 0.16,
-    rimWidthFactor: isThick ? 0.044 : 0.034,
-  };
-}
-
 export interface ChocolateGanacheSheenState {
   glossShift: number;
   glossAlpha: number;
@@ -6437,56 +6404,6 @@ export function computeObstacleHitImpact(
   };
 }
 
-export interface ObstacleLayerBadgeState {
-  showBadge: boolean;
-  badgeCount: number;
-  isDamagedCracked: boolean;
-  glintPhase: number;
-  pulseScale: number;
-  shimmerAlpha: number;
-}
-
-/**
- * Pure non-hue-only multi-layer HP crest & damaged-state telemetry for obstacles:
- * - layers >= 2 shows a crisp faceted corner crest (`2` / `3`) with subtle periodic jewel sheen
- * - multi-layer obstacles damaged down to `layers === 1` report `isDamagedCracked: true`
- */
-export function computeObstacleLayerBadgeState(
-  layersRaw: number,
-  maxLayersRaw: number,
-  timeSecRaw = 0,
-  seedRaw = 0,
-): ObstacleLayerBadgeState {
-  const layers = Number.isFinite(layersRaw) ? Math.max(0, Math.round(layersRaw)) : 0;
-  const maxLayers = Number.isFinite(maxLayersRaw)
-    ? Math.max(layers, Math.round(maxLayersRaw))
-    : Math.max(1, layers);
-  const t = Number.isFinite(timeSecRaw) ? timeSecRaw : 0;
-  const seed = Number.isFinite(seedRaw) ? seedRaw : 0;
-
-  const showBadge = layers >= 2;
-  const badgeCount = showBadge ? Math.min(3, layers) : 0;
-  const isDamagedCracked = maxLayers >= 2 && layers === 1;
-
-  // Periodic gentle jewel sheen sweep across armored multi-layer crests
-  const cycle = (((t * 0.42 + seed * 0.19) % 1) + 1) % 1;
-  const glintWindow = cycle < 0.28 ? cycle / 0.28 : 0;
-  const shimmerAlpha = showBadge
-    ? Math.max(0, Math.min(0.85, Math.sin(glintWindow * Math.PI) * 0.78))
-    : 0;
-  const breath = 0.5 + 0.5 * Math.sin(t * 2.8 + seed * 1.1);
-  const pulseScale = showBadge ? 0.985 + breath * 0.045 : 1;
-
-  return {
-    showBadge,
-    badgeCount,
-    isDamagedCracked,
-    glintPhase: glintWindow,
-    pulseScale,
-    shimmerAlpha,
-  };
-}
-
 export interface ObstacleHoverTargetState {
   rimAlpha: number;
   bracketInsetRatio: number;
@@ -6916,41 +6833,6 @@ export function computeObstacleProximityThreat(
     rotRad: Math.sin(t * (freq * 0.7) + seed * 0.7) * 0.024 * amp,
     rimAlpha: Math.min(0.92, (isCombo ? 0.58 : isDirectHit ? 0.48 : 0.36) + pulse * 0.28),
     rimColor: isCombo ? '#f472b6' : isDirectHit ? '#fde047' : '#fb923c',
-  };
-}
-
-export interface ObstacleDamagedGlintState {
-  active: boolean;
-  crackAlpha: number;
-  glintPhase: number;
-  stressPulse: number;
-}
-
-/**
- * Subtle persistent stress-hairline glint for partially damaged multi-layer obstacles
- * so players immediately distinguish weakened armor from full-HP blocks.
- */
-export function computeObstacleDamagedGlint(
-  remainingLayersRaw: number,
-  maxLayersRaw: number,
-  timeSecRaw: number,
-  seedRaw = 0,
-): ObstacleDamagedGlintState {
-  const remaining = Number.isFinite(remainingLayersRaw) ? Math.floor(remainingLayersRaw) : 0;
-  const maxLayers = Number.isFinite(maxLayersRaw) ? Math.floor(maxLayersRaw) : 1;
-  const t = Number.isFinite(timeSecRaw) ? timeSecRaw : 0;
-  const seed = Number.isFinite(seedRaw) ? seedRaw : 0;
-  if (remaining < 1 || maxLayers < 2 || remaining >= maxLayers) {
-    return { active: false, crackAlpha: 0, glintPhase: 0, stressPulse: 0 };
-  }
-  const damageRatio = Math.max(0.25, Math.min(1, (maxLayers - remaining) / Math.max(1, maxLayers - 1)));
-  const pulse = 0.5 + 0.5 * Math.sin(t * 3.4 + seed);
-  const glintPhase = (((t * 0.52 + seed * 0.17) % 1) + 1) % 1;
-  return {
-    active: true,
-    crackAlpha: Math.min(0.75, 0.26 + damageRatio * 0.32 + pulse * 0.12),
-    glintPhase,
-    stressPulse: pulse,
   };
 }
 

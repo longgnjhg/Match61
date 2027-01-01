@@ -1761,9 +1761,24 @@ function clearCellsWithChain(
     }
   };
 
+  /** Nougat is one slab: where a piece breaks out, each piece touching it cracks. */
+  const crackNougatAround = (r: number, c: number) => {
+    for (const [dr, dc] of SPLASH_DIRS) {
+      if (grid[r + dr]?.[c + dc]?.obstacle.nougat > 0) enqueue(r + dr, c + dc);
+    }
+  };
+
   /** Rock Candy bursts into shards that hit the four squares around it. */
   const shatterAround = (r: number, c: number) => {
     for (const [dr, dc] of SPLASH_DIRS) enqueue(r + dr, c + dc);
+  };
+
+  /** What a blocker does on its last hit. */
+  const rewardBroken = (obstacle: ObstacleType, r: number, c: number) => {
+    leaveBlockerCandy(grid, r, c, obstacle, rng);
+    if (obstacle === 'nougat') crackNougatAround(r, c);
+    if (BLOCKER_REWARDS[obstacle] === 'shatter') shatterAround(r, c);
+    if (BLOCKER_REWARDS[obstacle] === 'fever') bonusFever += TRUFFLE_FEVER;
   };
 
   while (queue.length > 0) {
@@ -1791,9 +1806,7 @@ function clearCellsWithChain(
       });
       if (cell.obstacle[solidFrost] === 0) {
         recordObjective(objectives, progress, objectiveDelta, effects, solidFrost, row, col);
-        leaveBlockerCandy(grid, row, col, solidFrost, rng);
-        if (BLOCKER_REWARDS[solidFrost] === 'shatter') shatterAround(row, col);
-        if (BLOCKER_REWARDS[solidFrost] === 'fever') bonusFever += TRUFFLE_FEVER;
+        rewardBroken(solidFrost, row, col);
       }
       continue;
     }
@@ -1859,9 +1872,7 @@ function clearCellsWithChain(
               });
               if (nCell.obstacle[targetObs] === 0) {
                 recordObjective(objectives, progress, objectiveDelta, effects, targetObs, nr, nc);
-                leaveBlockerCandy(grid, nr, nc, targetObs, rng);
-                if (BLOCKER_REWARDS[targetObs] === 'shatter') shatterAround(nr, nc);
-                if (BLOCKER_REWARDS[targetObs] === 'fever') bonusFever += TRUFFLE_FEVER;
+                rewardBroken(targetObs, nr, nc);
               }
             }
           }

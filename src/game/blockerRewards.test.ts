@@ -52,6 +52,20 @@ test('a Gold Truffle charges Fever when it breaks', () => {
   assert.equal(boardWith('truffle').fever(), boardWith('nougat').fever() + 8);
 });
 
+test('a broken piece of nougat cracks the nougat touching it, and nothing else', () => {
+  const { grid, hit } = boardWith('nougat');
+  for (const [row, col, obstacle] of [[1, 0, 'nougat'], [2, 1, 'nougat'], [1, 2, 'icing'], [2, 0, 'nougat']] as const) {
+    grid[row][col].candy = null;
+    grid[row][col].obstacle[obstacle] = 3;
+  }
+  // The match above the row reaches its blockers once. Only the square below is out of its reach.
+  hit();
+  assert.equal(grid[1][1].obstacle.nougat, 0);
+  assert.equal(grid[2][1].obstacle.nougat, 2, 'the piece below cracks');
+  assert.equal(grid[2][0].obstacle.nougat, 3, 'but not the one behind it');
+  assert.equal(grid[1][2].obstacle.icing, 2, 'the frosting beside took only the hit from the match');
+});
+
 test('other blockers leave an empty square', () => {
   const { grid, hit } = boardWith('nougat');
   hit();

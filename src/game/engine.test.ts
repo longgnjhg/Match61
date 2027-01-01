@@ -2133,11 +2133,7 @@ test('beginner Level 1 (9x7 Match-3), Level 6 (Combo Spark Lab), and Level 20 (G
   assert.equal(lv19.cols, 8);
   assert.equal(lv19.portals?.length, 2);
   const g19 = createBoard(lv19, rng);
-  assert.equal(countDropTargetsOnBoard(g19), 3);
-  assert.equal(countRemainingObstacles(g19).cage, 4);
-  assert.equal(countRemainingObstacles(g19).glaze, 9);
-  assert.equal(countRemainingObstacles(g19).nougat, 2);
-  assert.equal(countRemainingObstacles(g19).meringue, 2);
+  assert.equal(countRemainingObstacles(g19).glaze, lv19.objectives[0].target);
 
   const lv20 = getLevelById(20);
   assert.equal(lv20.rows, 10);
@@ -2145,8 +2141,7 @@ test('beginner Level 1 (9x7 Match-3), Level 6 (Combo Spark Lab), and Level 20 (G
   assert.deepEqual(lv20.exitCols, [0, 1, 2, 3, 4, 5, 6, 7]);
   const g20 = createBoard(lv20, rng);
   assert.equal(countDropTargetsOnBoard(g20), 4);
-  assert.equal(countRemainingObstacles(g20).meringue, 4);
-  assert.equal(countRemainingObstacles(g20).crystal, 4);
+  assert.equal(countRemainingObstacles(g20).icing, 6);
   assert.equal(countRemainingObstacles(g20).ice, 4);
   assert.equal(g20[3][3].candy?.special, 'none');
   assert.equal(g20[3][4].candy?.special, 'none');
@@ -4236,7 +4231,7 @@ test('milestone levels (5..100 handcrafted and 105..200 auto-generated) feature 
   assert.equal(lv10.objectives.find((o) => o.kind.type === 'ice')?.target, 4);
 
   const lv15 = getLevelById(15);
-  assert.equal(lv15.objectives.find((o) => o.id === 'nougat')?.target, 4);
+  assert.equal(lv15.objectives.find((o) => o.id === 'nougat')?.target, 14);
   assert.ok((lv15.objectives.find((o) => o.id === 'soda')?.target ?? 0) >= 8);
 
   const castleTpl = STUDIO_TEMPLATES.find((t) => t.id === 'castle-fortress');
@@ -4278,7 +4273,7 @@ test('milestone levels (5..100 handcrafted and 105..200 auto-generated) feature 
 
   // Every Boss and Hard level in Lv 1–100 has its own unique architectural silhouette,
   // zero voids sit underneath Gummi Dragon columns across Lv 1–200, and no handcrafted board is choked (>45% solid)
-  const SOLID_CHARS = new Set(['1', '2', '3', 'N', 'E', 'C', 'S']);
+  const SOLID_CHARS = new Set('123NETYkc');
   const bossMasks = new Set<string>();
   const hardMasks = new Set<string>();
   for (let id = 1; id <= 200; id++) {

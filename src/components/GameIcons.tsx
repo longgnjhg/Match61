@@ -8,9 +8,6 @@ import type { BoosterId, CandyColor, LevelObjective } from '../game/types';
 import { ObstacleIcon } from './ObstacleIcons';
 export {
   ObstacleIcon,
-  OBSTACLE_ICON_STYLE_META,
-  type ObstacleIconStyleMeta,
-  type ObstacleSilhouetteKind,
 } from './ObstacleIcons';
 
 function useSvgIds(prefix: string) {

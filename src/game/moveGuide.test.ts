@@ -14,7 +14,7 @@ function seededRandom(seed: number) {
 
 test('each opening works across random fills and makes progress without forcing a move', () => {
   for (const [id, special, objective] of [
-    [7, 'striped-v', 'glaze'], [8, 'fish', 'jam'], [9, 'color-bomb', 'soda'], [10, 'wrapped', 'ice'],
+    [7, 'striped-v', 'ice'], [8, 'fish', 'jam'], [9, 'color-bomb', 'jam'], [10, 'wrapped', 'ice'],
   ] as const) {
     const level = getLevelById(id);
     const { from, to } = level.openingMove!;

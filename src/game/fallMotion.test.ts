@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { findSmartBestMove } from './bot';
-import { applyGravityAndRefill, createBoard, findMatches, resolveMatches } from './engine';
+import { applyGravityAndRefill, createBoard, findMatches, isSolidBarrier, resolveMatches } from './engine';
 import { fallLength, FallPlan, fallPose, type FallPose } from './fallMotion';
 import { getLevelById } from './levels';
 import type { GridCell } from './types';
@@ -53,11 +53,7 @@ test('falling candies go around blockers, never overlap and always arrive', () =
         if (nodes.some((node, i) => i > 0 && !node.warp && node.x !== nodes[i - 1].x)) slides++;
         if (nodes.some((node) => node.warp)) warps++;
         for (const { x, y } of nodes) {
-          const passed = grid[y]?.[x];
-          assert.ok(
-            !passed?.active || passed.candy || !Object.values(passed.obstacle).some((layers) => layers > 0),
-            `level ${levelId}: a route crosses the blocker at ${y},${x}`,
-          );
+          assert.ok(!isSolidBarrier(grid[y]?.[x]), `level ${levelId}: a route crosses the blocker at ${y},${x}`);
         }
       }
       let seconds = 0;

@@ -2077,44 +2077,44 @@ const OBSTACLE_GUIDE_INFO: Record<
 > = {
   icing: {
     hp: '1–3 HP',
-    hint: 'Solid swirl frosting — blocks swaps & falls. Match adjacent or blast with specials to melt layer by layer!',
+    hint: 'A frosted cake that fills its square. Every hit from a match beside it or a blast takes off one layer.',
   },
   nougat: {
     hp: '2 HP',
-    hint: 'Solid berry-pistachio nougat brick — chip away both sturdy layers with adjacent matches or lasers.',
+    hint: 'Nougat comes in walls. When a piece breaks, it cracks every piece touching it, so one breach can bring down the lot!',
   },
   meringue: {
     hp: '3 HP',
-    hint: 'Takes 3 hits. The last hit leaves a Swedish Fish that swims to one of your goals!',
+    hint: 'Takes 3 hits and opens a little each time. The last hit leaves the Swedish Fish inside, which swims to one of your goals!',
   },
   cage: {
     hp: '1 HP',
     hint: 'Locks a candy or Gummi Dragon in place. Match with the trapped candy, match adjacent to a caged dragon, or blast it free!',
   },
-  ice: { hp: '1–2 HP', hint: 'Clear candies inside crystal ice (2 layers shine bright)' },
-  chocolate: { hp: '1 HP', hint: 'Match adjacent or on chocolate truffle squares' },
-  jam: { hp: '1 HP', hint: 'Match candies over ruby berry jam pools' },
-  bubblegum: { hp: '1 HP', hint: 'Pop glossy pink gum bubbles by matching inside' },
-  soda: { hp: '1 HP', hint: 'Match over fizzy cyan gel to pop the bubbles' },
+  ice: { hp: '1–2 HP', hint: 'Match the candy inside. Ice with a cap of snow takes 2 hits; cracked ice takes one.' },
+  chocolate: { hp: '1 HP', hint: 'Match on top of it. If a turn melts none, the chocolate spreads to another square!' },
+  jam: { hp: '1 HP', hint: 'Match on top of it to clean the square. Each one adds to your Fever meter.' },
+  bubblegum: { hp: '1 HP', hint: 'Match the candy inside the bubble, or right beside it, to pop it.' },
+  soda: { hp: '1 HP', hint: 'Match on top of it. The fizz splashes a blocker beside it for an extra hit!' },
   truffle: {
     hp: '2 HP',
-    hint: 'Takes 2 hits: the first cracks the foil dome, the second breaks it and charges your Fever meter!',
+    hint: 'Takes 2 hits: the first tears off the gold foil, the second breaks it and charges your Fever meter!',
   },
   peppermint: {
     hp: '3 HP',
-    hint: 'Takes 3 hits from matches beside it or blasts. The last hit leaves a Striped candy in its place!',
+    hint: 'Takes 3 hits: the wrapper, a bite, then the rest. The last hit leaves a Striped candy in its place!',
   },
   cupcake: {
     hp: '3 HP',
-    hint: 'Takes 3 hits: the cherry, the swirl, then the sponge. The last hit leaves a Wrapped candy in its place!',
+    hint: 'Takes 3 hits: the cherry, the cream, then the cake. The last hit leaves a Wrapped candy in its place!',
   },
   crystal: {
     hp: '3 HP',
-    hint: 'Takes 3 hits. On the last one it shatters, and the shards hit the 4 squares around it!',
+    hint: 'Takes 3 hits, one for each spire. On the last one it shatters, and the shards hit the 4 squares around it!',
   },
   glaze: {
     hp: '1 HP',
-    hint: 'Midnight stardust galaxy mirror-glaze — match atop the shimmering cosmos tile for a massive +6% Fever surge!',
+    hint: 'Match on top of it. Each tile you clear charges your Fever meter.',
   },
 };
 

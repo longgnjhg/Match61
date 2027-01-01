@@ -85,7 +85,6 @@ import {
   computeCascadeEnergyVisuals,
   computeCascadeSurgeState,
   computeChocolateGanacheSheen,
-  computeCrystalIceOverlayState,
   computeCrystalIceShimmer,
   computeDragAnticipation,
   computeFloatingTextBurstFlare,
@@ -112,7 +111,6 @@ import {
   computeObstacleExplosionShockShake,
   computeObstacleHitImpact,
   computeObstacleHoverTargetState,
-  computeObstacleLayerBadgeState,
   computeObstaclePreExplosionShake,
   computeParticleBounceStep,
   computeParticleSpawnStride,
@@ -171,7 +169,6 @@ import {
   computeStarUnlockFanfareSpec,
   computeSugarCrushStepSpec,
   computeWaveSurgeBurstSpec,
-  computeObstacleDamagedGlint,
   computeObstacleProximityThreat,
   computeParticleSideBounce,
   computeParticleVortexCurl,
@@ -206,7 +203,7 @@ import {
   type ParticleDensity,
   type PostProcessingMode,
 } from './graphics';
-import { OBSTACLE_CLEAR_GUIDE, OBSTACLE_META } from './levels';
+import { OBSTACLE_META } from './levels';
 import {
   FLYER_PROP_PATHS,
   getBackdropImagePath,
@@ -240,6 +237,7 @@ import {
   practicePointerPose,
 } from './practiceGuide';
 import { BLAST_JOLT_SECONDS, computeBlockShift, type BlastJolt } from './blastJolt';
+import { OBSTACLE_FULL_LAYERS, paintObstacle } from './obstacleArt';
 import { computeWinHop, WIN_WAVE_SECONDS } from './winWave';
 import { drawCandyLake, drawCandySky } from './candySky';
 import { resolveClassicBackdropScene } from './hudFormat';
@@ -11012,7 +11010,7 @@ export function renderGameFrame(
       const cell = grid[r][c];
       if (!cell.active) continue;
 
-      // Solid Multi-Layer Swirl Frosting (icing) & Falling Licorice Swirl (licorice)
+      // A blocker stands here instead of a candy
       if (!cell.candy) {
         const cellX = originX + c * cellSize;
         const cellY = originY + r * cellSize;
@@ -11029,8 +11027,6 @@ export function renderGameFrame(
         const solidFrost = getSolidFrostObstacle(cell);
         if (solidFrost) {
           const layers = cell.obstacle[solidFrost];
-          const maxLayers = OBSTACLE_CLEAR_GUIDE[solidFrost].maxLayers;
-          const dmgGlint = computeObstacleDamagedGlint(layers, maxLayers, vfx.time, r * 7.3 + c * 11.9);
           if (solidShake || solidHit || hasThreat || blastShift) {
             const scx = cellX + cellSize * 0.5;
             const scy = cellY + cellSize * 0.5;
@@ -11058,21 +11054,6 @@ export function renderGameFrame(
             }
             ctx.translate(-scx, -scy);
             drawSolidFrostBlocker(ctx, solidFrost, cellX, cellY, cellSize, layers, vfx.time);
-            if (dmgGlint.active) {
-              ctx.save();
-              ctx.globalAlpha = dmgGlint.crackAlpha * 0.65;
-              ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-              ctx.lineWidth = 1.25;
-              ctx.lineCap = 'round';
-              ctx.beginPath();
-              ctx.moveTo(cellX + cellSize * 0.26, cellY + cellSize * 0.24);
-              ctx.lineTo(cellX + cellSize * 0.48, cellY + cellSize * 0.49);
-              ctx.lineTo(cellX + cellSize * 0.72, cellY + cellSize * 0.36);
-              ctx.moveTo(cellX + cellSize * 0.48, cellY + cellSize * 0.49);
-              ctx.lineTo(cellX + cellSize * 0.6, cellY + cellSize * 0.76);
-              ctx.stroke();
-              ctx.restore();
-            }
             if (solidHit) {
               drawObstacleHitImpactOverlay(
                 ctx,
@@ -11100,38 +11081,10 @@ export function renderGameFrame(
             ctx.restore();
           } else {
             drawSolidFrostBlocker(ctx, solidFrost, cellX, cellY, cellSize, layers, vfx.time);
-            if (dmgGlint.active) {
-              ctx.save();
-              ctx.globalAlpha = dmgGlint.crackAlpha * 0.62;
-              ctx.strokeStyle = 'rgba(255, 255, 255, 0.82)';
-              ctx.lineWidth = 1.25;
-              ctx.lineCap = 'round';
-              ctx.beginPath();
-              ctx.moveTo(cellX + cellSize * 0.26, cellY + cellSize * 0.24);
-              ctx.lineTo(cellX + cellSize * 0.48, cellY + cellSize * 0.49);
-              ctx.lineTo(cellX + cellSize * 0.72, cellY + cellSize * 0.36);
-              ctx.moveTo(cellX + cellSize * 0.48, cellY + cellSize * 0.49);
-              ctx.lineTo(cellX + cellSize * 0.6, cellY + cellSize * 0.76);
-              ctx.stroke();
-              ctx.restore();
-            }
           }
         }
 
-        if (cell.obstacle.ice > 0) {
-          drawCrystalIceOverlay(ctx, cellX, cellY, cellSize, cell.obstacle.ice, vfx.time);
-          if (cell.obstacle.ice >= 2) {
-            drawUnderlayLayerCrest(
-              ctx,
-              cellX + 1,
-              cellY + 1,
-              cellSize - 2,
-              cell.obstacle,
-              vfx.time,
-              r * 11 + c * 17,
-            );
-          }
-        }
+        if (cell.obstacle.ice > 0) drawCrystalIceOverlay(ctx, cellX, cellY, cellSize, cell.obstacle.ice, vfx.time);
         if (isBlockHovered && (solidFrost !== null || cell.obstacle.ice > 0)) {
           drawObstacleTargetBrackets(ctx, cellX, cellY, cellSize, vfx.time, true);
         }
@@ -11369,7 +11322,6 @@ export function renderGameFrame(
       }
 
       const isCagedDragon = candy.special === 'drop-target' && cell.obstacle.cage > 0;
-      const lockedDragonImg = isCagedDragon ? getLoadedSprite(UI_ICON_PATHS.dropTargetLocked) : null;
 
       // Soft grounded contact shadow that responds dynamically to elevation, vertical bounce & landing squash
       if (aboveTop <= 0.1 && !isCagedDragon) {
@@ -11461,465 +11413,455 @@ export function renderGameFrame(
       const cageShake =
         isCagedDragon && hasObstacleShake ? obstacleShakeMap.get(r * 32 + c) : undefined;
       const itemShake = cageShake ?? rushShake;
-      if (isCagedDragon && lockedDragonImg) {
-        const dSize = cellSize * 0.94 * OBSTACLE_SPRITE_SCALE;
+      const baseRotation =
+        candy.rotation +
+        hintTilt +
+        dragTilt +
+        breath.tilt +
+        practiceMotion.tiltRad +
+        (wrappedShake?.rot ?? 0) +
+        (itemShake?.rot ?? 0);
+      let drawRotation = baseRotation;
+      let drawScaleY = finalScaleY;
+      if (candy.special === 'fish') {
+        const blastMotionDx =
+          Math.abs(candy.blastVx ?? 0) > 0.08
+            ? (candy.blastVx ?? 0) * 0.055
+            : (candy.blastX ?? 0);
+        const blastMotionDy =
+          Math.abs(candy.blastVy ?? 0) > 0.08
+            ? (candy.blastVy ?? 0) * 0.055
+            : (candy.blastY ?? 0);
+        const moveDx = c - candy.x + dragOffX / cellSize + blastMotionDx;
+        const moveDy = r - candy.y + dragOffY / cellSize + blastMotionDy;
+        const fishDir = computeBoardFishDirectionTransform(moveDx, moveDy, baseRotation);
+        drawRotation = fishDir.rotation;
+        if (fishDir.facingLeft) {
+          drawScaleY = -finalScaleY;
+        }
+      }
+      drawGlossyCandy(
+        ctx,
+        cx + (itemShake?.dx ?? 0),
+        cy + (itemShake?.dy ?? 0),
+        cellSize,
+        candy.color,
+        candy.special,
+        vfx.time,
+        finalScaleX,
+        drawScaleY,
+        drawRotation,
+        false,
+        undefined,
+        vfx.colorblindSymbolsEnabled,
+      );
+
+      const rim = lights.length > 0 ? rimLightAt(lights, cx, cy, cellSize) : null;
+      const lit = rim && getShatterPicture(candy);
+      if (rim && lit) {
         ctx.save();
         ctx.translate(cx + (itemShake?.dx ?? 0), cy + (itemShake?.dy ?? 0));
-        if (itemShake) ctx.rotate(itemShake.rot);
-        ctx.scale(finalScaleX, finalScaleY);
-        ctx.drawImage(lockedDragonImg, -dSize * 0.5, -dSize * 0.5, dSize, dSize);
+        ctx.rotate(drawRotation);
+        ctx.scale(finalScaleX, drawScaleY);
+        // A fish facing left is drawn upside down after turning, so its light is mirrored too
+        const angle = (rim.angle - drawRotation) * Math.sign(drawScaleY || 1);
+        drawRimLight(ctx, lit, shatterKey(candy), { ...rim, angle }, cellSize);
         ctx.restore();
-      } else {
-        const baseRotation =
-          candy.rotation +
-          hintTilt +
-          dragTilt +
-          breath.tilt +
-          practiceMotion.tiltRad +
-          (wrappedShake?.rot ?? 0) +
-          (itemShake?.rot ?? 0);
-        let drawRotation = baseRotation;
-        let drawScaleY = finalScaleY;
-        if (candy.special === 'fish') {
-          const blastMotionDx =
-            Math.abs(candy.blastVx ?? 0) > 0.08
-              ? (candy.blastVx ?? 0) * 0.055
-              : (candy.blastX ?? 0);
-          const blastMotionDy =
-            Math.abs(candy.blastVy ?? 0) > 0.08
-              ? (candy.blastVy ?? 0) * 0.055
-              : (candy.blastY ?? 0);
-          const moveDx = c - candy.x + dragOffX / cellSize + blastMotionDx;
-          const moveDy = r - candy.y + dragOffY / cellSize + blastMotionDy;
-          const fishDir = computeBoardFishDirectionTransform(moveDx, moveDy, baseRotation);
-          drawRotation = fishDir.rotation;
-          if (fishDir.facingLeft) {
-            drawScaleY = -finalScaleY;
-          }
-        }
-        drawGlossyCandy(
-          ctx,
-          cx + (itemShake?.dx ?? 0),
-          cy + (itemShake?.dy ?? 0),
-          cellSize,
-          candy.color,
-          candy.special,
-          vfx.time,
-          finalScaleX,
-          drawScaleY,
-          drawRotation,
-          false,
-          undefined,
-          vfx.colorblindSymbolsEnabled,
-        );
+      }
 
-        const rim = lights.length > 0 ? rimLightAt(lights, cx, cy, cellSize) : null;
-        const lit = rim && getShatterPicture(candy);
-        if (rim && lit) {
-          ctx.save();
-          ctx.translate(cx + (itemShake?.dx ?? 0), cy + (itemShake?.dy ?? 0));
-          ctx.rotate(drawRotation);
-          ctx.scale(finalScaleX, drawScaleY);
-          // A fish facing left is drawn upside down after turning, so its light is mirrored too
-          const angle = (rim.angle - drawRotation) * Math.sign(drawScaleY || 1);
-          drawRimLight(ctx, lit, shatterKey(candy), { ...rim, angle }, cellSize);
-          ctx.restore();
-        }
-
-        // Sparse periodic jewel specular glint catching the glossy upper shoulder of resting candies (disabled via SHOW_CANDY_IDLE_SPARKLES)
-        if (SHOW_CANDY_IDLE_SPARKLES && vfx.ambientEffectsEnabled && candy.special === 'none' && aboveTop <= 0.1) {
-          const glint = computeCandyPrismGlintState(vfx.time, r, c, candy.pulsePhase);
-          if (glint.active) {
-            const gx = cx + cellSize * glint.offsetXRatio;
-            const gy = cy + cellSize * glint.offsetYRatio;
-            const glintR = Math.max(2.6, cellSize * 0.088) * glint.scale;
-            ctx.save();
-            ctx.globalCompositeOperation = 'lighter';
-            ctx.translate(gx, gy);
-            ctx.rotate(glint.rotation);
-            ctx.globalAlpha = glint.alpha * 0.92;
-            drawCachedFourPointStar(ctx, glintR, '#ffffff');
-            ctx.globalAlpha = glint.alpha * 0.56;
-            drawCachedFourPointStar(ctx, glintR * 1.32, CANDY_PALETTE[candy.color]?.light ?? '#fef08a');
-            ctx.restore();
-          }
-        }
-
-        // Living kinetic micro-aura on Special Candies (orbiting prismatic motes, axis shimmer streaks, dual heat rings, buoyant bubbles)
-        const specialAura = computeSpecialKineticAura(candy.special, vfx.time, candy.pulsePhase);
-        if (specialAura.active && aboveTop <= 0.1) {
-          const pal = CANDY_PALETTE[candy.color] ?? CANDY_PALETTE.yellow;
+      // Sparse periodic jewel specular glint catching the glossy upper shoulder of resting candies (disabled via SHOW_CANDY_IDLE_SPARKLES)
+      if (SHOW_CANDY_IDLE_SPARKLES && vfx.ambientEffectsEnabled && candy.special === 'none' && aboveTop <= 0.1) {
+        const glint = computeCandyPrismGlintState(vfx.time, r, c, candy.pulsePhase);
+        if (glint.active) {
+          const gx = cx + cellSize * glint.offsetXRatio;
+          const gy = cy + cellSize * glint.offsetYRatio;
+          const glintR = Math.max(2.6, cellSize * 0.088) * glint.scale;
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';
-          ctx.translate(cx, cy);
-          if (candy.special === 'color-bomb') {
-            const orbitR = cellSize * 0.38;
-            // Subtle breathing prismatic core bloom + halo ring (fixed hex palette for 100% sprite cache hits)
-            const prismHue = (vfx.time * 110 + candy.pulsePhase * 40) % 360;
-            const corePulse = 0.85 + 0.15 * Math.sin(vfx.time * 6.2 + candy.pulsePhase);
-            const prismCoreHexes = ['#38bdf8', '#f472b6', '#fde047', '#a855f7'];
-            const prismCoreHex = prismCoreHexes[Math.floor((vfx.time * 2.2 + candy.pulsePhase) % prismCoreHexes.length)];
-            drawBlurredCircle(
-              ctx,
-              0,
-              0,
-              cellSize * 0.44 * corePulse,
-              prismCoreHex,
-              specialAura.alpha * 0.32,
-              '#ffffff',
-              0.26,
-            );
-            ctx.globalAlpha = specialAura.alpha * 0.45;
-            ctx.strokeStyle = `hsl(${prismHue.toFixed(0)}, 95%, 70%)`;
-            ctx.lineWidth = 1.65;
-            ctx.beginPath();
-            ctx.arc(0, 0, orbitR * (0.9 + 0.1 * Math.sin(vfx.time * 5 + candy.pulsePhase)), 0, Math.PI * 2);
-            ctx.stroke();
-
-            // 3 counter-phased prismatic orbiting jewel stars with trailing glow motes
-            const orbColors = ['#38bdf8', '#fef08a', '#f472b6'];
-            const orbX0 = Math.cos(specialAura.orbitAngle) * orbitR;
-            const orbY0 = Math.sin(specialAura.orbitAngle) * orbitR;
-            const orbX1 = Math.cos(specialAura.orbitAngle + (Math.PI * 2) / 3) * orbitR;
-            const orbY1 = Math.sin(specialAura.orbitAngle + (Math.PI * 2) / 3) * orbitR;
-            const arcFlicker = Math.max(0, Math.sin(vfx.time * 13 + candy.pulsePhase * 3.1));
-            if (arcFlicker > 0.35) {
-              const midJ = Math.sin(vfx.time * 24 + candy.pulsePhase) * cellSize * 0.08;
-              ctx.globalAlpha = specialAura.alpha * (arcFlicker - 0.35) * 0.95;
-              ctx.strokeStyle = '#ffffff';
-              ctx.lineWidth = 1.25;
-              ctx.lineCap = 'round';
-              ctx.beginPath();
-              ctx.moveTo(orbX0, orbY0);
-              ctx.lineTo((orbX0 + orbX1) * 0.5 + midJ, (orbY0 + orbY1) * 0.5 - midJ);
-              ctx.lineTo(orbX1, orbY1);
-              ctx.stroke();
-            }
-
-            for (let oi = 0; oi < 3; oi++) {
-              const ang = specialAura.orbitAngle + (oi * Math.PI * 2) / 3;
-              const ox = Math.cos(ang) * orbitR;
-              const oy = Math.sin(ang) * orbitR;
-              const trailAng = ang - 0.34;
-              ctx.globalAlpha = specialAura.alpha * 0.42;
-              ctx.strokeStyle = orbColors[oi];
-              ctx.lineWidth = 1.9;
-              ctx.lineCap = 'round';
-              ctx.beginPath();
-              ctx.arc(0, 0, orbitR, trailAng, ang);
-              ctx.stroke();
-
-              ctx.save();
-              ctx.translate(ox, oy);
-              ctx.rotate(ang * 1.5);
-              ctx.globalAlpha = specialAura.alpha;
-              drawCachedFourPointStar(ctx, Math.max(3.8, cellSize * 0.105), orbColors[oi]);
-              drawCachedFourPointStar(ctx, Math.max(1.9, cellSize * 0.052), '#ffffff');
-              ctx.restore();
-            }
-          } else if (candy.special === 'wrapped') {
-            const haloR = cellSize * 0.37 * specialAura.ringScale;
-            // Warm pulsing inner explosive energy bloom behind the volatile wrapper rings
-            drawBlurredCircle(
-              ctx,
-              0,
-              0,
-              haloR * 1.24,
-              pal.light,
-              specialAura.alpha * 0.34,
-              '#fef08a',
-              0.38,
-            );
-            // Outer warm breathing wrapper halo + crisp inner pulse ring
-            ctx.globalAlpha = specialAura.alpha * 0.6;
-            ctx.strokeStyle = pal.light;
-            ctx.lineWidth = 1.85;
-            ctx.beginPath();
-            ctx.arc(0, 0, haloR, 0, Math.PI * 2);
-            ctx.stroke();
-
-            ctx.globalAlpha = specialAura.alpha * 0.36;
-            ctx.strokeStyle = '#fef08a';
-            ctx.lineWidth = 3.2;
-            ctx.beginPath();
-            ctx.arc(0, 0, haloR * 1.12, 0, Math.PI * 2);
-            ctx.stroke();
-
-            // Twin counter-orbiting volatile sparks along the wrapper rim
-            for (let wi = 0; wi < 2; wi++) {
-              const wang = specialAura.orbitAngle * 1.2 + wi * Math.PI;
-              ctx.save();
-              ctx.translate(Math.cos(wang) * haloR, Math.sin(wang) * haloR);
-              ctx.rotate(wang);
-              ctx.globalAlpha = specialAura.alpha * 0.9;
-              drawCachedFourPointStar(ctx, Math.max(2.8, cellSize * 0.078), wi === 0 ? '#ffffff' : '#fef08a');
-              ctx.restore();
-            }
-          } else if (candy.special === 'striped-h' || candy.special === 'striped-v') {
-            const isH = candy.special === 'striped-h';
-            const span = cellSize * 0.36;
-            const pos = specialAura.sweepOffset * span;
-            const glintAlpha = (1 - Math.abs(specialAura.sweepOffset)) * specialAura.alpha * 0.96;
-            const idlePulse = computeStripedIdleDirectionPulse(vfx.time, candy.pulsePhase);
-            const pulse = 0.5 + 0.5 * Math.sin(vfx.time * 5.2 + candy.pulsePhase);
-
-            // Soft candy-tinted axis luminance bloom
-            drawBlurredCircle(
-              ctx,
-              0,
-              0,
-              cellSize * 0.37,
-              pal.glow,
-              specialAura.alpha * (0.24 + 0.14 * pulse),
-              '#ffffff',
-              0.3,
-            );
-
-            ctx.lineCap = 'round';
-            ctx.lineJoin = 'round';
-
-            const traceChevronWave = (waveProgress: number, halfSpanScale: number) => {
-              const tip = cellSize * (0.19 + waveProgress * 0.23);
-              const halfSpan = cellSize * (0.11 + (1 - waveProgress) * 0.055) * halfSpanScale;
-              const back = tip - cellSize * 0.095;
-              ctx.beginPath();
-              if (isH) {
-                ctx.moveTo(back, -halfSpan);
-                ctx.quadraticCurveTo(tip + cellSize * 0.025, 0, back, halfSpan);
-                ctx.moveTo(-back, -halfSpan);
-                ctx.quadraticCurveTo(-(tip + cellSize * 0.025), 0, -back, halfSpan);
-              } else {
-                ctx.moveTo(-halfSpan, back);
-                ctx.quadraticCurveTo(0, tip + cellSize * 0.025, halfSpan, back);
-                ctx.moveTo(-halfSpan, -back);
-                ctx.quadraticCurveTo(0, -(tip + cellSize * 0.025), halfSpan, -back);
-              }
-            };
-
-            // Dual staggered outward-breathing directional sugar-silk chevron waves (crystal clear H vs V read)
-            const waves: Array<{ p: number; a: number; s: number }> = [
-              { p: idlePulse.waveA, a: idlePulse.alphaA, s: 1.05 },
-              { p: idlePulse.waveB, a: idlePulse.alphaB * 0.78, s: 0.88 },
-            ];
-            for (const w of waves) {
-              if (w.a <= 0.04) continue;
-              traceChevronWave(w.p, w.s);
-              ctx.globalAlpha = specialAura.alpha * w.a * 0.42;
-              ctx.strokeStyle = pal.dark;
-              ctx.lineWidth = Math.max(3.2, cellSize * 0.076);
-              ctx.stroke();
-
-              ctx.globalAlpha = specialAura.alpha * w.a * 0.86;
-              ctx.strokeStyle = pal.glow;
-              ctx.lineWidth = Math.max(2.2, cellSize * 0.05);
-              ctx.stroke();
-
-              ctx.globalAlpha = specialAura.alpha * w.a * 0.96;
-              ctx.strokeStyle = '#ffffff';
-              ctx.lineWidth = Math.max(1.1, cellSize * 0.023);
-              ctx.stroke();
-            }
-
-            // Traveling satin specular glaze shimmer across the blast axis
-            if (idlePulse.glazeAlpha > 0.04) {
-              const gPos = idlePulse.glazeSweep * cellSize * 0.28;
-              const gx = isH ? gPos : 0;
-              const gy = isH ? 0 : gPos;
-              ctx.save();
-              ctx.translate(gx, gy);
-              ctx.globalCompositeOperation = 'lighter';
-              ctx.globalAlpha = specialAura.alpha * idlePulse.glazeAlpha * 0.88;
-              drawCachedFourPointStar(ctx, Math.max(3.2, cellSize * 0.1), pal.light);
-              drawCachedFourPointStar(ctx, Math.max(1.8, cellSize * 0.056), '#ffffff');
-              ctx.restore();
-            }
-
-            // Cohesive pearlescent sugar-silk filament breathing gently along the blast axis
-            const arcPulse = 0.45 + 0.55 * Math.abs(Math.sin(vfx.time * 4.6 + candy.pulsePhase));
-            const arcSpan = cellSize * 0.285;
-            ctx.beginPath();
-            if (isH) {
-              ctx.moveTo(-arcSpan, 0);
-              ctx.lineTo(arcSpan, 0);
-            } else {
-              ctx.moveTo(0, -arcSpan);
-              ctx.lineTo(0, arcSpan);
-            }
-            ctx.strokeStyle = pal.glow;
-            ctx.globalAlpha = specialAura.alpha * arcPulse * 0.46;
-            ctx.lineWidth = Math.max(2.4, cellSize * 0.054);
-            ctx.stroke();
-            ctx.strokeStyle = '#ffffff';
-            ctx.globalAlpha = specialAura.alpha * arcPulse * 0.84;
-            ctx.lineWidth = Math.max(0.95, cellSize * 0.02);
-            ctx.stroke();
-
-            if (glintAlpha > 0.04) {
-              if (SHOW_LIGHT_STREAKS) {
-                ctx.globalAlpha = glintAlpha * 0.52;
-                ctx.strokeStyle = pal.light;
-                ctx.lineWidth = Math.max(2.0, cellSize * 0.048);
-                ctx.beginPath();
-                if (isH) {
-                  ctx.moveTo(-span * 0.92, 0);
-                  ctx.lineTo(span * 0.92, 0);
-                } else {
-                  ctx.moveTo(0, -span * 0.92);
-                  ctx.lineTo(0, span * 0.92);
-                }
-                ctx.stroke();
-              }
-
-              // Dual opposing traveling pearlescent starlight glints along the stripe axis
-              for (const sign of [-1, 1] as const) {
-                const gx = isH ? pos * sign : 0;
-                const gy = isH ? 0 : pos * sign;
-                ctx.save();
-                ctx.translate(gx, gy);
-                ctx.globalAlpha = glintAlpha * (sign === 1 ? 0.98 : 0.8);
-                drawCachedFourPointStar(ctx, Math.max(3.2, cellSize * 0.092), sign === 1 ? '#ffffff' : pal.light);
-                ctx.restore();
-              }
-            }
-          } else if (candy.special === 'fish') {
-            // Dual buoyant iridescent water bubbles + aqua starlight glint gently rising around the fish
-            for (let bi = 0; bi < 2; bi++) {
-              const phase = (vfx.time * 1.45 + candy.pulsePhase + bi * 0.5) % 1;
-              const bx = Math.sin(vfx.time * 3.6 + bi * 2.4 + candy.pulsePhase) * cellSize * 0.24 + (bi === 0 ? -cellSize * 0.14 : cellSize * 0.16);
-              const by = cellSize * (0.26 - phase * 0.58);
-              const bFade = Math.sin(phase * Math.PI);
-              const br = Math.max(2, cellSize * (0.042 + bi * 0.014) * (0.7 + 0.4 * bFade));
-              ctx.globalAlpha = specialAura.alpha * bFade * 0.82;
-              ctx.strokeStyle = '#e0f2fe';
-              ctx.lineWidth = 1.1;
-              ctx.fillStyle = 'rgba(186, 230, 253, 0.45)';
-              ctx.beginPath();
-              ctx.arc(bx, by, br, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.stroke();
-            }
-            const fishSpark = Math.max(0, Math.sin(vfx.time * 5.2 + candy.pulsePhase * 1.9));
-            if (fishSpark > 0.25) {
-              ctx.save();
-              ctx.translate(cellSize * 0.22, -cellSize * 0.19);
-              ctx.rotate(vfx.time * 1.6);
-              ctx.globalAlpha = specialAura.alpha * fishSpark * 0.88;
-              drawCachedFourPointStar(ctx, Math.max(2.6, cellSize * 0.078), '#bae6fd');
-              drawCachedFourPointStar(ctx, Math.max(1.3, cellSize * 0.038), '#ffffff');
-              ctx.restore();
-            }
-          }
+          ctx.translate(gx, gy);
+          ctx.rotate(glint.rotation);
+          ctx.globalAlpha = glint.alpha * 0.92;
+          drawCachedFourPointStar(ctx, glintR, '#ffffff');
+          ctx.globalAlpha = glint.alpha * 0.56;
+          drawCachedFourPointStar(ctx, glintR * 1.32, CANDY_PALETTE[candy.color]?.light ?? '#fef08a');
           ctx.restore();
         }
+      }
 
-        // Endless Rush Tumbling Obstacle Candy coat (cached crystal shell + animated glint)
-        if (candy.rushObstacle === 'frost') {
-          const half = cellSize * 0.41;
-          const glintPulse = 0.72 + 0.28 * Math.sin(vfx.time * 5.2 + candy.id * 0.7);
-          const frostSprite = getCachedObstacleSprite('rush-frost', cellSize, (octx, sw) => {
-            const h = sw * 0.41;
-            const cut = h * 0.42;
-            octx.save();
-            octx.translate(sw * 0.5, sw * 0.5);
-            octx.beginPath();
-            octx.moveTo(-h + cut, -h);
-            octx.lineTo(h - cut, -h);
-            octx.lineTo(h, -h + cut);
-            octx.lineTo(h, h - cut);
-            octx.lineTo(h - cut, h);
-            octx.lineTo(-h + cut, h);
-            octx.lineTo(-h, h - cut);
-            octx.lineTo(-h, -h + cut);
-            octx.closePath();
-            const iceGrad = octx.createLinearGradient(-h, -h, h, h);
-            iceGrad.addColorStop(0, 'rgba(224, 242, 254, 0.42)');
-            iceGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.22)');
-            iceGrad.addColorStop(1, 'rgba(14, 165, 233, 0.38)');
-            octx.fillStyle = iceGrad;
-            octx.fill();
-            octx.lineWidth = Math.max(2, sw * 0.042);
-            octx.strokeStyle = 'rgba(224, 242, 254, 0.92)';
-            octx.stroke();
-            octx.beginPath();
-            octx.moveTo(-h * 0.62, -h * 0.34);
-            octx.lineTo(-h * 0.2, -h * 0.72);
-            octx.moveTo(h * 0.22, h * 0.68);
-            octx.lineTo(h * 0.65, h * 0.26);
-            octx.lineWidth = Math.max(1.4, sw * 0.028);
-            octx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
-            octx.lineCap = 'round';
-            octx.stroke();
-            octx.restore();
-          });
-          if (frostSprite) {
+      // Living kinetic micro-aura on Special Candies (orbiting prismatic motes, axis shimmer streaks, dual heat rings, buoyant bubbles)
+      const specialAura = computeSpecialKineticAura(candy.special, vfx.time, candy.pulsePhase);
+      if (specialAura.active && aboveTop <= 0.1) {
+        const pal = CANDY_PALETTE[candy.color] ?? CANDY_PALETTE.yellow;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.translate(cx, cy);
+        if (candy.special === 'color-bomb') {
+          const orbitR = cellSize * 0.38;
+          // Subtle breathing prismatic core bloom + halo ring (fixed hex palette for 100% sprite cache hits)
+          const prismHue = (vfx.time * 110 + candy.pulsePhase * 40) % 360;
+          const corePulse = 0.85 + 0.15 * Math.sin(vfx.time * 6.2 + candy.pulsePhase);
+          const prismCoreHexes = ['#38bdf8', '#f472b6', '#fde047', '#a855f7'];
+          const prismCoreHex = prismCoreHexes[Math.floor((vfx.time * 2.2 + candy.pulsePhase) % prismCoreHexes.length)];
+          drawBlurredCircle(
+            ctx,
+            0,
+            0,
+            cellSize * 0.44 * corePulse,
+            prismCoreHex,
+            specialAura.alpha * 0.32,
+            '#ffffff',
+            0.26,
+          );
+          ctx.globalAlpha = specialAura.alpha * 0.45;
+          ctx.strokeStyle = `hsl(${prismHue.toFixed(0)}, 95%, 70%)`;
+          ctx.lineWidth = 1.65;
+          ctx.beginPath();
+          ctx.arc(0, 0, orbitR * (0.9 + 0.1 * Math.sin(vfx.time * 5 + candy.pulsePhase)), 0, Math.PI * 2);
+          ctx.stroke();
+
+          // 3 counter-phased prismatic orbiting jewel stars with trailing glow motes
+          const orbColors = ['#38bdf8', '#fef08a', '#f472b6'];
+          const orbX0 = Math.cos(specialAura.orbitAngle) * orbitR;
+          const orbY0 = Math.sin(specialAura.orbitAngle) * orbitR;
+          const orbX1 = Math.cos(specialAura.orbitAngle + (Math.PI * 2) / 3) * orbitR;
+          const orbY1 = Math.sin(specialAura.orbitAngle + (Math.PI * 2) / 3) * orbitR;
+          const arcFlicker = Math.max(0, Math.sin(vfx.time * 13 + candy.pulsePhase * 3.1));
+          if (arcFlicker > 0.35) {
+            const midJ = Math.sin(vfx.time * 24 + candy.pulsePhase) * cellSize * 0.08;
+            ctx.globalAlpha = specialAura.alpha * (arcFlicker - 0.35) * 0.95;
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.25;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(orbX0, orbY0);
+            ctx.lineTo((orbX0 + orbX1) * 0.5 + midJ, (orbY0 + orbY1) * 0.5 - midJ);
+            ctx.lineTo(orbX1, orbY1);
+            ctx.stroke();
+          }
+
+          for (let oi = 0; oi < 3; oi++) {
+            const ang = specialAura.orbitAngle + (oi * Math.PI * 2) / 3;
+            const ox = Math.cos(ang) * orbitR;
+            const oy = Math.sin(ang) * orbitR;
+            const trailAng = ang - 0.34;
+            ctx.globalAlpha = specialAura.alpha * 0.42;
+            ctx.strokeStyle = orbColors[oi];
+            ctx.lineWidth = 1.9;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.arc(0, 0, orbitR, trailAng, ang);
+            ctx.stroke();
+
             ctx.save();
-            ctx.translate(cx, cy);
-            ctx.scale(finalScaleX * OBSTACLE_SCALE, finalScaleY * OBSTACLE_SCALE);
-            ctx.drawImage(frostSprite, -cellSize * 0.5, -cellSize * 0.5, cellSize, cellSize);
+            ctx.translate(ox, oy);
+            ctx.rotate(ang * 1.5);
+            ctx.globalAlpha = specialAura.alpha;
+            drawCachedFourPointStar(ctx, Math.max(3.8, cellSize * 0.105), orbColors[oi]);
+            drawCachedFourPointStar(ctx, Math.max(1.9, cellSize * 0.052), '#ffffff');
             ctx.restore();
           }
-          ctx.save();
-          ctx.translate(cx - half * OBSTACLE_SCALE * 0.66, cy - half * OBSTACLE_SCALE * 0.62);
-          ctx.globalAlpha = 0.9 * glintPulse;
-          drawCachedFourPointStar(ctx, cellSize * 0.13 * OBSTACLE_SCALE * glintPulse, '#e0f2fe');
-          ctx.restore();
-          ctx.save();
-          ctx.translate(cx + half * OBSTACLE_SCALE * 0.68, cy + half * OBSTACLE_SCALE * 0.58);
-          ctx.globalAlpha = 0.85 * glintPulse;
-          drawCachedFourPointStar(ctx, cellSize * 0.1 * OBSTACLE_SCALE * glintPulse, '#38bdf8');
-          ctx.restore();
-        } else if (candy.rushObstacle === 'caramel') {
-          const caramelSprite = getCachedObstacleSprite('rush-caramel', cellSize, (octx, sw) => {
-            const h = sw * 0.41;
-            const rad = sw * 0.15;
-            octx.save();
-            octx.translate(sw * 0.5, sw * 0.5);
-            octx.beginPath();
-            octx.roundRect(-h, -h, h * 2, h * 2, rad);
-            octx.fillStyle = 'rgba(245, 158, 11, 0.16)';
-            octx.fill();
-            octx.lineWidth = Math.max(2.6, sw * 0.055);
-            octx.strokeStyle = '#92400e';
-            octx.stroke();
-            octx.lineWidth = Math.max(1.5, sw * 0.03);
-            octx.strokeStyle = '#fde68a';
-            octx.stroke();
-            octx.lineCap = 'round';
-            octx.beginPath();
-            octx.moveTo(-h * 0.72, -h * 0.72);
-            octx.lineTo(h * 0.72, h * 0.72);
-            octx.moveTo(h * 0.72, -h * 0.72);
-            octx.lineTo(-h * 0.72, h * 0.72);
-            octx.lineWidth = Math.max(4.4, sw * 0.1);
-            octx.strokeStyle = '#78350f';
-            octx.stroke();
-            octx.lineWidth = Math.max(2.8, sw * 0.064);
-            octx.strokeStyle = '#f59e0b';
-            octx.stroke();
-            octx.lineWidth = Math.max(1.1, sw * 0.022);
-            octx.strokeStyle = '#fef3c7';
-            octx.stroke();
-            const sealR = sw * 0.125;
-            octx.beginPath();
-            octx.arc(0, 0, sealR, 0, Math.PI * 2);
-            octx.fillStyle = '#fbbf24';
-            octx.fill();
-            octx.lineWidth = Math.max(1.5, sw * 0.03);
-            octx.strokeStyle = '#78350f';
-            octx.stroke();
-            octx.beginPath();
-            octx.arc(-sealR * 0.26, -sealR * 0.26, sealR * 0.34, 0, Math.PI * 2);
-            octx.fillStyle = 'rgba(255, 255, 255, 0.75)';
-            octx.fill();
-            octx.restore();
-          });
-          if (caramelSprite) {
+        } else if (candy.special === 'wrapped') {
+          const haloR = cellSize * 0.37 * specialAura.ringScale;
+          // Warm pulsing inner explosive energy bloom behind the volatile wrapper rings
+          drawBlurredCircle(
+            ctx,
+            0,
+            0,
+            haloR * 1.24,
+            pal.light,
+            specialAura.alpha * 0.34,
+            '#fef08a',
+            0.38,
+          );
+          // Outer warm breathing wrapper halo + crisp inner pulse ring
+          ctx.globalAlpha = specialAura.alpha * 0.6;
+          ctx.strokeStyle = pal.light;
+          ctx.lineWidth = 1.85;
+          ctx.beginPath();
+          ctx.arc(0, 0, haloR, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.globalAlpha = specialAura.alpha * 0.36;
+          ctx.strokeStyle = '#fef08a';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.arc(0, 0, haloR * 1.12, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Twin counter-orbiting volatile sparks along the wrapper rim
+          for (let wi = 0; wi < 2; wi++) {
+            const wang = specialAura.orbitAngle * 1.2 + wi * Math.PI;
             ctx.save();
-            ctx.translate(cx, cy);
-            ctx.scale(finalScaleX * OBSTACLE_SCALE, finalScaleY * OBSTACLE_SCALE);
-            ctx.drawImage(caramelSprite, -cellSize * 0.5, -cellSize * 0.5, cellSize, cellSize);
+            ctx.translate(Math.cos(wang) * haloR, Math.sin(wang) * haloR);
+            ctx.rotate(wang);
+            ctx.globalAlpha = specialAura.alpha * 0.9;
+            drawCachedFourPointStar(ctx, Math.max(2.8, cellSize * 0.078), wi === 0 ? '#ffffff' : '#fef08a');
             ctx.restore();
           }
+        } else if (candy.special === 'striped-h' || candy.special === 'striped-v') {
+          const isH = candy.special === 'striped-h';
+          const span = cellSize * 0.36;
+          const pos = specialAura.sweepOffset * span;
+          const glintAlpha = (1 - Math.abs(specialAura.sweepOffset)) * specialAura.alpha * 0.96;
+          const idlePulse = computeStripedIdleDirectionPulse(vfx.time, candy.pulsePhase);
+          const pulse = 0.5 + 0.5 * Math.sin(vfx.time * 5.2 + candy.pulsePhase);
+
+          // Soft candy-tinted axis luminance bloom
+          drawBlurredCircle(
+            ctx,
+            0,
+            0,
+            cellSize * 0.37,
+            pal.glow,
+            specialAura.alpha * (0.24 + 0.14 * pulse),
+            '#ffffff',
+            0.3,
+          );
+
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+
+          const traceChevronWave = (waveProgress: number, halfSpanScale: number) => {
+            const tip = cellSize * (0.19 + waveProgress * 0.23);
+            const halfSpan = cellSize * (0.11 + (1 - waveProgress) * 0.055) * halfSpanScale;
+            const back = tip - cellSize * 0.095;
+            ctx.beginPath();
+            if (isH) {
+              ctx.moveTo(back, -halfSpan);
+              ctx.quadraticCurveTo(tip + cellSize * 0.025, 0, back, halfSpan);
+              ctx.moveTo(-back, -halfSpan);
+              ctx.quadraticCurveTo(-(tip + cellSize * 0.025), 0, -back, halfSpan);
+            } else {
+              ctx.moveTo(-halfSpan, back);
+              ctx.quadraticCurveTo(0, tip + cellSize * 0.025, halfSpan, back);
+              ctx.moveTo(-halfSpan, -back);
+              ctx.quadraticCurveTo(0, -(tip + cellSize * 0.025), halfSpan, -back);
+            }
+          };
+
+          // Dual staggered outward-breathing directional sugar-silk chevron waves (crystal clear H vs V read)
+          const waves: Array<{ p: number; a: number; s: number }> = [
+            { p: idlePulse.waveA, a: idlePulse.alphaA, s: 1.05 },
+            { p: idlePulse.waveB, a: idlePulse.alphaB * 0.78, s: 0.88 },
+          ];
+          for (const w of waves) {
+            if (w.a <= 0.04) continue;
+            traceChevronWave(w.p, w.s);
+            ctx.globalAlpha = specialAura.alpha * w.a * 0.42;
+            ctx.strokeStyle = pal.dark;
+            ctx.lineWidth = Math.max(3.2, cellSize * 0.076);
+            ctx.stroke();
+
+            ctx.globalAlpha = specialAura.alpha * w.a * 0.86;
+            ctx.strokeStyle = pal.glow;
+            ctx.lineWidth = Math.max(2.2, cellSize * 0.05);
+            ctx.stroke();
+
+            ctx.globalAlpha = specialAura.alpha * w.a * 0.96;
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = Math.max(1.1, cellSize * 0.023);
+            ctx.stroke();
+          }
+
+          // Traveling satin specular glaze shimmer across the blast axis
+          if (idlePulse.glazeAlpha > 0.04) {
+            const gPos = idlePulse.glazeSweep * cellSize * 0.28;
+            const gx = isH ? gPos : 0;
+            const gy = isH ? 0 : gPos;
+            ctx.save();
+            ctx.translate(gx, gy);
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = specialAura.alpha * idlePulse.glazeAlpha * 0.88;
+            drawCachedFourPointStar(ctx, Math.max(3.2, cellSize * 0.1), pal.light);
+            drawCachedFourPointStar(ctx, Math.max(1.8, cellSize * 0.056), '#ffffff');
+            ctx.restore();
+          }
+
+          // Cohesive pearlescent sugar-silk filament breathing gently along the blast axis
+          const arcPulse = 0.45 + 0.55 * Math.abs(Math.sin(vfx.time * 4.6 + candy.pulsePhase));
+          const arcSpan = cellSize * 0.285;
+          ctx.beginPath();
+          if (isH) {
+            ctx.moveTo(-arcSpan, 0);
+            ctx.lineTo(arcSpan, 0);
+          } else {
+            ctx.moveTo(0, -arcSpan);
+            ctx.lineTo(0, arcSpan);
+          }
+          ctx.strokeStyle = pal.glow;
+          ctx.globalAlpha = specialAura.alpha * arcPulse * 0.46;
+          ctx.lineWidth = Math.max(2.4, cellSize * 0.054);
+          ctx.stroke();
+          ctx.strokeStyle = '#ffffff';
+          ctx.globalAlpha = specialAura.alpha * arcPulse * 0.84;
+          ctx.lineWidth = Math.max(0.95, cellSize * 0.02);
+          ctx.stroke();
+
+          if (glintAlpha > 0.04) {
+            if (SHOW_LIGHT_STREAKS) {
+              ctx.globalAlpha = glintAlpha * 0.52;
+              ctx.strokeStyle = pal.light;
+              ctx.lineWidth = Math.max(2.0, cellSize * 0.048);
+              ctx.beginPath();
+              if (isH) {
+                ctx.moveTo(-span * 0.92, 0);
+                ctx.lineTo(span * 0.92, 0);
+              } else {
+                ctx.moveTo(0, -span * 0.92);
+                ctx.lineTo(0, span * 0.92);
+              }
+              ctx.stroke();
+            }
+
+            // Dual opposing traveling pearlescent starlight glints along the stripe axis
+            for (const sign of [-1, 1] as const) {
+              const gx = isH ? pos * sign : 0;
+              const gy = isH ? 0 : pos * sign;
+              ctx.save();
+              ctx.translate(gx, gy);
+              ctx.globalAlpha = glintAlpha * (sign === 1 ? 0.98 : 0.8);
+              drawCachedFourPointStar(ctx, Math.max(3.2, cellSize * 0.092), sign === 1 ? '#ffffff' : pal.light);
+              ctx.restore();
+            }
+          }
+        } else if (candy.special === 'fish') {
+          // Dual buoyant iridescent water bubbles + aqua starlight glint gently rising around the fish
+          for (let bi = 0; bi < 2; bi++) {
+            const phase = (vfx.time * 1.45 + candy.pulsePhase + bi * 0.5) % 1;
+            const bx = Math.sin(vfx.time * 3.6 + bi * 2.4 + candy.pulsePhase) * cellSize * 0.24 + (bi === 0 ? -cellSize * 0.14 : cellSize * 0.16);
+            const by = cellSize * (0.26 - phase * 0.58);
+            const bFade = Math.sin(phase * Math.PI);
+            const br = Math.max(2, cellSize * (0.042 + bi * 0.014) * (0.7 + 0.4 * bFade));
+            ctx.globalAlpha = specialAura.alpha * bFade * 0.82;
+            ctx.strokeStyle = '#e0f2fe';
+            ctx.lineWidth = 1.1;
+            ctx.fillStyle = 'rgba(186, 230, 253, 0.45)';
+            ctx.beginPath();
+            ctx.arc(bx, by, br, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+          const fishSpark = Math.max(0, Math.sin(vfx.time * 5.2 + candy.pulsePhase * 1.9));
+          if (fishSpark > 0.25) {
+            ctx.save();
+            ctx.translate(cellSize * 0.22, -cellSize * 0.19);
+            ctx.rotate(vfx.time * 1.6);
+            ctx.globalAlpha = specialAura.alpha * fishSpark * 0.88;
+            drawCachedFourPointStar(ctx, Math.max(2.6, cellSize * 0.078), '#bae6fd');
+            drawCachedFourPointStar(ctx, Math.max(1.3, cellSize * 0.038), '#ffffff');
+            ctx.restore();
+          }
+        }
+        ctx.restore();
+      }
+
+      // Endless Rush Tumbling Obstacle Candy coat (cached crystal shell + animated glint)
+      if (candy.rushObstacle === 'frost') {
+        const half = cellSize * 0.41;
+        const glintPulse = 0.72 + 0.28 * Math.sin(vfx.time * 5.2 + candy.id * 0.7);
+        const frostSprite = getCachedObstacleSprite('rush-frost', cellSize, (octx, sw) => {
+          const h = sw * 0.41;
+          const cut = h * 0.42;
+          octx.save();
+          octx.translate(sw * 0.5, sw * 0.5);
+          octx.beginPath();
+          octx.moveTo(-h + cut, -h);
+          octx.lineTo(h - cut, -h);
+          octx.lineTo(h, -h + cut);
+          octx.lineTo(h, h - cut);
+          octx.lineTo(h - cut, h);
+          octx.lineTo(-h + cut, h);
+          octx.lineTo(-h, h - cut);
+          octx.lineTo(-h, -h + cut);
+          octx.closePath();
+          const iceGrad = octx.createLinearGradient(-h, -h, h, h);
+          iceGrad.addColorStop(0, 'rgba(224, 242, 254, 0.42)');
+          iceGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.22)');
+          iceGrad.addColorStop(1, 'rgba(14, 165, 233, 0.38)');
+          octx.fillStyle = iceGrad;
+          octx.fill();
+          octx.lineWidth = Math.max(2, sw * 0.042);
+          octx.strokeStyle = 'rgba(224, 242, 254, 0.92)';
+          octx.stroke();
+          octx.beginPath();
+          octx.moveTo(-h * 0.62, -h * 0.34);
+          octx.lineTo(-h * 0.2, -h * 0.72);
+          octx.moveTo(h * 0.22, h * 0.68);
+          octx.lineTo(h * 0.65, h * 0.26);
+          octx.lineWidth = Math.max(1.4, sw * 0.028);
+          octx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+          octx.lineCap = 'round';
+          octx.stroke();
+          octx.restore();
+        });
+        if (frostSprite) {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.scale(finalScaleX * OBSTACLE_SCALE, finalScaleY * OBSTACLE_SCALE);
+          ctx.drawImage(frostSprite, -cellSize * 0.5, -cellSize * 0.5, cellSize, cellSize);
+          ctx.restore();
+        }
+        ctx.save();
+        ctx.translate(cx - half * OBSTACLE_SCALE * 0.66, cy - half * OBSTACLE_SCALE * 0.62);
+        ctx.globalAlpha = 0.9 * glintPulse;
+        drawCachedFourPointStar(ctx, cellSize * 0.13 * OBSTACLE_SCALE * glintPulse, '#e0f2fe');
+        ctx.restore();
+        ctx.save();
+        ctx.translate(cx + half * OBSTACLE_SCALE * 0.68, cy + half * OBSTACLE_SCALE * 0.58);
+        ctx.globalAlpha = 0.85 * glintPulse;
+        drawCachedFourPointStar(ctx, cellSize * 0.1 * OBSTACLE_SCALE * glintPulse, '#38bdf8');
+        ctx.restore();
+      } else if (candy.rushObstacle === 'caramel') {
+        const caramelSprite = getCachedObstacleSprite('rush-caramel', cellSize, (octx, sw) => {
+          const h = sw * 0.41;
+          const rad = sw * 0.15;
+          octx.save();
+          octx.translate(sw * 0.5, sw * 0.5);
+          octx.beginPath();
+          octx.roundRect(-h, -h, h * 2, h * 2, rad);
+          octx.fillStyle = 'rgba(245, 158, 11, 0.16)';
+          octx.fill();
+          octx.lineWidth = Math.max(2.6, sw * 0.055);
+          octx.strokeStyle = '#92400e';
+          octx.stroke();
+          octx.lineWidth = Math.max(1.5, sw * 0.03);
+          octx.strokeStyle = '#fde68a';
+          octx.stroke();
+          octx.lineCap = 'round';
+          octx.beginPath();
+          octx.moveTo(-h * 0.72, -h * 0.72);
+          octx.lineTo(h * 0.72, h * 0.72);
+          octx.moveTo(h * 0.72, -h * 0.72);
+          octx.lineTo(-h * 0.72, h * 0.72);
+          octx.lineWidth = Math.max(4.4, sw * 0.1);
+          octx.strokeStyle = '#78350f';
+          octx.stroke();
+          octx.lineWidth = Math.max(2.8, sw * 0.064);
+          octx.strokeStyle = '#f59e0b';
+          octx.stroke();
+          octx.lineWidth = Math.max(1.1, sw * 0.022);
+          octx.strokeStyle = '#fef3c7';
+          octx.stroke();
+          const sealR = sw * 0.125;
+          octx.beginPath();
+          octx.arc(0, 0, sealR, 0, Math.PI * 2);
+          octx.fillStyle = '#fbbf24';
+          octx.fill();
+          octx.lineWidth = Math.max(1.5, sw * 0.03);
+          octx.strokeStyle = '#78350f';
+          octx.stroke();
+          octx.beginPath();
+          octx.arc(-sealR * 0.26, -sealR * 0.26, sealR * 0.34, 0, Math.PI * 2);
+          octx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+          octx.fill();
+          octx.restore();
+        });
+        if (caramelSprite) {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.scale(finalScaleX * OBSTACLE_SCALE, finalScaleY * OBSTACLE_SCALE);
+          ctx.drawImage(caramelSprite, -cellSize * 0.5, -cellSize * 0.5, cellSize, cellSize);
+          ctx.restore();
         }
       }
 
@@ -11969,7 +11911,6 @@ export function renderGameFrame(
             cellSize,
             obsOv,
             vfx.time,
-            Boolean(isCagedDragon && lockedDragonImg),
           );
           if (overlayHit) {
             drawObstacleHitImpactOverlay(
@@ -12003,21 +11944,8 @@ export function renderGameFrame(
             cellSize,
             obsOv,
             vfx.time,
-            Boolean(isCagedDragon && lockedDragonImg),
           );
         }
-      }
-
-      if (obsOv.ice >= 2) {
-        drawUnderlayLayerCrest(
-          ctx,
-          originX + c * cellSize + 1,
-          originY + r * cellSize + 1,
-          cellSize - 2,
-          obsOv,
-          vfx.time,
-          r * 11 + c * 17,
-        );
       }
 
       if (
@@ -12292,17 +12220,6 @@ export function renderGameFrame(
         ctx.restore();
       } else {
         drawObstacleOverlays(ctx, selCellX, selCellY, cellSize, selObs, vfx.time, false);
-      }
-      if (selObs.ice >= 2) {
-        drawUnderlayLayerCrest(
-          ctx,
-          selCellX + 1,
-          selCellY + 1,
-          cellSize - 2,
-          selObs,
-          vfx.time,
-          r * 11 + c * 17,
-        );
       }
     }
   }
@@ -16008,177 +15925,9 @@ function drawObstacleUnderlays(
   obstacle: CellObstacle,
   time: number,
 ): void {
-
-
   // 3. Artisanal Wild Berry Jam Preserve (cached royal blackberry-raspberry glaze + swirled coulis + golden berry pips)
   if (obstacle.jam > 0) {
-    const sprite = getCachedObstacleSprite('jam-preserve-v3', w, (octx, sw) => {
-      const ix = 1;
-      const iy = 1;
-      const iw = sw - 2;
-      const r = Math.max(9.5, iw * 0.21);
-      const midX = ix + iw * 0.5;
-      const midY = iy + iw * 0.5;
-
-      octx.save();
-      // Subtle grounded blackberry-wine syrup shadow
-      octx.fillStyle = 'rgba(74, 4, 46, 0.36)';
-      drawRoundedRect(octx, ix + 0.8, iy + 1.6, iw, iw, r);
-      octx.fill();
-
-      // Organic softly scalloped berry-jam preserve silhouette
-      const traceJamPuddle = (inset: number) => {
-        const px = ix + inset;
-        const py = iy + inset;
-        const pw = iw - inset * 2;
-        const cr = Math.max(6, r - inset);
-        const swell = Math.max(1.3, pw * 0.032);
-        octx.beginPath();
-        octx.moveTo(px + cr, py);
-        octx.quadraticCurveTo(px + pw * 0.32, py - swell * 0.35, px + pw * 0.52, py + swell * 0.35);
-        octx.quadraticCurveTo(px + pw * 0.74, py - swell * 0.3, px + pw - cr, py);
-        octx.quadraticCurveTo(px + pw, py, px + pw, py + cr);
-        octx.quadraticCurveTo(px + pw + swell * 0.3, py + pw * 0.34, px + pw - swell * 0.35, py + pw * 0.56);
-        octx.quadraticCurveTo(px + pw + swell * 0.3, py + pw * 0.76, px + pw, py + pw - cr);
-        octx.quadraticCurveTo(px + pw, py + pw, px + pw - cr, py + pw);
-        octx.quadraticCurveTo(px + pw * 0.68, py + pw + swell * 0.3, px + pw * 0.48, py + pw - swell * 0.35);
-        octx.quadraticCurveTo(px + pw * 0.26, py + pw + swell * 0.3, px + cr, py + pw);
-        octx.quadraticCurveTo(px, py + pw, px, py + pw - cr);
-        octx.quadraticCurveTo(px - swell * 0.3, py + pw * 0.68, px + swell * 0.35, py + pw * 0.46);
-        octx.quadraticCurveTo(px - swell * 0.3, py + pw * 0.24, px, py + cr);
-        octx.quadraticCurveTo(px, py, px + cr, py);
-        octx.closePath();
-      };
-
-      traceJamPuddle(0.6);
-      octx.clip();
-
-      // Rich royal raspberry-blackberry preserve body (distinct plum-magenta tone so red candies pop cleanly in front)
-      const jg = octx.createRadialGradient(
-        ix + iw * 0.34,
-        iy + iw * 0.28,
-        iw * 0.04,
-        midX,
-        midY,
-        iw * 0.78,
-      );
-      jg.addColorStop(0, '#f472b6');
-      jg.addColorStop(0.32, '#db2777');
-      jg.addColorStop(0.7, '#831843');
-      jg.addColorStop(1, '#4a044e');
-      octx.fillStyle = jg;
-      octx.fillRect(ix, iy, iw, iw);
-
-      // Soft warm rose-pearl translucent center cushion for strong figure-ground separation behind all candies
-      const centerGlow = octx.createRadialGradient(
-        midX,
-        midY - iw * 0.03,
-        iw * 0.05,
-        midX,
-        midY,
-        iw * 0.4,
-      );
-      centerGlow.addColorStop(0, 'rgba(255, 232, 244, 0.46)');
-      centerGlow.addColorStop(0.62, 'rgba(249, 168, 212, 0.2)');
-      centerGlow.addColorStop(1, 'rgba(249, 168, 212, 0)');
-      octx.fillStyle = centerGlow;
-      octx.fillRect(ix, iy, iw, iw);
-
-      // Hand-swirled berry coulis ribbons framing the perimeter corners (always visible around the candy)
-      octx.lineCap = 'round';
-      octx.strokeStyle = 'rgba(74, 4, 78, 0.44)';
-      octx.lineWidth = Math.max(3.6, iw * 0.075);
-      octx.beginPath();
-      octx.arc(midX, midY, iw * 0.37, Math.PI * 0.14, Math.PI * 0.86);
-      octx.stroke();
-      octx.beginPath();
-      octx.arc(midX, midY, iw * 0.37, Math.PI * 1.12, Math.PI * 1.88);
-      octx.stroke();
-
-      // Luminous berry-rose swirl ridge highlight paired with deep blackberry fold
-      octx.strokeStyle = 'rgba(253, 213, 234, 0.62)';
-      octx.lineWidth = Math.max(2.1, iw * 0.045);
-      octx.beginPath();
-      octx.arc(midX - 0.8, midY - 0.8, iw * 0.365, Math.PI * 1.08, Math.PI * 1.82);
-      octx.stroke();
-
-      octx.strokeStyle = 'rgba(244, 114, 182, 0.5)';
-      octx.lineWidth = Math.max(1.8, iw * 0.038);
-      octx.beginPath();
-      octx.arc(midX + 0.6, midY + 0.6, iw * 0.37, Math.PI * 0.16, Math.PI * 0.78);
-      octx.stroke();
-
-      // Thick glossy wet-syrup upper meniscus rim & top-left specular pills
-      const topRim = octx.createLinearGradient(ix, iy, ix, iy + iw * 0.24);
-      topRim.addColorStop(0, 'rgba(255, 241, 248, 0.56)');
-      topRim.addColorStop(1, 'rgba(255, 241, 248, 0)');
-      octx.fillStyle = topRim;
-      octx.fillRect(ix, iy, iw, iw * 0.24);
-
-      octx.fillStyle = 'rgba(255, 245, 250, 0.86)';
-      octx.beginPath();
-      octx.ellipse(ix + iw * 0.27, iy + iw * 0.115, iw * 0.15, iw * 0.038, -0.14, 0, Math.PI * 2);
-      octx.fill();
-      octx.beginPath();
-      octx.ellipse(ix + iw * 0.11, iy + iw * 0.26, iw * 0.035, iw * 0.085, -0.18, 0, Math.PI * 2);
-      octx.fill();
-      octx.fillStyle = 'rgba(252, 231, 243, 0.78)';
-      octx.beginPath();
-      octx.arc(ix + iw * 0.47, iy + iw * 0.105, Math.max(1.5, iw * 0.026), 0, Math.PI * 2);
-      octx.fill();
-
-      // Authentic golden-amber teardrop raspberry/blackberry seeds tucked cleanly in the outer corners
-      const seeds: Array<[number, number, number]> = [
-        [0.165, 0.175, -0.55],
-        [0.835, 0.175, 0.62],
-        [0.17, 0.83, 0.52],
-        [0.83, 0.825, -0.6],
-        [0.865, 0.46, 0.18],
-        [0.14, 0.54, -0.22],
-      ];
-      const seedRx = Math.max(1.75, iw * 0.035);
-      const seedRy = Math.max(1.1, iw * 0.022);
-      for (const [sxR, syR, rot] of seeds) {
-        const sx = ix + iw * sxR;
-        const sy = iy + iw * syR;
-        octx.save();
-        octx.translate(sx, sy);
-        octx.rotate(rot);
-        octx.fillStyle = 'rgba(74, 4, 78, 0.72)';
-        octx.beginPath();
-        octx.ellipse(0.45, 0.7, seedRx * 1.12, seedRy * 1.15, 0, 0, Math.PI * 2);
-        octx.fill();
-        octx.fillStyle = '#fde047';
-        octx.beginPath();
-        octx.ellipse(0, 0, seedRx, seedRy, 0, 0, Math.PI * 2);
-        octx.fill();
-        octx.fillStyle = '#fefce8';
-        octx.beginPath();
-        octx.ellipse(-seedRx * 0.25, -seedRy * 0.2, seedRx * 0.45, seedRy * 0.42, 0, 0, Math.PI * 2);
-        octx.fill();
-        octx.restore();
-      }
-
-      // Warm raspberry-pink lower-right internal bounce arc
-      octx.strokeStyle = 'rgba(249, 168, 212, 0.76)';
-      octx.lineWidth = Math.max(1.5, iw * 0.032);
-      octx.beginPath();
-      octx.moveTo(ix + iw * 0.68, iy + iw * 0.93);
-      octx.quadraticCurveTo(ix + iw * 0.87, iy + iw * 0.88, ix + iw * 0.93, iy + iw * 0.68);
-      octx.stroke();
-      octx.restore();
-
-      // Rich blackberry-plum outer contour + glossy berry-pink inner bevel lip
-      octx.strokeStyle = '#4a044e';
-      octx.lineWidth = 2.0;
-      traceJamPuddle(0.6);
-      octx.stroke();
-
-      octx.strokeStyle = 'rgba(251, 207, 232, 0.84)';
-      octx.lineWidth = 1.25;
-      traceJamPuddle(2.1);
-      octx.stroke();
-    });
+    const sprite = getCachedObstacleSprite('jam', w, (octx, sw) => paintObstacle(octx, sw, 'jam', 1));
     if (sprite) {
       ctx.drawImage(sprite, x, y, w, w);
     }
@@ -16207,87 +15956,7 @@ function drawObstacleUnderlays(
 
   // 4. Artisanal Effervescent Mint-Turquoise Fizzy Soda Pool (cached lagoon depth + frothy foam collar + live rising carbonation)
   if (obstacle.soda > 0) {
-    const baseSprite = getCachedObstacleSprite('soda-pool-v3', w, (octx, sw) => {
-      const ix = 1;
-      const iy = 1;
-      const iw = sw - 2;
-      const r = Math.max(9.5, iw * 0.2);
-
-      octx.save();
-      drawRoundedRect(octx, ix, iy, iw, iw, r);
-      octx.clip();
-
-      // 4a. Luminous sparkling aqua-mint soda liquid body (distinctly teal-emerald vs Crystal Ice's sky-sapphire)
-      const sg = octx.createLinearGradient(ix, iy, ix, iy + iw);
-      sg.addColorStop(0, '#99f6e4');
-      sg.addColorStop(0.24, '#2dd4bf');
-      sg.addColorStop(0.62, '#06b6d4');
-      sg.addColorStop(1, '#115e59');
-      octx.fillStyle = sg;
-      octx.fillRect(ix, iy, iw, iw);
-
-      // 4b. Soft translucent caustic shimmer pools near bottom & sides
-      const caustic = octx.createRadialGradient(
-        ix + iw * 0.34,
-        iy + iw * 0.72,
-        2,
-        ix + iw * 0.48,
-        iy + iw * 0.65,
-        iw * 0.56,
-      );
-      caustic.addColorStop(0, 'rgba(204, 251, 241, 0.42)');
-      caustic.addColorStop(0.55, 'rgba(45, 212, 191, 0.12)');
-      caustic.addColorStop(1, 'rgba(17, 94, 89, 0)');
-      octx.fillStyle = caustic;
-      octx.fillRect(ix, iy, iw, iw);
-
-      // 4c. Frothy carbonated white foam scallops hugging top rim
-      octx.fillStyle = 'rgba(240, 253, 250, 0.84)';
-      octx.beginPath();
-      octx.moveTo(ix, iy);
-      octx.lineTo(ix + iw, iy);
-      octx.lineTo(ix + iw, iy + iw * 0.13);
-      octx.quadraticCurveTo(ix + iw * 0.84, iy + iw * 0.2, ix + iw * 0.68, iy + iw * 0.13);
-      octx.quadraticCurveTo(ix + iw * 0.5, iy + iw * 0.21, ix + iw * 0.32, iy + iw * 0.13);
-      octx.quadraticCurveTo(ix + iw * 0.16, iy + iw * 0.19, ix, iy + iw * 0.13);
-      octx.closePath();
-      octx.fill();
-
-      // Tiny foam beads tucked in the meniscus collar
-      octx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-      const foamDots: Array<[number, number, number]> = [
-        [0.18, 0.11, 2.2],
-        [0.34, 0.13, 1.7],
-        [0.52, 0.12, 2.3],
-        [0.72, 0.13, 1.8],
-        [0.85, 0.1, 2.0],
-      ];
-      for (const [fx, fy, fr] of foamDots) {
-        octx.beginPath();
-        octx.arc(ix + iw * fx, iy + iw * fy, Math.max(1.2, fr * (iw / 58)), 0, Math.PI * 2);
-        octx.fill();
-      }
-
-      // 4d. Glossy vertical soda-glass reflection ribbon along left flank
-      const glassGrad = octx.createLinearGradient(ix + 2, iy, ix + iw * 0.18, iy);
-      glassGrad.addColorStop(0, 'rgba(255, 255, 255, 0.44)');
-      glassGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      octx.fillStyle = glassGrad;
-      octx.fillRect(ix + 2, iy + iw * 0.14, iw * 0.16, iw * 0.72);
-
-      octx.restore();
-
-      // 4e. Crisp teal-emerald outer rim + frosty aqua inner rim
-      octx.strokeStyle = 'rgba(204, 251, 241, 0.9)';
-      octx.lineWidth = 1.4;
-      drawRoundedRect(octx, ix + 1.8, iy + 1.8, iw - 3.6, iw - 3.6, Math.max(7, r - 1.5));
-      octx.stroke();
-
-      octx.strokeStyle = '#0f766e';
-      octx.lineWidth = 2.0;
-      drawRoundedRect(octx, ix + 0.5, iy + 0.5, iw - 1, iw - 1, r);
-      octx.stroke();
-    });
+    const baseSprite = getCachedObstacleSprite('soda', w, (octx, sw) => paintObstacle(octx, sw, 'soda', 1));
     if (baseSprite) {
       ctx.drawImage(baseSprite, x, y, w, w);
     }
@@ -16299,23 +15968,6 @@ function drawObstacleUnderlays(
     const ix = x + 1.5;
     const iy = y + 1.5;
     const iw = w - 3;
-    const waveY = iy + iw * 0.21 + fizz.waveOffsetY;
-
-    ctx.strokeStyle = `rgba(240, 253, 250, ${fizz.foamAlpha.toFixed(3)})`;
-    ctx.lineWidth = Math.max(1.5, iw * 0.032);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(ix + iw * 0.11, waveY);
-    ctx.bezierCurveTo(
-      ix + iw * 0.34,
-      waveY - 3.2,
-      ix + iw * 0.66,
-      waveY + 2.8,
-      ix + iw * 0.89,
-      waveY - 0.8,
-    );
-    ctx.stroke();
-
     for (const b of fizz.bubbles) {
       if (b.alpha <= 0.03) continue;
       const bx = ix + iw * b.xNorm;
@@ -16339,246 +15991,15 @@ function drawObstacleUnderlays(
 
   // 5. Artisanal Molded Belgian Chocolate Square (cached 3D sculpted beveled cocoa tablet + embossed royal crest + caramel trim)
   if (obstacle.chocolate > 0) {
-    const sprite = getCachedObstacleSprite('chocolate-base-v3', w, (octx, sw) => {
-      const ix = 1;
-      const iy = 1;
-      const iw = sw - 2;
-      const bevel = Math.max(7, iw * 0.195);
-      const radius = Math.max(8, iw * 0.18);
-      const midX = ix + iw * 0.5;
-      const midY = iy + iw * 0.5;
-
-      octx.save();
-      // Grounded dark cocoa drop shadow
-      octx.fillStyle = 'rgba(20, 5, 1, 0.42)';
-      drawRoundedRect(octx, ix + 1, iy + 2, iw, iw, radius);
-      octx.fill();
-
-      drawRoundedRect(octx, ix, iy, iw, iw, radius);
-      octx.clip();
-
-      // Deep velvety tempered dark-cocoa core
-      octx.fillStyle = '#2b0d03';
-      octx.fillRect(ix, iy, iw, iw);
-
-      // Sculpted 4-facet Belgian chocolate bar bevels (warm toasted cocoa top/left, rich espresso right/bottom)
-      const topGrad = octx.createLinearGradient(ix, iy, ix, iy + bevel);
-      topGrad.addColorStop(0, '#eeaa6c');
-      topGrad.addColorStop(0.35, '#bc6331');
-      topGrad.addColorStop(1, '#7a3514');
-      octx.fillStyle = topGrad;
-      octx.beginPath();
-      octx.moveTo(ix, iy);
-      octx.lineTo(ix + iw, iy);
-      octx.lineTo(ix + iw - bevel, iy + bevel);
-      octx.lineTo(ix + bevel, iy + bevel);
-      octx.closePath();
-      octx.fill();
-
-      const leftGrad = octx.createLinearGradient(ix, iy, ix + bevel, iy);
-      leftGrad.addColorStop(0, '#c66d38');
-      leftGrad.addColorStop(0.55, '#8f431b');
-      leftGrad.addColorStop(1, '#63290c');
-      octx.fillStyle = leftGrad;
-      octx.beginPath();
-      octx.moveTo(ix, iy);
-      octx.lineTo(ix + bevel, iy + bevel);
-      octx.lineTo(ix + bevel, iy + iw - bevel);
-      octx.lineTo(ix, iy + iw);
-      octx.closePath();
-      octx.fill();
-
-      const rightGrad = octx.createLinearGradient(ix + iw - bevel, iy, ix + iw, iy);
-      rightGrad.addColorStop(0, '#542009');
-      rightGrad.addColorStop(0.62, '#331104');
-      rightGrad.addColorStop(1, '#1b0701');
-      octx.fillStyle = rightGrad;
-      octx.beginPath();
-      octx.moveTo(ix + iw, iy);
-      octx.lineTo(ix + iw, iy + iw);
-      octx.lineTo(ix + iw - bevel, iy + iw - bevel);
-      octx.lineTo(ix + iw - bevel, iy + bevel);
-      octx.closePath();
-      octx.fill();
-
-      const botGrad = octx.createLinearGradient(ix, iy + iw - bevel, ix, iy + iw);
-      botGrad.addColorStop(0, '#441806');
-      botGrad.addColorStop(0.58, '#280c02');
-      botGrad.addColorStop(1, '#140401');
-      octx.fillStyle = botGrad;
-      octx.beginPath();
-      octx.moveTo(ix, iy + iw);
-      octx.lineTo(ix + bevel, iy + iw - bevel);
-      octx.lineTo(ix + iw - bevel, iy + iw - bevel);
-      octx.lineTo(ix + iw, iy + iw);
-      octx.closePath();
-      octx.fill();
-
-      // Carved corner miter ridges + warm specular highlight along top-left miter
-      octx.strokeStyle = 'rgba(22, 6, 1, 0.56)';
-      octx.lineWidth = 1.3;
-      octx.beginPath();
-      octx.moveTo(ix + 1.5, iy + 1.5);
-      octx.lineTo(ix + bevel, iy + bevel);
-      octx.moveTo(ix + iw - 1.5, iy + 1.5);
-      octx.lineTo(ix + iw - bevel, iy + bevel);
-      octx.moveTo(ix + 1.5, iy + iw - 1.5);
-      octx.lineTo(ix + bevel, iy + iw - bevel);
-      octx.moveTo(ix + iw - 1.5, iy + iw - 1.5);
-      octx.lineTo(ix + iw - bevel, iy + iw - bevel);
-      octx.stroke();
-
-      // Deep recessed confectioner's tray groove
-      const cx0 = ix + bevel;
-      const cy0 = iy + bevel;
-      const cw = iw - bevel * 2;
-      octx.strokeStyle = 'rgba(18, 5, 1, 0.8)';
-      octx.lineWidth = 2.4;
-      drawRoundedRect(octx, cx0 - 0.8, cy0 - 0.8, cw + 1.6, cw + 1.6, 6);
-      octx.stroke();
-
-      // Velvety dark-cocoa inner pillow face with subtle warm center radial sheen
-      const centerGrad = octx.createRadialGradient(
-        midX - cw * 0.18,
-        midY - cw * 0.18,
-        1,
-        midX,
-        midY,
-        cw * 0.78,
-      );
-      centerGrad.addColorStop(0, '#8d431e');
-      centerGrad.addColorStop(0.55, '#59230b');
-      centerGrad.addColorStop(1, '#2c0d03');
-      octx.fillStyle = centerGrad;
-      drawRoundedRect(octx, cx0, cy0, cw, cw, 5.5);
-      octx.fill();
-
-      // Embossed Belgian cocoa rosette diamond crest at center
-      const dR = cw * 0.28;
-      octx.fillStyle = '#4c1c07';
-      octx.beginPath();
-      octx.moveTo(midX, midY - dR);
-      octx.lineTo(midX + dR * 1.12, midY);
-      octx.lineTo(midX, midY + dR);
-      octx.lineTo(midX - dR * 1.12, midY);
-      octx.closePath();
-      octx.fill();
-
-      octx.fillStyle = 'rgba(253, 214, 168, 0.36)';
-      octx.beginPath();
-      octx.moveTo(midX, midY - dR);
-      octx.lineTo(midX, midY);
-      octx.lineTo(midX - dR * 1.12, midY);
-      octx.closePath();
-      octx.fill();
-
-      octx.fillStyle = 'rgba(20, 5, 1, 0.5)';
-      octx.beginPath();
-      octx.moveTo(midX + dR * 1.12, midY);
-      octx.lineTo(midX, midY + dR);
-      octx.lineTo(midX, midY);
-      octx.closePath();
-      octx.fill();
-
-      // Inner top-left bevel highlight & bottom-right trench shadow
-      octx.strokeStyle = 'rgba(255, 228, 192, 0.68)';
-      octx.lineWidth = 1.4;
-      octx.beginPath();
-      octx.moveTo(cx0 + 1.8, cy0 + cw - 3.5);
-      octx.lineTo(cx0 + 1.8, cy0 + 4.2);
-      octx.quadraticCurveTo(cx0 + 1.8, cy0 + 1.2, cx0 + 4.8, cy0 + 1.2);
-      octx.lineTo(cx0 + cw - 3.5, cy0 + 1.2);
-      octx.stroke();
-
-      // Sunlit tempered cocoa-butter top rim sheen bar
-      octx.fillStyle = 'rgba(255, 240, 216, 0.56)';
-      drawRoundedRect(octx, ix + 6, iy + 2, iw - 12, 3.2, 1.8);
-      octx.fill();
-      octx.restore();
-
-      // Deep crisp espresso outer border so chocolate blocks stand out cleanly on light & dark boards
-      octx.strokeStyle = '#1b0701';
-      octx.lineWidth = 2.2;
-      drawRoundedRect(octx, ix + 0.5, iy + 0.5, iw - 1, iw - 1, radius - 0.5);
-      octx.stroke();
-    });
+    const sprite = getCachedObstacleSprite('chocolate-under', w, (octx, sw) => paintObstacle(octx, sw, 'chocolate', 1, 'under'));
     if (sprite) {
       ctx.drawImage(sprite, x, y, w, w);
     }
   }
 
-
-
-
-
   // 7e. Midnight Stardust Galaxy Glaze Underlay (mirror-finish indigo nebula + animated gold/cyan constellation stars)
   if (obstacle.glaze > 0) {
-    const sprite = getCachedObstacleSprite('galaxy-glaze-v1', w, (octx, sw) => {
-      const ix = 1;
-      const iy = 1;
-      const iw = sw - 2;
-      const r = Math.max(9, iw * 0.22);
-
-      octx.save();
-      drawRoundedRect(octx, ix, iy, iw, iw, r);
-      octx.clip();
-
-      // Deep midnight-indigo to ultraviolet mirror glaze base
-      const gg = octx.createLinearGradient(ix, iy, ix + iw, iy + iw);
-      gg.addColorStop(0, '#1e1b4b');
-      gg.addColorStop(0.36, '#4338ca');
-      gg.addColorStop(0.7, '#7e22ce');
-      gg.addColorStop(1, '#0f172a');
-      octx.fillStyle = gg;
-      octx.fillRect(ix, iy, iw, iw);
-
-      // Luminous cyan-magenta nebula ribbon swirl across tile
-      const neb = octx.createRadialGradient(
-        ix + iw * 0.66,
-        iy + iw * 0.34,
-        iw * 0.04,
-        ix + iw * 0.56,
-        iy + iw * 0.44,
-        iw * 0.56,
-      );
-      neb.addColorStop(0, 'rgba(56, 189, 248, 0.58)');
-      neb.addColorStop(0.45, 'rgba(232, 121, 249, 0.34)');
-      neb.addColorStop(1, 'rgba(30, 27, 75, 0)');
-      octx.fillStyle = neb;
-      octx.fillRect(ix, iy, iw, iw);
-
-      // Fine stardust & 24k gold-leaf flecks
-      const stars: Array<[number, number, number, string]> = [
-        [0.22, 0.26, 0.025, '#e0f2fe'],
-        [0.78, 0.24, 0.028, '#fef08a'],
-        [0.64, 0.74, 0.024, '#f0abfc'],
-        [0.24, 0.76, 0.026, '#bae6fd'],
-        [0.48, 0.18, 0.018, '#ffffff'],
-        [0.82, 0.56, 0.02, '#fde047'],
-      ];
-      for (const [sx, sy, sr, sc] of stars) {
-        octx.fillStyle = sc;
-        octx.beginPath();
-        octx.arc(ix + iw * sx, iy + iw * sy, Math.max(1.1, iw * sr), 0, Math.PI * 2);
-        octx.fill();
-      }
-
-      // Mirror-glaze studio dome specular curve
-      octx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-      octx.beginPath();
-      octx.ellipse(ix + iw * 0.31, iy + iw * 0.18, iw * 0.17, iw * 0.046, -0.34, 0, Math.PI * 2);
-      octx.fill();
-      octx.restore();
-
-      octx.strokeStyle = '#312e81';
-      octx.lineWidth = 2.2;
-      drawRoundedRect(octx, ix + 0.5, iy + 0.5, iw - 1, iw - 1, r);
-      octx.stroke();
-      octx.strokeStyle = 'rgba(165, 180, 252, 0.75)';
-      octx.lineWidth = 1.25;
-      drawRoundedRect(octx, ix + 2.8, iy + 2.8, iw - 5.6, iw - 5.6, Math.max(6, r - 2));
-      octx.stroke();
-    });
+    const sprite = getCachedObstacleSprite('glaze', w, (octx, sw) => paintObstacle(octx, sw, 'glaze', 1));
     if (sprite) ctx.drawImage(sprite, x, y, w, w);
     const gal = computeGalaxyGlazeTwinkle(time, x * 0.089 + y * 0.127);
     if (SHOW_LIGHT_STREAKS && gal.sheenAlpha > 0.01) {
@@ -16595,12 +16016,12 @@ function drawObstacleUnderlays(
       ctx.restore();
     }
     ctx.save();
-    ctx.translate(x + w * 0.77, y + w * 0.23);
+    ctx.translate(x + w * 0.83, y + w * 0.17);
     ctx.globalAlpha = gal.starAlphaA;
     drawCachedFourPointStar(ctx, Math.max(2.2, w * 0.056) * gal.starScale, '#fef08a');
     ctx.restore();
     ctx.save();
-    ctx.translate(x + w * 0.24, y + w * 0.76);
+    ctx.translate(x + w * 0.15, y + w * 0.84);
     ctx.globalAlpha = gal.starAlphaB;
     drawCachedFourPointStar(ctx, Math.max(1.9, w * 0.044), '#7dd3fc');
     ctx.restore();
@@ -16609,542 +16030,10 @@ function drawObstacleUnderlays(
   // Crystal Ice renders above candies inside drawObstacleOverlays so candies appear visibly encased inside translucent ice.
 }
 
-const OBSTACLE_SPRITE_SCALE = 1.2 * OBSTACLE_SCALE;
-
-function drawSolidIcingBlock(
-  ctx: CanvasRenderingContext2D,
-  cellX: number,
-  cellY: number,
-  cellSize: number,
-  layers: number,
-  time: number,
-): void {
-  const tier = layers >= 3 ? 3 : layers === 2 ? 2 : 1;
-  const sprite = getCachedObstacleSprite(`icing-frosting-v5:${tier}`, cellSize, (octx, sw) => {
-    const pad = Math.max(2, sw * 0.045);
-    const ix = pad;
-    const iy = pad;
-    const iw = sw - pad * 2;
-    const cx = sw * 0.5;
-    const cy = sw * 0.5;
-    const r = Math.max(8, iw * 0.24);
-
-    // Grounded soft confection shadow
-    octx.fillStyle = 'rgba(80, 7, 36, 0.28)';
-    drawRoundedRect(octx, ix + 1, iy + 2.8, iw, iw, r);
-    octx.fill();
-
-    // Base frosted cupcake cushion (Tier 3 = rich royal rose-cream, Tier 2 = sculpted strawberry buttercream, Tier 1 = chipped blush-vanilla icing)
-    const baseGrad = octx.createRadialGradient(
-      ix + iw * 0.34,
-      iy + iw * 0.26,
-      iw * 0.06,
-      cx,
-      cy,
-      iw * 0.74,
-    );
-    if (tier === 3) {
-      baseGrad.addColorStop(0, '#fff5f9');
-      baseGrad.addColorStop(0.38, '#fbcfe8');
-      baseGrad.addColorStop(0.78, '#f472b6');
-      baseGrad.addColorStop(1, '#be185d');
-    } else if (tier === 2) {
-      baseGrad.addColorStop(0, '#fff5f8');
-      baseGrad.addColorStop(0.42, '#fbcfe8');
-      baseGrad.addColorStop(0.8, '#f472b6');
-      baseGrad.addColorStop(1, '#be185d');
-    } else {
-      baseGrad.addColorStop(0, '#fff8fa');
-      baseGrad.addColorStop(0.45, '#fde8f0');
-      baseGrad.addColorStop(0.8, '#f3c1d7');
-      baseGrad.addColorStop(1, '#ce7ea4');
-    }
-    octx.fillStyle = baseGrad;
-    drawRoundedRect(octx, ix, iy, iw, iw, r);
-    octx.fill();
-
-    // Crisp outer frosting contour
-    octx.strokeStyle = tier === 3 ? '#831843' : tier === 2 ? '#9d174d' : '#9d4b72';
-    octx.lineWidth = Math.max(2, sw * 0.038);
-    octx.stroke();
-
-    // Sculpted buttercream piped rosette petals (6 lush flutes for Tier 3, 5 sculpted flutes for Tier 2, chipped buttercream glaze for Tier 1)
-    if (tier >= 2) {
-      const petals = tier === 3 ? 6 : 5;
-      const outerR = iw * (tier === 3 ? 0.39 : 0.36);
-      const midR = iw * (tier === 3 ? 0.25 : 0.22);
-
-      // Grounded scalloped berry-rose shadow beneath the piped dome
-      octx.fillStyle = tier === 3 ? 'rgba(131, 24, 67, 0.3)' : 'rgba(157, 23, 77, 0.26)';
-      octx.beginPath();
-      octx.arc(cx + 0.5, cy + iw * 0.045, outerR * 1.05, 0, Math.PI * 2);
-      octx.fill();
-
-      // Piped swirl cream body
-      const swirlGrad = octx.createRadialGradient(
-        cx - iw * 0.1,
-        cy - iw * 0.12,
-        iw * 0.03,
-        cx,
-        cy,
-        outerR,
-      );
-      swirlGrad.addColorStop(0, '#ffffff');
-      swirlGrad.addColorStop(0.56, tier === 3 ? '#fce7f3' : '#fde8f2');
-      swirlGrad.addColorStop(1, tier === 3 ? '#ec4899' : '#f472b6');
-      octx.fillStyle = swirlGrad;
-      octx.beginPath();
-      for (let k = 0; k < petals; k++) {
-        const a0 = (Math.PI * 2 * k) / petals - Math.PI / 2;
-        const aMid = a0 + Math.PI / petals;
-        const a1 = a0 + (Math.PI * 2) / petals;
-        const px0 = cx + Math.cos(a0) * outerR;
-        const py0 = cy + Math.sin(a0) * outerR;
-        const cpx = cx + Math.cos(aMid) * (outerR * 1.14);
-        const cpy = cy + Math.sin(aMid) * (outerR * 1.14);
-        const px1 = cx + Math.cos(a1) * outerR;
-        const py1 = cy + Math.sin(a1) * outerR;
-        if (k === 0) octx.moveTo(px0, py0);
-        octx.quadraticCurveTo(cpx, cpy, px1, py1);
-      }
-      octx.closePath();
-      octx.fill();
-      octx.strokeStyle = 'rgba(157, 23, 77, 0.34)';
-      octx.lineWidth = 1.25;
-      octx.stroke();
-
-      // Sculpted piped swirl ridge shadows + creamy highlight strokes
-      octx.lineCap = 'round';
-      for (let k = 0; k < petals; k++) {
-        const a = (Math.PI * 2 * k) / petals - Math.PI / 2;
-        octx.strokeStyle = tier === 3 ? 'rgba(157, 23, 77, 0.44)' : 'rgba(190, 24, 93, 0.4)';
-        octx.lineWidth = Math.max(2.2, iw * 0.056);
-        octx.beginPath();
-        octx.moveTo(cx, cy);
-        octx.quadraticCurveTo(
-          cx + Math.cos(a + 0.65) * midR,
-          cy + Math.sin(a + 0.65) * midR,
-          cx + Math.cos(a) * outerR * 0.94,
-          cy + Math.sin(a) * outerR * 0.94,
-        );
-        octx.stroke();
-
-        octx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
-        octx.lineWidth = Math.max(1.3, iw * 0.028);
-        octx.beginPath();
-        octx.moveTo(cx - 0.6, cy - 0.8);
-        octx.quadraticCurveTo(
-          cx + Math.cos(a + 0.56) * (midR * 0.92) - 0.6,
-          cy + Math.sin(a + 0.56) * (midR * 0.92) - 0.8,
-          cx + Math.cos(a) * outerR * 0.82 - 0.5,
-          cy + Math.sin(a) * outerR * 0.82 - 0.6,
-        );
-        octx.stroke();
-      }
-
-      // Central whipped peak + jewel sugar pearl (Tier 3 gets golden pearl & 4 pastel dragees)
-      if (tier === 3) {
-        const pearls: Array<[number, number, string]> = [
-          [0.24, 0.24, '#fef08a'],
-          [0.76, 0.24, '#bae6fd'],
-          [0.24, 0.76, '#a7f3d0'],
-          [0.76, 0.76, '#fef08a'],
-        ];
-        for (const [px, py, pCol] of pearls) {
-          octx.fillStyle = pCol;
-          octx.beginPath();
-          octx.arc(ix + iw * px, iy + iw * py, Math.max(2, iw * 0.048), 0, Math.PI * 2);
-          octx.fill();
-          octx.strokeStyle = 'rgba(157, 23, 77, 0.58)';
-          octx.lineWidth = 0.9;
-          octx.stroke();
-        }
-        // Center royal gold sugar dragee
-        const cg = octx.createRadialGradient(cx - 1.5, cy - 1.5, 0.5, cx, cy, iw * 0.11);
-        cg.addColorStop(0, '#fffbeb');
-        cg.addColorStop(0.55, '#fde047');
-        cg.addColorStop(1, '#d97706');
-        octx.fillStyle = cg;
-        octx.beginPath();
-        octx.arc(cx, cy, Math.max(3.5, iw * 0.095), 0, Math.PI * 2);
-        octx.fill();
-        octx.strokeStyle = '#92400e';
-        octx.lineWidth = 1.1;
-        octx.stroke();
-      } else {
-        // Tier 2 center glossy strawberry-cream pearl dollop
-        const cg2 = octx.createRadialGradient(cx - 1.2, cy - 1.2, 0.4, cx, cy, iw * 0.09);
-        cg2.addColorStop(0, '#ffffff');
-        cg2.addColorStop(0.55, '#fbcfe8');
-        cg2.addColorStop(1, '#db2777');
-        octx.fillStyle = cg2;
-        octx.beginPath();
-        octx.arc(cx, cy, Math.max(3.2, iw * 0.082), 0, Math.PI * 2);
-        octx.fill();
-        octx.strokeStyle = '#9d174d';
-        octx.lineWidth = 1.1;
-        octx.stroke();
-      }
-    } else {
-      // Tier 1: Softly chipped 1-layer blush-vanilla buttercream swirl with delicate corner bite & sugar-crumb polish
-      octx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
-      octx.lineWidth = 1.5;
-      drawRoundedRect(octx, ix + 2.4, iy + 2.4, iw - 4.8, iw - 4.8, Math.max(6, r - 2));
-      octx.stroke();
-
-      // Warm toasted wafer-biscuit corner peek where top frosting layer chipped away
-      octx.fillStyle = '#f5d0a9';
-      octx.beginPath();
-      octx.moveTo(ix + iw * 0.66, iy + iw * 0.86);
-      octx.quadraticCurveTo(ix + iw * 0.78, iy + iw * 0.72, ix + iw * 0.88, iy + iw * 0.68);
-      octx.lineTo(ix + iw * 0.88, iy + iw * 0.84);
-      octx.quadraticCurveTo(ix + iw * 0.88, iy + iw * 0.88, ix + iw * 0.83, iy + iw * 0.88);
-      octx.closePath();
-      octx.fill();
-      octx.strokeStyle = 'rgba(154, 52, 18, 0.34)';
-      octx.lineWidth = 1;
-      octx.stroke();
-
-      // Soft melted 4-flute single-tier buttercream swirl cushion (cohesive with Tier 2 & 3 rosettes)
-      const padR = iw * 0.33;
-      octx.fillStyle = 'rgba(157, 23, 77, 0.16)';
-      octx.beginPath();
-      octx.arc(cx + 0.5, cy + iw * 0.038, padR * 1.03, 0, Math.PI * 2);
-      octx.fill();
-
-      const remGrad = octx.createRadialGradient(cx - iw * 0.09, cy - iw * 0.1, iw * 0.03, cx, cy, padR);
-      remGrad.addColorStop(0, '#ffffff');
-      remGrad.addColorStop(0.58, '#fdf2f8');
-      remGrad.addColorStop(1, '#f472b6');
-      octx.fillStyle = remGrad;
-      octx.beginPath();
-      for (let k = 0; k < 4; k++) {
-        const a0 = (Math.PI * 2 * k) / 4 - Math.PI / 4;
-        const aMid = a0 + Math.PI / 4;
-        const a1 = a0 + Math.PI / 2;
-        const px0 = cx + Math.cos(a0) * padR * 0.9;
-        const py0 = cy + Math.sin(a0) * padR * 0.9;
-        const cpx = cx + Math.cos(aMid) * (padR * 1.1);
-        const cpy = cy + Math.sin(aMid) * (padR * 1.1);
-        const px1 = cx + Math.cos(a1) * padR * 0.9;
-        const py1 = cy + Math.sin(a1) * padR * 0.9;
-        if (k === 0) octx.moveTo(px0, py0);
-        octx.quadraticCurveTo(cpx, cpy, px1, py1);
-      }
-      octx.closePath();
-      octx.fill();
-      octx.strokeStyle = 'rgba(190, 24, 93, 0.32)';
-      octx.lineWidth = 1.15;
-      octx.stroke();
-
-      // Delicate creamy piped swirl ridges (4 soft curves)
-      octx.lineCap = 'round';
-      for (let k = 0; k < 4; k++) {
-        const a = (Math.PI * 2 * k) / 4 - Math.PI / 4;
-        octx.strokeStyle = 'rgba(190, 24, 93, 0.28)';
-        octx.lineWidth = Math.max(1.7, iw * 0.042);
-        octx.beginPath();
-        octx.moveTo(cx, cy);
-        octx.quadraticCurveTo(
-          cx + Math.cos(a + 0.62) * (padR * 0.56),
-          cy + Math.sin(a + 0.62) * (padR * 0.56),
-          cx + Math.cos(a) * padR * 0.86,
-          cy + Math.sin(a) * padR * 0.86,
-        );
-        octx.stroke();
-
-        octx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-        octx.lineWidth = Math.max(1.0, iw * 0.022);
-        octx.beginPath();
-        octx.moveTo(cx - 0.5, cy - 0.6);
-        octx.quadraticCurveTo(
-          cx + Math.cos(a + 0.54) * (padR * 0.52) - 0.5,
-          cy + Math.sin(a + 0.54) * (padR * 0.52) - 0.6,
-          cx + Math.cos(a) * padR * 0.74 - 0.4,
-          cy + Math.sin(a) * padR * 0.74 - 0.5,
-        );
-        octx.stroke();
-      }
-
-      // Single delicate curved icing hairline crack along lower-right rim (natural fracture, not an X-slash)
-      octx.lineJoin = 'round';
-      octx.strokeStyle = 'rgba(157, 23, 77, 0.48)';
-      octx.lineWidth = Math.max(1.5, iw * 0.03);
-      octx.beginPath();
-      octx.moveTo(ix + iw * 0.61, iy + iw * 0.82);
-      octx.quadraticCurveTo(ix + iw * 0.68, iy + iw * 0.68, ix + iw * 0.82, iy + iw * 0.6);
-      octx.stroke();
-      octx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-      octx.lineWidth = Math.max(0.9, iw * 0.018);
-      octx.beginPath();
-      octx.moveTo(ix + iw * 0.6, iy + iw * 0.8);
-      octx.quadraticCurveTo(ix + iw * 0.67, iy + iw * 0.66, ix + iw * 0.81, iy + iw * 0.58);
-      octx.stroke();
-
-      // Tiny glossy blush center dollop + two crisp frosted sugar crumbs
-      const cg1 = octx.createRadialGradient(cx - 0.8, cy - 0.8, 0.3, cx, cy, iw * 0.068);
-      cg1.addColorStop(0, '#ffffff');
-      cg1.addColorStop(0.65, '#fce7f3');
-      cg1.addColorStop(1, '#f472b6');
-      octx.fillStyle = cg1;
-      octx.beginPath();
-      octx.arc(cx, cy, Math.max(2.4, iw * 0.062), 0, Math.PI * 2);
-      octx.fill();
-
-      octx.fillStyle = '#fff1f2';
-      octx.strokeStyle = 'rgba(157, 23, 77, 0.42)';
-      octx.lineWidth = 0.8;
-      octx.beginPath();
-      octx.arc(ix + iw * 0.24, iy + iw * 0.74, Math.max(1.6, iw * 0.032), 0, Math.PI * 2);
-      octx.fill();
-      octx.stroke();
-      octx.beginPath();
-      octx.arc(ix + iw * 0.74, iy + iw * 0.32, Math.max(1.4, iw * 0.026), 0, Math.PI * 2);
-      octx.fill();
-      octx.stroke();
-    }
-
-    // Soft top specular buttercream sheen
-    octx.fillStyle = 'rgba(255, 255, 255, 0.56)';
-    octx.beginPath();
-    octx.ellipse(ix + iw * 0.34, iy + iw * 0.16, iw * 0.18, iw * 0.062, -0.22, 0, Math.PI * 2);
-    octx.fill();
-  });
-
-  if (sprite) {
-    ctx.drawImage(sprite, cellX, cellY, cellSize, cellSize);
-  }
-
-  const pad = Math.max(2, cellSize * 0.045);
-  const ix = cellX + pad;
-  const iy = cellY + pad;
-  const iw = cellSize - pad * 2;
-  const r = Math.max(8, iw * 0.24);
-  const sheen = computeSolidConfectionSheen(time, cellX * 0.067 + cellY * 0.109, tier);
-
-  ctx.save();
-  if (tier >= 3) {
-    ctx.strokeStyle = `rgba(250, 204, 21, ${sheen.crownPulse.toFixed(3)})`;
-    ctx.lineWidth = 2.3;
-    drawRoundedRect(ctx, ix + 1.5, iy + 1.5, iw - 3, iw - 3, Math.max(6, r - 1));
-    ctx.stroke();
-  }
-  if (SHOW_LIGHT_STREAKS && sheen.sheenAlpha > 0.01) {
-    ctx.save();
-    drawRoundedRect(ctx, ix, iy, iw, iw, r);
-    ctx.clip();
-    const offset = -iw * 0.75 + sheen.sheenProgress * iw * 2.3;
-    const sg = ctx.createLinearGradient(ix + offset - iw * 0.2, iy, ix + offset + iw * 0.2, iy + iw);
-    sg.addColorStop(0, 'rgba(255,255,255,0)');
-    sg.addColorStop(0.5, `rgba(255,255,255,${sheen.sheenAlpha.toFixed(3)})`);
-    sg.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = sg;
-    ctx.fillRect(ix, iy, iw, iw);
-    ctx.restore();
-  }
-  if (tier >= 2) {
-    ctx.save();
-    ctx.translate(ix + iw * 0.24, iy + iw * 0.2);
-    ctx.globalAlpha = sheen.sparkleAlpha * 0.75;
-    drawCachedFourPointStar(ctx, Math.max(2, cellSize * 0.052) * sheen.sparkleScale, tier === 3 ? '#fef08a' : '#ffffff');
-    ctx.restore();
-    drawFrostLayerBadge(
-      ctx,
-      ix,
-      iy,
-      iw,
-      cellSize,
-      tier,
-      tier === 3 ? '#be185d' : '#db2777',
-      tier === 3 ? '#fef08a' : '#fce7f3',
-    );
-  }
-  ctx.restore();
-}
-
-let badgeFontReady = false;
-function drawFrostLayerBadge(
-  ctx: CanvasRenderingContext2D,
-  ix: number,
-  iy: number,
-  iw: number,
-  cellSize: number,
-  layers: number,
-  bgColor: string,
-  ringColor: string,
-): void {
-  const badgeState = computeObstacleLayerBadgeState(layers, 3, 0, ix * 0.07 + iy * 0.11);
-  if (!badgeState.showBadge) return;
-  const br = Math.max(7.5, cellSize * 0.155);
-  const bx = ix + iw - br - 1.5;
-  const by = iy + iw - br - 1.5;
-  const fontSize = Math.max(10, Math.round(cellSize * 0.215));
-  const label = String(badgeState.badgeCount);
-  const box = (br + 3) * 2;
-  // Painted once at a generous size, as a full board shows dozens of these in every frame.
-  // Not before the font is in, or the numbers would keep the fallback letters.
-  badgeFontReady ||= typeof document !== 'undefined' && (document.fonts?.check('800 12px "Fredoka"') ?? true);
-  const stamp = badgeFontReady && getCachedObstacleSprite(
-    `layerBadge:${bgColor}:${ringColor}:${label}:${fontSize}`,
-    box * 1.5,
-    (octx, size) => {
-      octx.scale(size / box, size / box);
-      paintLayerBadge(octx, box / 2, box / 2, br, fontSize, label, bgColor, ringColor);
-    },
-  );
-  if (stamp) ctx.drawImage(stamp, bx - box / 2, by - box / 2, box, box);
-  else paintLayerBadge(ctx, bx, by, br, fontSize, label, bgColor, ringColor);
-}
-
-function paintLayerBadge(
-  ctx: CanvasRenderingContext2D,
-  bx: number,
-  by: number,
-  br: number,
-  fontSize: number,
-  label: string,
-  bgColor: string,
-  ringColor: string,
-): void {
-  ctx.save();
-  // Grounded drop shadow so crest separates cleanly over light or dark frostings
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.44)';
-  ctx.beginPath();
-  ctx.arc(bx + 0.5, by + 1.4, br + 0.8, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Jewel-cut bevelled enamel fill
-  const grad = ctx.createRadialGradient(
-    bx - br * 0.34,
-    by - br * 0.36,
-    br * 0.12,
-    bx,
-    by,
-    br * 1.15,
-  );
-  grad.addColorStop(0, ringColor);
-  grad.addColorStop(0.32, bgColor);
-  grad.addColorStop(1, '#1e1b4b');
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.arc(bx, by, br, 0, Math.PI * 2);
-  ctx.fill();
-
-  // High-contrast outer bezel + bright inner facet ring
-  ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
-  ctx.lineWidth = 2.1;
-  ctx.stroke();
-  ctx.strokeStyle = ringColor;
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.arc(bx, by, Math.max(2, br - 0.9), 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Glossy top studio specular crescent
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.46)';
-  ctx.beginPath();
-  ctx.ellipse(bx - br * 0.12, by - br * 0.42, br * 0.52, br * 0.24, -0.22, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Crisp readable layer numeral with dark micro-outline
-  ctx.font = `800 ${fontSize}px "Fredoka", sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-  ctx.fillText(label, bx + 0.6, by + 1.2);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText(label, bx, by + 0.4);
-  ctx.restore();
-}
-
 /**
  * Compact faceted top-right armor crest for multi-layer underlays (2-HP Ice, Wafer, Custard,
  * Fondue, Sorbet) tucked cleanly outside the candy center so HP is unmistakable at a glance.
  */
-function drawUnderlayLayerCrest(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  obstacle: CellObstacle,
-  time: number,
-  seed: number,
-): void {
-  let maxLayer = 0;
-  let accentBg = '#0284c7';
-  let accentRing = '#e0f2fe';
-
-  if (obstacle.ice >= 2 && obstacle.ice > maxLayer) {
-    maxLayer = obstacle.ice;
-    accentBg = '#0284c7';
-    accentRing = '#e0f2fe';
-  }
-
-  const state = computeObstacleLayerBadgeState(maxLayer, 2, time, seed);
-  if (!state.showBadge) return;
-
-  const r = Math.max(6.2, w * 0.135);
-  const cx = x + w - r - 1.5;
-  const cy = y + r + 1.5;
-
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.scale(state.pulseScale, state.pulseScale);
-
-  // Crisp faceted diamond armor crest
-  const drawDiamond = (rad: number) => {
-    ctx.beginPath();
-    ctx.moveTo(0, -rad);
-    ctx.lineTo(rad * 0.96, 0);
-    ctx.lineTo(0, rad);
-    ctx.lineTo(-rad * 0.96, 0);
-    ctx.closePath();
-  };
-
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
-  ctx.save();
-  ctx.translate(0.5, 1.3);
-  drawDiamond(r + 0.8);
-  ctx.fill();
-  ctx.restore();
-
-  const grad = ctx.createLinearGradient(-r, -r, r, r);
-  grad.addColorStop(0, accentRing);
-  grad.addColorStop(0.38, accentBg);
-  grad.addColorStop(1, '#1e293b');
-  ctx.fillStyle = grad;
-  drawDiamond(r);
-  ctx.fill();
-
-  ctx.strokeStyle = 'rgba(15, 23, 42, 0.78)';
-  ctx.lineWidth = 1.8;
-  ctx.stroke();
-  ctx.strokeStyle = accentRing;
-  ctx.lineWidth = 1.1;
-  drawDiamond(Math.max(2, r - 1));
-  ctx.stroke();
-
-  if (state.shimmerAlpha > 0.04) {
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = state.shimmerAlpha * 0.65;
-    ctx.fillStyle = '#ffffff';
-    drawDiamond(r * 0.66);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  const fontSize = Math.max(8.5, Math.round(w * 0.175));
-  ctx.font = `800 ${fontSize}px "Fredoka", sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
-  ctx.fillText(String(state.badgeCount), 0.5, 0.9);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText(String(state.badgeCount), 0, 0.3);
-  ctx.restore();
-}
-
 /**
  * Renders crisp specular impact wash and radiating crystalline fracture crack lines
  * across a freshly struck obstacle tile.
@@ -17272,6 +16161,12 @@ function drawObstacleTargetBrackets(
   ctx.restore();
 }
 
+/** Where each blocker catches the light, in shares of its square. */
+const BLOCKER_GLINT: Partial<Record<ObstacleType, readonly [number, number]>> = {
+  icing: [0.2, 0.2], nougat: [0.18, 0.12], meringue: [0.4, 0.34], truffle: [0.33, 0.22],
+  peppermint: [0.3, 0.28], cupcake: [0.27, 0.48], crystal: [0.44, 0.24],
+};
+
 function drawSolidFrostBlocker(
   ctx: CanvasRenderingContext2D,
   obstacle: ObstacleType,
@@ -17281,916 +16176,20 @@ function drawSolidFrostBlocker(
   layers: number,
   time: number,
 ): void {
-  const ocx = cellX + cellSize * 0.5;
-  const ocy = cellY + cellSize * 0.5;
+  const sprite = getCachedObstacleSprite(`${obstacle}:${layers}`, cellSize, (octx, sw) => paintObstacle(octx, sw, obstacle, layers));
+  const size = cellSize * OBSTACLE_SCALE;
+  const x = cellX + (cellSize - size) / 2;
+  const y = cellY + (cellSize - size) / 2;
+  if (sprite) ctx.drawImage(sprite, x, y, size, size);
+  // A twinkle now and then, until it has been hit
+  const glint = BLOCKER_GLINT[obstacle];
+  if (!glint || layers < OBSTACLE_FULL_LAYERS[obstacle]) return;
+  const sheen = computeSolidConfectionSheen(time, cellX * 0.073 + cellY * 0.101, layers);
   ctx.save();
-  ctx.translate(ocx, ocy);
-  ctx.scale(OBSTACLE_SCALE, OBSTACLE_SCALE);
-  ctx.translate(-ocx, -ocy);
-  try {
-  if (obstacle === 'icing') {
-    drawSolidIcingBlock(ctx, cellX, cellY, cellSize, layers, time);
-    return;
-  }
-
-  const pad = Math.max(2, cellSize * 0.045);
-  const ix = cellX + pad;
-  const iy = cellY + pad;
-  const iw = cellSize - pad * 2;
-  const radius = Math.max(7, iw * 0.2);
-  const tier = obstacle === 'meringue' ? (layers >= 3 ? 3 : layers === 2 ? 2 : 1) : layers >= 2 ? 2 : 1;
-  const sheen = computeSolidConfectionSheen(time, cellX * 0.073 + cellY * 0.101, tier);
-
-
-
-
-  if (obstacle === 'nougat') {
-    // 4. Artisanal Berry-Lavender Torrone Nougat Brick studded with ruby cranberries, emerald pistachios & almonds
-    const sprite = getCachedObstacleSprite(`nougat-torrone-v4:${tier}`, cellSize, (octx, sw) => {
-      const sp = Math.max(2, sw * 0.045);
-      const sx = sp;
-      const sy = sp;
-      const side = sw - sp * 2;
-      const scx = sw * 0.5;
-      const scy = sw * 0.5;
-      const r = Math.max(8, side * 0.2);
-
-      // Grounded plum shadow
-      octx.fillStyle = 'rgba(59, 7, 100, 0.32)';
-      drawRoundedRect(octx, sx + 1, sy + 2.8, side, side, r);
-      octx.fill();
-
-      // Rich berry-plum outer nougat wrapper crust
-      const ng = octx.createLinearGradient(sx, sy, sx, sy + side);
-      if (tier >= 2) {
-        ng.addColorStop(0, '#f3e8ff');
-        ng.addColorStop(0.24, '#c084fc');
-        ng.addColorStop(0.76, '#9333ea');
-        ng.addColorStop(1, '#581c87');
-      } else {
-        ng.addColorStop(0, '#faf5ff');
-        ng.addColorStop(0.35, '#d8b4fe');
-        ng.addColorStop(0.8, '#a855f7');
-        ng.addColorStop(1, '#6b21a8');
-      }
-      octx.fillStyle = ng;
-      drawRoundedRect(octx, sx, sy, side, side, r);
-      octx.fill();
-
-      octx.save();
-      drawRoundedRect(octx, sx, sy, side, side, r);
-      octx.clip();
-
-      // Creamy whipped honey-lavender almond Torrone interior slab
-      const slabPadX = side * 0.085;
-      const slabPadY = side * 0.155;
-      const slabGrad = octx.createLinearGradient(sx, sy + slabPadY, sx, sy + side - slabPadY);
-      slabGrad.addColorStop(0, '#fff7ed');
-      slabGrad.addColorStop(0.48, '#f3e8ff');
-      slabGrad.addColorStop(1, '#d8b4fe');
-      octx.fillStyle = slabGrad;
-      drawRoundedRect(
-        octx,
-        sx + slabPadX,
-        sy + slabPadY,
-        side - slabPadX * 2,
-        side - slabPadY * 2,
-        Math.max(5, r * 0.55),
-      );
-      octx.fill();
-
-      // Subtle diagonal artisanal nougat-cut grain lines inside slab
-      octx.strokeStyle = 'rgba(126, 34, 206, 0.11)';
-      octx.lineWidth = 1.2;
-      octx.beginPath();
-      octx.moveTo(sx + slabPadX + side * 0.12, sy + slabPadY + 2);
-      octx.lineTo(sx + slabPadX + 2, sy + slabPadY + side * 0.24);
-      octx.moveTo(sx + side - slabPadX - 2, sy + side - slabPadY - side * 0.24);
-      octx.lineTo(sx + side - slabPadX - side * 0.16, sy + side - slabPadY - 2);
-      octx.stroke();
-
-      // Crisp wafer-paper rim around Torrone bar
-      octx.strokeStyle = 'rgba(126, 34, 206, 0.46)';
-      octx.lineWidth = 1.4;
-      drawRoundedRect(
-        octx,
-        sx + slabPadX,
-        sy + slabPadY,
-        side - slabPadX * 2,
-        side - slabPadY * 2,
-        Math.max(5, r * 0.55),
-      );
-      octx.stroke();
-
-      // Shaped artisanal inclusions: ruby cranberries, emerald pistachio halves, toasted golden almonds
-      const drawNut = (
-        nx: number,
-        ny: number,
-        rx: number,
-        ry: number,
-        rot: number,
-        fillTop: string,
-        fillBot: string,
-        rim: string,
-      ) => {
-        const px = sx + side * nx;
-        const py = sy + side * ny;
-        octx.save();
-        octx.translate(px, py);
-        octx.rotate(rot);
-        // Embedded pocket shadow
-        octx.fillStyle = 'rgba(88, 28, 135, 0.3)';
-        octx.beginPath();
-        octx.ellipse(0.7, 1.25, rx + 0.85, ry + 0.85, 0, 0, Math.PI * 2);
-        octx.fill();
-
-        const ig = octx.createLinearGradient(-rx, -ry, rx, ry);
-        ig.addColorStop(0, fillTop);
-        ig.addColorStop(1, fillBot);
-        octx.fillStyle = ig;
-        octx.beginPath();
-        octx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-        octx.fill();
-        octx.strokeStyle = rim;
-        octx.lineWidth = 1.05;
-        octx.stroke();
-
-        // Tiny glossy fruit/nut specular
-        octx.fillStyle = 'rgba(255, 255, 255, 0.8)';
-        octx.beginPath();
-        octx.ellipse(-rx * 0.32, -ry * 0.32, rx * 0.32, ry * 0.26, 0, 0, Math.PI * 2);
-        octx.fill();
-        octx.restore();
-      };
-
-      const unit = side * 0.098;
-      // Ruby dried cranberries
-      drawNut(0.3, 0.34, unit * 0.92, unit * 0.76, -0.3, '#fb7185', '#be123c', '#881337');
-      drawNut(0.69, 0.64, unit * 0.88, unit * 0.74, 0.4, '#fb7185', '#be123c', '#881337');
-      // Emerald pistachio halves
-      drawNut(0.67, 0.35, unit * 1.05, unit * 0.62, 0.55, '#86efac', '#15803d', '#14532d');
-      drawNut(0.32, 0.66, unit * 1.0, unit * 0.58, -0.5, '#86efac', '#15803d', '#14532d');
-      // Golden roasted almond sliver in center
-      drawNut(0.5, 0.5, unit * 1.1, unit * 0.64, -0.2, '#fde68a', '#b45309', '#78350f');
-
-      // Glossy top-edge lavender sugar glaze highlight
-      octx.fillStyle = 'rgba(255, 255, 255, 0.52)';
-      drawRoundedRect(octx, sx + side * 0.16, sy + side * 0.05, side * 0.68, side * 0.075, 3);
-      octx.fill();
-
-      // 1 HP crumbly diagonal Torrone split fracture
-      if (tier === 1) {
-        octx.strokeStyle = 'rgba(88, 28, 135, 0.82)';
-        octx.lineWidth = 2.1;
-        octx.lineCap = 'round';
-        octx.lineJoin = 'round';
-        octx.beginPath();
-        octx.moveTo(sx + side * 0.18, sy + side * 0.78);
-        octx.lineTo(scx - side * 0.04, scy + side * 0.04);
-        octx.lineTo(scx + side * 0.08, scy - side * 0.06);
-        octx.lineTo(sx + side * 0.82, sy + side * 0.22);
-        octx.stroke();
-
-        octx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-        octx.lineWidth = 1.0;
-        octx.beginPath();
-        octx.moveTo(sx + side * 0.19, sy + side * 0.77);
-        octx.lineTo(scx - side * 0.03, scy + side * 0.03);
-        octx.lineTo(sx + side * 0.83, sy + side * 0.21);
-        octx.stroke();
-      }
-      octx.restore();
-
-      // Deep royal-plum border
-      octx.strokeStyle = '#581c87';
-      octx.lineWidth = 2.2;
-      drawRoundedRect(octx, sx, sy, side, side, r);
-      octx.stroke();
-    });
-    if (sprite) ctx.drawImage(sprite, cellX, cellY, cellSize, cellSize);
-
-    ctx.save();
-    ctx.translate(ix + iw * 0.26, iy + iw * 0.22);
-    ctx.globalAlpha = sheen.sparkleAlpha * 0.66;
-    drawCachedFourPointStar(ctx, Math.max(1.9, cellSize * 0.048) * sheen.sparkleScale, '#faf5ff');
-    ctx.restore();
-    drawFrostLayerBadge(ctx, ix, iy, iw, cellSize, layers, '#7e22ce', '#f3e8ff');
-    return;
-  }
-
-  if (obstacle === 'meringue') {
-    // 5. Royal Emerald-Mint Fluted Meringue Rosette Crown (3 HP -> 2 HP -> 1 HP sculpted meringue tiers)
-    const sprite = getCachedObstacleSprite(`meringue-rosette-v3:${tier}`, cellSize, (octx, sw) => {
-      const sp = Math.max(2, sw * 0.045);
-      const sx = sp;
-      const sy = sp;
-      const side = sw - sp * 2;
-      const scx = sw * 0.5;
-      const scy = sw * 0.5;
-      const r = Math.max(8, side * 0.22);
-
-      // Grounded botanical shadow
-      octx.fillStyle = 'rgba(6, 78, 59, 0.32)';
-      drawRoundedRect(octx, sx + 1, sy + 2.8, side, side, r);
-      octx.fill();
-
-      // Botanical emerald-mint cushion base
-      const mg = octx.createRadialGradient(
-        sx + side * 0.36,
-        sy + side * 0.3,
-        side * 0.06,
-        scx,
-        scy,
-        side * 0.74,
-      );
-      if (tier === 3) {
-        mg.addColorStop(0, '#ecfdf5');
-        mg.addColorStop(0.44, '#34d399');
-        mg.addColorStop(0.82, '#059669');
-        mg.addColorStop(1, '#064e3b');
-      } else if (tier === 2) {
-        mg.addColorStop(0, '#f0fdf4');
-        mg.addColorStop(0.5, '#6ee7b7');
-        mg.addColorStop(0.84, '#10b981');
-        mg.addColorStop(1, '#047857');
-      } else {
-        mg.addColorStop(0, '#ffffff');
-        mg.addColorStop(0.56, '#a7f3d0');
-        mg.addColorStop(0.86, '#34d399');
-        mg.addColorStop(1, '#059669');
-      }
-      octx.fillStyle = mg;
-      drawRoundedRect(octx, sx, sy, side, side, r);
-      octx.fill();
-      octx.strokeStyle = tier === 3 ? '#064e3b' : '#047857';
-      octx.lineWidth = 2.2;
-      octx.stroke();
-
-      // Sculpted star-tip piped meringue rosette dome (8 flutes on Tier 3, 6 flutes on Tier 2, cracked shell on Tier 1)
-      if (tier >= 2) {
-        const flutes = tier === 3 ? 8 : 6;
-        const outerR = side * (tier === 3 ? 0.39 : 0.34);
-        const innerR = side * (tier === 3 ? 0.25 : 0.21);
-
-        // Soft meringue dome drop shadow
-        octx.fillStyle = 'rgba(6, 78, 59, 0.28)';
-        octx.beginPath();
-        octx.arc(scx, scy + side * 0.04, outerR * 1.03, 0, Math.PI * 2);
-        octx.fill();
-
-        // Scalloped star-tip piped meringue silhouette
-        const domeGrad = octx.createRadialGradient(
-          scx - side * 0.1,
-          scy - side * 0.12,
-          side * 0.03,
-          scx,
-          scy,
-          outerR,
-        );
-        domeGrad.addColorStop(0, '#ffffff');
-        domeGrad.addColorStop(0.58, '#d1fae5');
-        domeGrad.addColorStop(1, '#34d399');
-        octx.fillStyle = domeGrad;
-        octx.beginPath();
-        for (let k = 0; k < flutes; k++) {
-          const a0 = (Math.PI * 2 * k) / flutes - Math.PI / 2;
-          const aMid = a0 + Math.PI / flutes;
-          const a1 = a0 + (Math.PI * 2) / flutes;
-          const x0 = scx + Math.cos(a0) * outerR;
-          const y0 = scy + Math.sin(a0) * outerR;
-          const cx0 = scx + Math.cos(aMid) * (outerR * 0.78);
-          const cy0 = scy + Math.sin(aMid) * (outerR * 0.78);
-          const x1 = scx + Math.cos(a1) * outerR;
-          const y1 = scy + Math.sin(a1) * outerR;
-          if (k === 0) octx.moveTo(x0, y0);
-          octx.quadraticCurveTo(cx0, cy0, x1, y1);
-        }
-        octx.closePath();
-        octx.fill();
-
-        // Crisp fluted piping valleys & crisp toasted-sugar white ridges
-        octx.lineCap = 'round';
-        for (let k = 0; k < flutes; k++) {
-          const a = (Math.PI * 2 * k) / flutes - Math.PI / 2;
-          octx.strokeStyle = 'rgba(4, 120, 87, 0.34)';
-          octx.lineWidth = Math.max(1.8, side * 0.044);
-          octx.beginPath();
-          octx.moveTo(scx, scy);
-          octx.quadraticCurveTo(
-            scx + Math.cos(a + 0.5) * innerR,
-            scy + Math.sin(a + 0.5) * innerR,
-            scx + Math.cos(a) * outerR * 0.94,
-            scy + Math.sin(a) * outerR * 0.94,
-          );
-          octx.stroke();
-
-          octx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
-          octx.lineWidth = Math.max(1.1, side * 0.025);
-          octx.beginPath();
-          octx.moveTo(scx - 0.5, scy - 0.7);
-          octx.quadraticCurveTo(
-            scx + Math.cos(a + 0.42) * innerR * 0.9 - 0.5,
-            scy + Math.sin(a + 0.42) * innerR * 0.9 - 0.7,
-            scx + Math.cos(a) * outerR * 0.84 - 0.4,
-            scy + Math.sin(a) * outerR * 0.84 - 0.5,
-          );
-          octx.stroke();
-        }
-
-        // Crown centerpiece finial (Tier 3 royal gold-mint pearl, Tier 2 crisp snowy peak)
-        if (tier === 3) {
-          const finGrad = octx.createRadialGradient(scx - 1.5, scy - 1.5, 0.5, scx, scy, side * 0.12);
-          finGrad.addColorStop(0, '#fffbeb');
-          finGrad.addColorStop(0.55, '#fde047');
-          finGrad.addColorStop(1, '#b45309');
-          octx.fillStyle = finGrad;
-          octx.beginPath();
-          octx.arc(scx, scy, Math.max(3.6, side * 0.1), 0, Math.PI * 2);
-          octx.fill();
-          octx.strokeStyle = '#064e3b';
-          octx.lineWidth = 1.2;
-          octx.stroke();
-        } else {
-          octx.fillStyle = '#ecfdf5';
-          octx.beginPath();
-          octx.arc(scx, scy, Math.max(3, side * 0.075), 0, Math.PI * 2);
-          octx.fill();
-          octx.strokeStyle = '#047857';
-          octx.lineWidth = 1.1;
-          octx.stroke();
-        }
-      } else {
-        // Tier 1: fragile baked mint-meringue crust with crisp snap cracks
-        octx.strokeStyle = 'rgba(236, 253, 245, 0.78)';
-        octx.lineWidth = 1.5;
-        octx.beginPath();
-        octx.arc(scx, scy, side * 0.25, 0.4, Math.PI * 1.75);
-        octx.stroke();
-
-        octx.lineCap = 'round';
-        octx.lineJoin = 'round';
-        octx.strokeStyle = 'rgba(6, 78, 59, 0.8)';
-        octx.lineWidth = 2.0;
-        octx.beginPath();
-        octx.moveTo(sx + side * 0.2, sy + side * 0.24);
-        octx.lineTo(scx - side * 0.02, scy + side * 0.04);
-        octx.lineTo(sx + side * 0.78, sy + side * 0.74);
-        octx.moveTo(scx - side * 0.02, scy + side * 0.04);
-        octx.lineTo(sx + side * 0.3, sy + side * 0.8);
-        octx.stroke();
-
-        octx.strokeStyle = 'rgba(236, 253, 245, 0.94)';
-        octx.lineWidth = 1.0;
-        octx.beginPath();
-        octx.moveTo(sx + side * 0.21, sy + side * 0.23);
-        octx.lineTo(scx - side * 0.01, scy + side * 0.03);
-        octx.lineTo(sx + side * 0.79, sy + side * 0.73);
-        octx.stroke();
-      }
-    });
-    if (sprite) ctx.drawImage(sprite, cellX, cellY, cellSize, cellSize);
-
-    ctx.save();
-    if (tier >= 3) {
-      ctx.strokeStyle = `rgba(250, 204, 21, ${sheen.crownPulse.toFixed(3)})`;
-      ctx.lineWidth = 2.3;
-      drawRoundedRect(ctx, ix + 1.5, iy + 1.5, iw - 3, iw - 3, Math.max(6, radius * 0.92));
-      ctx.stroke();
-    }
-    if (SHOW_LIGHT_STREAKS && sheen.sheenAlpha > 0.01) {
-      ctx.save();
-      drawRoundedRect(ctx, ix, iy, iw, iw, radius);
-      ctx.clip();
-      const offset = -iw * 0.75 + sheen.sheenProgress * iw * 2.3;
-      const sg = ctx.createLinearGradient(ix + offset - iw * 0.2, iy, ix + offset + iw * 0.2, iy + iw);
-      sg.addColorStop(0, 'rgba(236,253,245,0)');
-      sg.addColorStop(0.5, `rgba(255,255,255,${sheen.sheenAlpha.toFixed(3)})`);
-      sg.addColorStop(1, 'rgba(236,253,245,0)');
-      ctx.fillStyle = sg;
-      ctx.fillRect(ix, iy, iw, iw);
-      ctx.restore();
-    }
-    if (tier >= 2) {
-      ctx.translate(ix + iw * 0.24, iy + iw * 0.22);
-      ctx.globalAlpha = sheen.sparkleAlpha * 0.8;
-      drawCachedFourPointStar(ctx, Math.max(2, cellSize * 0.052) * sheen.sparkleScale, tier === 3 ? '#fef08a' : '#ecfdf5');
-    }
-    ctx.restore();
-    drawFrostLayerBadge(ctx, ix, iy, iw, cellSize, layers, '#047857', '#fef08a');
-    return;
-  }
-
-
-  if (obstacle === 'truffle') {
-    // 7. Royal Gold-Leaf Espresso Truffle (fluted bronze patisserie cup + velvet cocoa dome + 24k gold ribbons)
-    const sprite = getCachedObstacleSprite(`truffle-gold-v1:${tier}`, cellSize, (octx, sw) => {
-      const sp = Math.max(2, sw * 0.045);
-      const side = sw - sp * 2;
-      const scx = sw * 0.5;
-      const scy = sw * 0.5;
-      const cupR = side * 0.47;
-      const domeR = side * 0.39;
-
-      // Grounded espresso shadow
-      octx.fillStyle = 'rgba(20, 6, 1, 0.36)';
-      octx.beginPath();
-      octx.arc(scx + 1, scy + 2.6, cupR, 0, Math.PI * 2);
-      octx.fill();
-
-      // Crimped 16-flute metallic gold-bronze patisserie paper cup
-      const cupGrad = octx.createRadialGradient(scx - side * 0.14, scy - side * 0.16, side * 0.1, scx, scy, cupR);
-      cupGrad.addColorStop(0, '#fde047');
-      cupGrad.addColorStop(0.62, '#b45309');
-      cupGrad.addColorStop(1, '#451a03');
-      octx.fillStyle = cupGrad;
-      octx.beginPath();
-      const flutes = 16;
-      for (let i = 0; i <= flutes * 2; i++) {
-        const ang = (Math.PI * 2 * i) / (flutes * 2);
-        const rad = i % 2 === 0 ? cupR : cupR * 0.9;
-        const px = scx + Math.cos(ang) * rad;
-        const py = scy + Math.sin(ang) * rad;
-        if (i === 0) octx.moveTo(px, py);
-        else octx.lineTo(px, py);
-      }
-      octx.closePath();
-      octx.fill();
-      octx.strokeStyle = '#290d02';
-      octx.lineWidth = 1.8;
-      octx.stroke();
-
-      // Velvety dark-espresso ganache truffle sphere
-      const domeGrad = octx.createRadialGradient(
-        scx - domeR * 0.3,
-        scy - domeR * 0.32,
-        domeR * 0.06,
-        scx,
-        scy,
-        domeR * 1.05,
-      );
-      domeGrad.addColorStop(0, '#92400e');
-      domeGrad.addColorStop(0.32, '#5c210a');
-      domeGrad.addColorStop(0.72, '#3b1204');
-      domeGrad.addColorStop(1, '#1a0701');
-      octx.fillStyle = domeGrad;
-      octx.beginPath();
-      octx.arc(scx, scy, domeR, 0, Math.PI * 2);
-      octx.fill();
-
-      octx.save();
-      octx.beginPath();
-      octx.arc(scx, scy, domeR, 0, Math.PI * 2);
-      octx.clip();
-
-      if (tier >= 2) {
-        // 3 sweeping diagonal 24k gold-leaf confectionery ganache drizzle ribbons
-        const goldGrad = octx.createLinearGradient(scx - domeR, scy - domeR, scx + domeR, scy + domeR);
-        goldGrad.addColorStop(0, '#fef9c3');
-        goldGrad.addColorStop(0.48, '#facc15');
-        goldGrad.addColorStop(1, '#b45309');
-        octx.strokeStyle = goldGrad;
-        octx.lineWidth = Math.max(2.6, side * 0.062);
-        octx.lineCap = 'round';
-        for (const offset of [-0.46, 0, 0.46]) {
-          octx.beginPath();
-          octx.moveTo(scx - domeR * 0.95, scy + domeR * (offset - 0.38));
-          octx.quadraticCurveTo(
-            scx,
-            scy + domeR * (offset + 0.14),
-            scx + domeR * 0.95,
-            scy + domeR * (offset + 0.38),
-          );
-          octx.stroke();
-        }
-
-        // Gleaming edible 24k gold-flake crown medallion at center
-        octx.fillStyle = '#fef08a';
-        octx.beginPath();
-        octx.moveTo(scx, scy - domeR * 0.28);
-        octx.lineTo(scx + domeR * 0.2, scy - domeR * 0.04);
-        octx.lineTo(scx + domeR * 0.06, scy + domeR * 0.24);
-        octx.lineTo(scx - domeR * 0.18, scy + domeR * 0.08);
-        octx.closePath();
-        octx.fill();
-        octx.strokeStyle = '#92400e';
-        octx.lineWidth = 1;
-        octx.stroke();
-      } else {
-        // 1 HP cracked cocoa dome revealing glowing molten amber hazelnut-praline heart
-        octx.fillStyle = '#f59e0b';
-        octx.beginPath();
-        octx.moveTo(scx - domeR * 0.62, scy + domeR * 0.22);
-        octx.lineTo(scx - domeR * 0.14, scy - domeR * 0.12);
-        octx.lineTo(scx + domeR * 0.22, scy - domeR * 0.48);
-        octx.lineTo(scx + domeR * 0.56, scy - domeR * 0.18);
-        octx.lineTo(scx + domeR * 0.16, scy + domeR * 0.14);
-        octx.lineTo(scx - domeR * 0.28, scy + domeR * 0.44);
-        octx.closePath();
-        octx.fill();
-
-        octx.strokeStyle = '#fef08a';
-        octx.lineWidth = 1.6;
-        octx.lineJoin = 'round';
-        octx.beginPath();
-        octx.moveTo(scx - domeR * 0.62, scy + domeR * 0.22);
-        octx.lineTo(scx - domeR * 0.14, scy - domeR * 0.12);
-        octx.lineTo(scx + domeR * 0.56, scy - domeR * 0.18);
-        octx.stroke();
-      }
-
-      // Warm cocoa top-left specular crescent
-      octx.fillStyle = 'rgba(255, 247, 237, 0.34)';
-      octx.beginPath();
-      octx.ellipse(scx - domeR * 0.32, scy - domeR * 0.36, domeR * 0.34, domeR * 0.15, -0.5, 0, Math.PI * 2);
-      octx.fill();
-      octx.restore();
-
-      // Deep espresso dome rim
-      octx.strokeStyle = '#140601';
-      octx.lineWidth = 2.0;
-      octx.beginPath();
-      octx.arc(scx, scy, domeR, 0, Math.PI * 2);
-      octx.stroke();
-    });
-    if (sprite) ctx.drawImage(sprite, cellX, cellY, cellSize, cellSize);
-
-    ctx.save();
-    ctx.translate(ix + iw * 0.3, iy + iw * 0.24);
-    ctx.globalAlpha = sheen.sparkleAlpha * 0.85;
-    drawCachedFourPointStar(ctx, Math.max(2.1, cellSize * 0.055) * sheen.sparkleScale, '#fef08a');
-    ctx.restore();
-    drawFrostLayerBadge(ctx, ix, iy, iw, cellSize, layers, '#78350f', '#fef08a');
-    return;
-  }
-
-  if (obstacle === 'peppermint') {
-    // 8. Royal Spun Crimson-Ivory Starlight Peppermint Pinwheel Disk (3 HP -> 2 HP -> 1 HP)
-    const sprite = getCachedObstacleSprite(`peppermint-swirl-v1:${tier}`, cellSize, (octx, sw) => {
-      const sp = Math.max(2, sw * 0.042);
-      const side = sw - sp * 2;
-      const scx = sw * 0.5;
-      const scy = sw * 0.5;
-      const outerR = side * 0.47;
-      const diskR = side * 0.415;
-
-      // Grounded ruby shadow
-      octx.fillStyle = 'rgba(127, 29, 29, 0.32)';
-      octx.beginPath();
-      octx.arc(scx + 1, scy + 2.6, outerR, 0, Math.PI * 2);
-      octx.fill();
-
-      // Outer spun-sugar crystal glass collar (full radiant rim at 3 HP, thinner frosted rim on 2/1 HP)
-      const rimGrad = octx.createRadialGradient(scx - outerR * 0.25, scy - outerR * 0.25, outerR * 0.2, scx, scy, outerR);
-      if (tier === 3) {
-        rimGrad.addColorStop(0, '#ffffff');
-        rimGrad.addColorStop(0.75, '#fecaca');
-        rimGrad.addColorStop(1, '#dc2626');
-      } else {
-        rimGrad.addColorStop(0, '#fff5f5');
-        rimGrad.addColorStop(0.8, '#fca5a5');
-        rimGrad.addColorStop(1, '#b91c1c');
-      }
-      octx.fillStyle = rimGrad;
-      octx.beginPath();
-      octx.arc(scx, scy, outerR, 0, Math.PI * 2);
-      octx.fill();
-      octx.strokeStyle = '#7f1d1d';
-      octx.lineWidth = 2.0;
-      octx.stroke();
-
-      // Crisp ivory-white spun peppermint base disc
-      octx.fillStyle = '#ffffff';
-      octx.beginPath();
-      octx.arc(scx, scy, diskR, 0, Math.PI * 2);
-      octx.fill();
-
-      // Clipped 6-blade curved crimson-ruby pinwheel stripes
-      octx.save();
-      octx.beginPath();
-      octx.arc(scx, scy, diskR, 0, Math.PI * 2);
-      octx.clip();
-
-      const blades = 6;
-      const bladeGrad = octx.createRadialGradient(scx, scy, diskR * 0.08, scx, scy, diskR);
-      bladeGrad.addColorStop(0, '#ef4444');
-      bladeGrad.addColorStop(0.65, '#dc2626');
-      bladeGrad.addColorStop(1, '#991b1b');
-      octx.fillStyle = bladeGrad;
-      for (let b = 0; b < blades; b++) {
-        const a0 = (Math.PI * 2 * b) / blades;
-        const a1 = a0 + Math.PI / blades;
-        const cpA0 = a0 + 0.42;
-        const cpA1 = a1 + 0.42;
-        octx.beginPath();
-        octx.moveTo(scx, scy);
-        octx.quadraticCurveTo(
-          scx + Math.cos(cpA0) * diskR * 0.62,
-          scy + Math.sin(cpA0) * diskR * 0.62,
-          scx + Math.cos(a0) * diskR * 1.06,
-          scy + Math.sin(a0) * diskR * 1.06,
-        );
-        octx.arc(scx, scy, diskR * 1.06, a0, a1);
-        octx.quadraticCurveTo(
-          scx + Math.cos(cpA1) * diskR * 0.62,
-          scy + Math.sin(cpA1) * diskR * 0.62,
-          scx,
-          scy,
-        );
-        octx.closePath();
-        octx.fill();
-      }
-
-      // Glossy 3D hard-candy glass dome shading + upper specular window
-      const domeShade = octx.createRadialGradient(scx - diskR * 0.28, scy - diskR * 0.3, diskR * 0.05, scx, scy, diskR);
-      domeShade.addColorStop(0, 'rgba(255, 255, 255, 0.44)');
-      domeShade.addColorStop(0.6, 'rgba(255, 255, 255, 0)');
-      domeShade.addColorStop(1, 'rgba(127, 29, 29, 0.28)');
-      octx.fillStyle = domeShade;
-      octx.fillRect(scx - diskR, scy - diskR, diskR * 2, diskR * 2);
-
-      // Center spun-sugar ruby-white gem button
-      octx.fillStyle = '#fff5f5';
-      octx.beginPath();
-      octx.arc(scx, scy, Math.max(3.4, diskR * 0.2), 0, Math.PI * 2);
-      octx.fill();
-      octx.strokeStyle = '#b91c1c';
-      octx.lineWidth = 1.4;
-      octx.stroke();
-
-      // Bright hard-candy studio crescent highlight
-      octx.fillStyle = 'rgba(255, 255, 255, 0.86)';
-      octx.beginPath();
-      octx.ellipse(scx - diskR * 0.26, scy - diskR * 0.38, diskR * 0.34, diskR * 0.13, -0.45, 0, Math.PI * 2);
-      octx.fill();
-
-      // Tier 2 hairline candy crack / Tier 1 dramatic cleaved split
-      if (tier <= 2) {
-        octx.strokeStyle = 'rgba(127, 29, 29, 0.86)';
-        octx.lineWidth = tier === 1 ? 2.4 : 1.7;
-        octx.lineCap = 'round';
-        octx.lineJoin = 'round';
-        octx.beginPath();
-        octx.moveTo(scx - diskR * 0.72, scy - diskR * 0.46);
-        octx.lineTo(scx - diskR * 0.06, scy + diskR * 0.04);
-        octx.lineTo(scx + diskR * 0.74, scy + diskR * 0.5);
-        if (tier === 1) {
-          octx.moveTo(scx - diskR * 0.06, scy + diskR * 0.04);
-          octx.lineTo(scx - diskR * 0.38, scy + diskR * 0.76);
-          octx.moveTo(scx + diskR * 0.14, scy - diskR * 0.06);
-          octx.lineTo(scx + diskR * 0.62, scy - diskR * 0.58);
-        }
-        octx.stroke();
-
-        octx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
-        octx.lineWidth = 1.1;
-        octx.beginPath();
-        octx.moveTo(scx - diskR * 0.7, scy - diskR * 0.48);
-        octx.lineTo(scx - diskR * 0.04, scy + diskR * 0.02);
-        octx.lineTo(scx + diskR * 0.75, scy + diskR * 0.48);
-        octx.stroke();
-      }
-      octx.restore();
-
-      // Inner crystal-candy bevel ring
-      octx.strokeStyle = 'rgba(255, 255, 255, 0.86)';
-      octx.lineWidth = 1.4;
-      octx.beginPath();
-      octx.arc(scx, scy, diskR, 0, Math.PI * 2);
-      octx.stroke();
-    });
-    if (sprite) ctx.drawImage(sprite, cellX, cellY, cellSize, cellSize);
-
-    ctx.save();
-    if (tier >= 3) {
-      ctx.strokeStyle = `rgba(254, 202, 202, ${sheen.crownPulse.toFixed(3)})`;
-      ctx.lineWidth = 2.1;
-      ctx.beginPath();
-      ctx.arc(cellX + cellSize * 0.5, cellY + cellSize * 0.5, iw * 0.485, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    if (tier >= 2) {
-      ctx.translate(ix + iw * 0.25, iy + iw * 0.22);
-      ctx.globalAlpha = sheen.sparkleAlpha * 0.84;
-      drawCachedFourPointStar(ctx, Math.max(2.1, cellSize * 0.054) * sheen.sparkleScale, '#ffffff');
-    }
-    ctx.restore();
-    drawFrostLayerBadge(ctx, ix, iy, iw, cellSize, layers, '#b91c1c', '#fee2e2');
-  } else if (obstacle === 'cupcake') {
-    // 12. Royal Cherry Cupcake (3 HP pleated teal liner + 3-tier lavender-rose swirl + ruby cherry crown)
-    const tier = Math.max(1, Math.min(3, layers));
-    const sprite = getCachedObstacleSprite(`royal-cupcake-v1:${tier}`, cellSize, (octx, sw) => {
-      const scx = sw * 0.5;
-      const baseTop = sw * 0.53;
-      const baseBot = sw * 0.88;
-      const topHalfW = sw * 0.34;
-      const botHalfW = sw * 0.25;
-
-      // Grounded shadow
-      octx.fillStyle = 'rgba(13, 38, 38, 0.26)';
-      octx.beginPath();
-      octx.ellipse(scx, baseBot + sw * 0.02, botHalfW * 1.15, sw * 0.06, 0, 0, Math.PI * 2);
-      octx.fill();
-
-      // Striped royal-teal pleated baking liner
-      const linerGrad = octx.createLinearGradient(scx - topHalfW, baseTop, scx + topHalfW, baseBot);
-      linerGrad.addColorStop(0, '#5eead4');
-      linerGrad.addColorStop(0.5, '#0d9488');
-      linerGrad.addColorStop(1, '#115e59');
-      octx.fillStyle = linerGrad;
-      octx.beginPath();
-      octx.moveTo(scx - topHalfW, baseTop);
-      octx.lineTo(scx + topHalfW, baseTop);
-      octx.lineTo(scx + botHalfW, baseBot);
-      octx.lineTo(scx - botHalfW, baseBot);
-      octx.closePath();
-      octx.fill();
-      octx.strokeStyle = '#134e4a';
-      octx.lineWidth = 2.0;
-      octx.stroke();
-
-      // Pleat stripes
-      octx.strokeStyle = 'rgba(204, 251, 241, 0.55)';
-      octx.lineWidth = 1.4;
-      for (let i = -2; i <= 2; i++) {
-        octx.beginPath();
-        octx.moveTo(scx + (topHalfW * i) / 2.8, baseTop + 2);
-        octx.lineTo(scx + (botHalfW * i) / 2.8, baseBot - 2);
-        octx.stroke();
-      }
-
-      if (tier === 1) {
-        // 1 HP: Exposed golden vanilla sponge dome
-        const sponge = octx.createRadialGradient(scx - sw * 0.08, baseTop - sw * 0.08, sw * 0.04, scx, baseTop, topHalfW);
-        sponge.addColorStop(0, '#fef3c7');
-        sponge.addColorStop(0.7, '#f59e0b');
-        sponge.addColorStop(1, '#b45309');
-        octx.fillStyle = sponge;
-        octx.beginPath();
-        octx.ellipse(scx, baseTop, topHalfW * 1.04, sw * 0.16, 0, Math.PI, Math.PI * 2);
-        octx.closePath();
-        octx.fill();
-        octx.strokeStyle = '#92400e';
-        octx.lineWidth = 1.9;
-        octx.stroke();
-      } else {
-        // 2-3 HP: Piped lavender-rose buttercream swirl tiers
-        const frostGrad = octx.createLinearGradient(scx, sw * 0.16, scx, baseTop + sw * 0.04);
-        frostGrad.addColorStop(0, '#fdf2f8');
-        frostGrad.addColorStop(0.45, '#f472b6');
-        frostGrad.addColorStop(1, '#db2777');
-        octx.fillStyle = frostGrad;
-        octx.strokeStyle = '#9d174d';
-        octx.lineWidth = 1.9;
-        // Lower frosting cushion
-        octx.beginPath();
-        octx.ellipse(scx, baseTop - sw * 0.03, topHalfW * 1.12, sw * 0.145, 0, 0, Math.PI * 2);
-        octx.fill();
-        octx.stroke();
-        // Mid swirl tier
-        octx.beginPath();
-        octx.ellipse(scx, baseTop - sw * 0.16, topHalfW * 0.82, sw * 0.125, 0, 0, Math.PI * 2);
-        octx.fill();
-        octx.stroke();
-        if (tier >= 3) {
-          // Upper peaked spire + glossy ruby maraschino cherry crown!
-          octx.beginPath();
-          octx.ellipse(scx, baseTop - sw * 0.27, topHalfW * 0.48, sw * 0.095, 0, 0, Math.PI * 2);
-          octx.fill();
-          octx.stroke();
-          // Cherry stem
-          octx.strokeStyle = '#15803d';
-          octx.lineWidth = 1.8;
-          octx.lineCap = 'round';
-          octx.beginPath();
-          octx.moveTo(scx + sw * 0.02, sw * 0.15);
-          octx.quadraticCurveTo(scx + sw * 0.12, sw * 0.06, scx + sw * 0.16, sw * 0.09);
-          octx.stroke();
-          // Ruby cherry orb
-          const cg = octx.createRadialGradient(scx - sw * 0.03, sw * 0.15, sw * 0.01, scx, sw * 0.18, sw * 0.09);
-          cg.addColorStop(0, '#fecdd3');
-          cg.addColorStop(0.4, '#ef4444');
-          cg.addColorStop(1, '#991b1b');
-          octx.fillStyle = cg;
-          octx.beginPath();
-          octx.arc(scx, sw * 0.18, sw * 0.082, 0, Math.PI * 2);
-          octx.fill();
-          octx.strokeStyle = '#7f1d1d';
-          octx.lineWidth = 1.5;
-          octx.stroke();
-        }
-        // Highlight gleam on frosting
-        octx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
-        octx.lineWidth = 2.0;
-        octx.lineCap = 'round';
-        octx.beginPath();
-        octx.arc(scx - sw * 0.08, baseTop - sw * 0.05, topHalfW * 0.65, Math.PI * 1.15, Math.PI * 1.55);
-        octx.stroke();
-      }
-    });
-    if (sprite) ctx.drawImage(sprite, cellX, cellY, cellSize, cellSize);
-    drawFrostLayerBadge(ctx, ix, iy, iw, cellSize, layers, '#0f766e', '#ccfbf1');
-  } else if (obstacle === 'crystal') {
-    // 14. Amethyst Rock Candy Crystal Cluster (3 HP faceted prismatic quartz-sugar spires)
-    const tier = Math.max(1, Math.min(3, layers));
-    const sprite = getCachedObstacleSprite(`rock-candy-v1:${tier}`, cellSize, (octx, sw) => {
-      const scx = sw * 0.5;
-      const baseY = sw * 0.86;
-
-      // Grounded shadow
-      octx.fillStyle = 'rgba(46, 16, 101, 0.3)';
-      octx.beginPath();
-      octx.ellipse(scx, baseY + sw * 0.01, sw * 0.34, sw * 0.075, 0, 0, Math.PI * 2);
-      octx.fill();
-
-      const drawPrism = (
-        cx: number,
-        cy: number,
-        halfW: number,
-        height: number,
-        tilt: number,
-        light: string,
-        mid: string,
-        dark: string,
-      ) => {
-        octx.save();
-        octx.translate(cx, cy);
-        octx.rotate(tilt);
-        // Full crystal silhouette
-        octx.beginPath();
-        octx.moveTo(0, -height);
-        octx.lineTo(halfW, -height * 0.68);
-        octx.lineTo(halfW * 0.88, 0);
-        octx.lineTo(-halfW * 0.88, 0);
-        octx.lineTo(-halfW, -height * 0.68);
-        octx.closePath();
-        const pg = octx.createLinearGradient(-halfW, -height, halfW, 0);
-        pg.addColorStop(0, light);
-        pg.addColorStop(0.5, mid);
-        pg.addColorStop(1, dark);
-        octx.fillStyle = pg;
-        octx.fill();
-
-        // Bright left refraction facet
-        octx.fillStyle = 'rgba(255, 255, 255, 0.42)';
-        octx.beginPath();
-        octx.moveTo(0, -height);
-        octx.lineTo(0, 0);
-        octx.lineTo(-halfW * 0.88, 0);
-        octx.lineTo(-halfW, -height * 0.68);
-        octx.closePath();
-        octx.fill();
-
-        // Crisp prismatic border
-        octx.strokeStyle = '#3b0764';
-        octx.lineWidth = 1.9;
-        octx.lineJoin = 'round';
-        octx.beginPath();
-        octx.moveTo(0, -height);
-        octx.lineTo(halfW, -height * 0.68);
-        octx.lineTo(halfW * 0.88, 0);
-        octx.lineTo(-halfW * 0.88, 0);
-        octx.lineTo(-halfW, -height * 0.68);
-        octx.closePath();
-        octx.stroke();
-
-        // Center ridge glint
-        octx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-        octx.lineWidth = 1.3;
-        octx.beginPath();
-        octx.moveTo(0, -height * 0.94);
-        octx.lineTo(0, -height * 0.14);
-        octx.stroke();
-        octx.restore();
-      };
-
-      if (tier >= 2) {
-        drawPrism(scx - sw * 0.18, baseY, sw * 0.14, sw * 0.52, -0.32, '#e0f2fe', '#818cf8', '#4338ca');
-      }
-      if (tier >= 3) {
-        drawPrism(scx + sw * 0.19, baseY, sw * 0.14, sw * 0.56, 0.3, '#f5d0fe', '#c084fc', '#6b21a8');
-      }
-      drawPrism(
-        scx,
-        baseY + sw * 0.01,
-        sw * 0.18,
-        tier === 1 ? sw * 0.52 : sw * 0.72,
-        0,
-        '#f5f3ff',
-        '#8b5cf6',
-        '#4c1d95',
-      );
-    });
-    if (sprite) ctx.drawImage(sprite, cellX, cellY, cellSize, cellSize);
-    ctx.save();
-    ctx.translate(ix + iw * 0.52, iy + iw * 0.18);
-    ctx.globalAlpha = sheen.sparkleAlpha * 0.92;
-    drawCachedFourPointStar(ctx, Math.max(2.2, cellSize * 0.06) * sheen.sparkleScale, '#ffffff');
-    ctx.restore();
-    drawFrostLayerBadge(ctx, ix, iy, iw, cellSize, layers, '#6d28d9', '#ede9fe');
-  }
-  } finally {
-    ctx.restore();
-  }
+  ctx.translate(x + size * glint[0], y + size * glint[1]);
+  ctx.globalAlpha *= sheen.sparkleAlpha * 0.8;
+  drawCachedFourPointStar(ctx, Math.max(2, cellSize * 0.06) * sheen.sparkleScale, '#ffffff');
+  ctx.restore();
 }
 
 function drawLicoriceCageOverlay(
@@ -18200,148 +16199,7 @@ function drawLicoriceCageOverlay(
   cellSize: number,
   time = 0,
 ): void {
-  const sprite = getCachedObstacleSprite('cage-v3', cellSize, (octx, sw) => {
-    const pad = Math.max(3, sw * 0.062);
-    const ix = pad;
-    const iy = pad;
-    const iw = sw - pad * 2;
-    const cx = sw * 0.5;
-    const cy = sw * 0.5;
-    const barW = Math.max(3.8, sw * 0.078);
-    const r = Math.max(6, iw * 0.14);
-
-    octx.lineCap = 'round';
-    octx.lineJoin = 'round';
-
-    const drawTwistedRope = (x0: number, y0: number, x1: number, y1: number) => {
-      // Soft contact shadow underneath strap
-      octx.strokeStyle = 'rgba(2, 6, 23, 0.45)';
-      octx.lineWidth = barW + 2.6;
-      octx.beginPath();
-      octx.moveTo(x0, y0 + 1.4);
-      octx.lineTo(x1, y1 + 1.4);
-      octx.stroke();
-
-      // Deep midnight licorice outer core
-      octx.strokeStyle = '#090d16';
-      octx.lineWidth = barW + 1.4;
-      octx.beginPath();
-      octx.moveTo(x0, y0);
-      octx.lineTo(x1, y1);
-      octx.stroke();
-
-      // Glossy violet-slate licorice rope body
-      octx.strokeStyle = '#312e81';
-      octx.lineWidth = barW * 0.68;
-      octx.beginPath();
-      octx.moveTo(x0, y0);
-      octx.lineTo(x1, y1);
-      octx.stroke();
-
-      // Braided helical licorice highlight segments along the rope
-      const dx = x1 - x0;
-      const dy = y1 - y0;
-      const len = Math.hypot(dx, dy);
-      const nx = -dy / Math.max(1, len);
-      const ny = dx / Math.max(1, len);
-      const segments = 6;
-      octx.strokeStyle = 'rgba(199, 210, 254, 0.72)';
-      octx.lineWidth = Math.max(1.1, barW * 0.24);
-      for (let s = 0; s < segments; s++) {
-        const t0 = (s + 0.18) / segments;
-        const t1 = (s + 0.62) / segments;
-        octx.beginPath();
-        octx.moveTo(x0 + dx * t0 + nx * barW * 0.16, y0 + dy * t0 + ny * barW * 0.16);
-        octx.lineTo(x0 + dx * t1 - nx * barW * 0.14, y0 + dy * t1 - ny * barW * 0.14);
-        octx.stroke();
-      }
-    };
-
-    // Diagonal twisted licorice X-straps
-    drawTwistedRope(ix + 2, iy + 2, ix + iw - 2, iy + iw - 2);
-    drawTwistedRope(ix + iw - 2, iy + 2, ix + 2, iy + iw - 2);
-
-    // Outer sculpted licorice lock frame
-    octx.strokeStyle = 'rgba(2, 6, 23, 0.44)';
-    octx.lineWidth = barW + 2.2;
-    drawRoundedRect(octx, ix, iy + 1.2, iw, iw, r);
-    octx.stroke();
-
-    octx.strokeStyle = '#090d16';
-    octx.lineWidth = barW + 1.1;
-    drawRoundedRect(octx, ix, iy, iw, iw, r);
-    octx.stroke();
-
-    octx.strokeStyle = '#3730a3';
-    octx.lineWidth = barW * 0.56;
-    drawRoundedRect(octx, ix, iy, iw, iw, r);
-    octx.stroke();
-
-    octx.strokeStyle = 'rgba(224, 231, 255, 0.48)';
-    octx.lineWidth = Math.max(1, barW * 0.2);
-    drawRoundedRect(octx, ix + 0.6, iy - 0.5, iw - 1.2, iw - 1.2, r);
-    octx.stroke();
-
-    // 4 gleaming brass corner rivets pinning the licorice straps
-    const rivetR = Math.max(2.2, sw * 0.044);
-    const corners: Array<[number, number]> = [
-      [ix + 2.5, iy + 2.5],
-      [ix + iw - 2.5, iy + 2.5],
-      [ix + 2.5, iy + iw - 2.5],
-      [ix + iw - 2.5, iy + iw - 2.5],
-    ];
-    for (const [rx, ry] of corners) {
-      octx.fillStyle = '#090d16';
-      octx.beginPath();
-      octx.arc(rx, ry, rivetR + 1.1, 0, Math.PI * 2);
-      octx.fill();
-      const rg = octx.createRadialGradient(rx - rivetR * 0.3, ry - rivetR * 0.3, 0.4, rx, ry, rivetR);
-      rg.addColorStop(0, '#fef08a');
-      rg.addColorStop(0.55, '#f59e0b');
-      rg.addColorStop(1, '#92400e');
-      octx.fillStyle = rg;
-      octx.beginPath();
-      octx.arc(rx, ry, rivetR, 0, Math.PI * 2);
-      octx.fill();
-    }
-
-    // Compact centerpiece royal-gold confectionery padlock clasp (leaves trapped candy unmistakable)
-    const rr = Math.max(5.2, sw * 0.115);
-    octx.fillStyle = 'rgba(2, 6, 23, 0.55)';
-    octx.beginPath();
-    octx.arc(cx, cy + 1.2, rr + 1.8, 0, Math.PI * 2);
-    octx.fill();
-
-    // Obsidian outer bezel
-    octx.fillStyle = '#0f172a';
-    octx.beginPath();
-    octx.arc(cx, cy, rr + 1.4, 0, Math.PI * 2);
-    octx.fill();
-
-    // Brushed gold medallion face
-    const lockGrad = octx.createRadialGradient(cx - rr * 0.32, cy - rr * 0.32, 1, cx, cy, rr);
-    lockGrad.addColorStop(0, '#fffbeb');
-    lockGrad.addColorStop(0.4, '#fde047');
-    lockGrad.addColorStop(0.82, '#d97706');
-    lockGrad.addColorStop(1, '#78350f');
-    octx.fillStyle = lockGrad;
-    octx.beginPath();
-    octx.arc(cx, cy, rr, 0, Math.PI * 2);
-    octx.fill();
-
-    // Crisp miniature keyhole icon inside medallion
-    octx.fillStyle = '#1e1b4b';
-    octx.beginPath();
-    octx.arc(cx, cy - rr * 0.16, rr * 0.26, 0, Math.PI * 2);
-    octx.fill();
-    octx.beginPath();
-    octx.moveTo(cx - rr * 0.14, cy - rr * 0.08);
-    octx.lineTo(cx + rr * 0.14, cy - rr * 0.08);
-    octx.lineTo(cx + rr * 0.22, cy + rr * 0.44);
-    octx.lineTo(cx - rr * 0.22, cy + rr * 0.44);
-    octx.closePath();
-    octx.fill();
-  });
+  const sprite = getCachedObstacleSprite('cage', cellSize, (octx, sw) => paintObstacle(octx, sw, 'cage', 1));
 
   const lcx = cellX + cellSize * 0.5;
   const lcy = cellY + cellSize * 0.5;
@@ -18356,7 +16214,7 @@ function drawLicoriceCageOverlay(
   // Subtle living metallic gleam on the padlock shoulder
   const pulse = computeCageLockPulse(time, cellX * 0.079 + cellY * 0.123);
   ctx.save();
-  ctx.translate(cellX + cellSize * 0.45, cellY + cellSize * 0.44);
+  ctx.translate(cellX + cellSize * 0.42, cellY + cellSize * 0.81);
   ctx.globalAlpha = pulse.claspGlintAlpha * 0.72;
   drawCachedFourPointStar(ctx, Math.max(2, cellSize * 0.048) * pulse.claspGlintScale, '#fef08a');
   ctx.restore();
@@ -18379,189 +16237,7 @@ function drawObstacleOverlays(
 
   // 5. Lush Melted Belgian Chocolate Ganache Crown, Dipped Collar & Piped Caramel Lace
   if (obstacle.chocolate > 0) {
-    const dripSprite = getCachedObstacleSprite('chocolate-drip-v3', cellSize, (octx, sw) => {
-      const dx = 1;
-      const dy = 1;
-      const dw = sw - 2;
-      const radius = Math.max(8, dw * 0.18);
-
-      octx.save();
-      drawRoundedRect(octx, dx, dy, dw, dw, radius);
-      octx.clip();
-
-      // 5a. Chocolate-dipped lower corner collar hugging the bottom of the tile
-      const botDipGrad = octx.createLinearGradient(dx, dy + dw * 0.72, dx, dy + dw);
-      botDipGrad.addColorStop(0, '#6e2e10');
-      botDipGrad.addColorStop(0.55, '#421605');
-      botDipGrad.addColorStop(1, '#200801');
-      octx.fillStyle = botDipGrad;
-      octx.beginPath();
-      octx.moveTo(dx, dy + dw * 0.78);
-      octx.quadraticCurveTo(dx + dw * 0.14, dy + dw * 0.76, dx + dw * 0.24, dy + dw * 0.89);
-      octx.quadraticCurveTo(dx + dw * 0.5, dy + dw * 0.94, dx + dw * 0.76, dy + dw * 0.89);
-      octx.quadraticCurveTo(dx + dw * 0.86, dy + dw * 0.76, dx + dw, dy + dw * 0.78);
-      octx.lineTo(dx + dw, dy + dw);
-      octx.lineTo(dx, dy + dw);
-      octx.closePath();
-      octx.fill();
-      octx.strokeStyle = 'rgba(24, 7, 1, 0.84)';
-      octx.lineWidth = 1.25;
-      octx.stroke();
-
-      // 5b. Soft contact drop shadow below the melted top ganache cascade
-      octx.fillStyle = 'rgba(18, 5, 1, 0.5)';
-      octx.beginPath();
-      octx.moveTo(dx, dy + 2.5);
-      octx.lineTo(dx + dw, dy + 2.5);
-      octx.lineTo(dx + dw, dy + dw * 0.24);
-      octx.bezierCurveTo(
-        dx + dw * 0.94,
-        dy + dw * 0.37,
-        dx + dw * 0.8,
-        dy + dw * 0.35,
-        dx + dw * 0.75,
-        dy + dw * 0.2,
-      );
-      octx.bezierCurveTo(
-        dx + dw * 0.69,
-        dy + dw * 0.1,
-        dx + dw * 0.61,
-        dy + dw * 0.12,
-        dx + dw * 0.56,
-        dy + dw * 0.25,
-      );
-      octx.bezierCurveTo(
-        dx + dw * 0.5,
-        dy + dw * 0.38,
-        dx + dw * 0.4,
-        dy + dw * 0.35,
-        dx + dw * 0.35,
-        dy + dw * 0.19,
-      );
-      octx.bezierCurveTo(
-        dx + dw * 0.3,
-        dy + dw * 0.09,
-        dx + dw * 0.22,
-        dy + dw * 0.11,
-        dx + dw * 0.17,
-        dy + dw * 0.27,
-      );
-      octx.bezierCurveTo(
-        dx + dw * 0.12,
-        dy + dw * 0.37,
-        dx + dw * 0.04,
-        dy + dw * 0.32,
-        dx,
-        dy + dw * 0.22,
-      );
-      octx.closePath();
-      octx.fill();
-
-      // 5c. Thick glossy melted dark-chocolate ganache cap cascading over the top edge
-      const dripGrad = octx.createLinearGradient(dx, dy, dx, dy + dw * 0.36);
-      dripGrad.addColorStop(0, '#c86e37');
-      dripGrad.addColorStop(0.28, '#873a16');
-      dripGrad.addColorStop(0.72, '#4a1a07');
-      dripGrad.addColorStop(1, '#260b02');
-      octx.fillStyle = dripGrad;
-      octx.beginPath();
-      octx.moveTo(dx, dy);
-      octx.lineTo(dx + dw, dy);
-      octx.lineTo(dx + dw, dy + dw * 0.21);
-      octx.bezierCurveTo(
-        dx + dw * 0.94,
-        dy + dw * 0.34,
-        dx + dw * 0.8,
-        dy + dw * 0.32,
-        dx + dw * 0.75,
-        dy + dw * 0.17,
-      );
-      octx.bezierCurveTo(
-        dx + dw * 0.69,
-        dy + dw * 0.07,
-        dx + dw * 0.61,
-        dy + dw * 0.09,
-        dx + dw * 0.56,
-        dy + dw * 0.22,
-      );
-      octx.bezierCurveTo(
-        dx + dw * 0.5,
-        dy + dw * 0.35,
-        dx + dw * 0.4,
-        dy + dw * 0.32,
-        dx + dw * 0.35,
-        dy + dw * 0.16,
-      );
-      octx.bezierCurveTo(
-        dx + dw * 0.3,
-        dy + dw * 0.06,
-        dx + dw * 0.22,
-        dy + dw * 0.08,
-        dx + dw * 0.17,
-        dy + dw * 0.24,
-      );
-      octx.bezierCurveTo(
-        dx + dw * 0.12,
-        dy + dw * 0.34,
-        dx + dw * 0.04,
-        dy + dw * 0.29,
-        dx,
-        dy + dw * 0.19,
-      );
-      octx.closePath();
-      octx.fill();
-
-      octx.strokeStyle = 'rgba(22, 6, 1, 0.88)';
-      octx.lineWidth = 1.4;
-      octx.stroke();
-
-      // 5d. Hand-piped golden-caramel confectioner drizzle lace with espresso drop shadow
-      const traceCaramelLace = (ox: number, oy: number) => {
-        octx.beginPath();
-        octx.moveTo(dx + dw * 0.56 + ox, dy + dw * 0.045 + oy);
-        octx.quadraticCurveTo(dx + dw * 0.72 + ox, dy + dw * 0.115 + oy, dx + dw * 0.9 + ox, dy + dw * 0.065 + oy);
-        octx.moveTo(dx + dw * 0.65 + ox, dy + dw * 0.11 + oy);
-        octx.quadraticCurveTo(dx + dw * 0.81 + ox, dy + dw * 0.175 + oy, dx + dw * 0.96 + ox, dy + dw * 0.14 + oy);
-        octx.moveTo(dx + dw * 0.08 + ox, dy + dw * 0.89 + oy);
-        octx.quadraticCurveTo(dx + dw * 0.17 + ox, dy + dw * 0.95 + oy, dx + dw * 0.27 + ox, dy + dw * 0.94 + oy);
-        octx.stroke();
-      };
-      octx.lineCap = 'round';
-      octx.strokeStyle = 'rgba(24, 7, 1, 0.74)';
-      octx.lineWidth = Math.max(2.1, dw * 0.042);
-      traceCaramelLace(0.5, 1.1);
-
-      const caramelGrad = octx.createLinearGradient(dx + dw * 0.56, dy, dx + dw, dy + dw * 0.22);
-      caramelGrad.addColorStop(0, '#fef3c7');
-      caramelGrad.addColorStop(0.55, '#fcd34d');
-      caramelGrad.addColorStop(1, '#f59e0b');
-      octx.strokeStyle = caramelGrad;
-      octx.lineWidth = Math.max(1.45, dw * 0.03);
-      traceCaramelLace(0, 0);
-
-      // 5e. Liquid cocoa-butter specular pills on every plump ganache droplet belly
-      octx.fillStyle = 'rgba(255, 244, 224, 0.9)';
-      const glints: Array<[number, number, number, number]> = [
-        [dx + dw * 0.105, dy + dw * 0.215, dw * 0.044, dw * 0.022],
-        [dx + dw * 0.455, dy + dw * 0.22, dw * 0.048, dw * 0.023],
-        [dx + dw * 0.845, dy + dw * 0.215, dw * 0.044, dw * 0.022],
-      ];
-      for (const [gx, gy, rx, ry] of glints) {
-        octx.beginPath();
-        octx.ellipse(gx, gy, rx, ry, -0.26, 0, Math.PI * 2);
-        octx.fill();
-      }
-
-      // Warm toasted-caramel rim reflection arc on lower-right corner
-      octx.strokeStyle = 'rgba(254, 215, 170, 0.76)';
-      octx.lineWidth = Math.max(1.6, dw * 0.036);
-      octx.lineCap = 'round';
-      octx.beginPath();
-      octx.moveTo(dx + dw * 0.72, dy + dw * 0.945);
-      octx.quadraticCurveTo(dx + dw * 0.87, dy + dw * 0.885, dx + dw * 0.945, dy + dw * 0.73);
-      octx.stroke();
-      octx.restore();
-    });
+    const dripSprite = getCachedObstacleSprite('chocolate-over', cellSize, (octx, sw) => paintObstacle(octx, sw, 'chocolate', 1, 'over'));
     if (dripSprite) {
       ctx.drawImage(dripSprite, cellX, cellY, cellSize, cellSize);
     }
@@ -18593,130 +16269,7 @@ function drawObstacleOverlays(
 
   // 6. Iridescent Inflated Bubblegum Orb (optically clear center membrane + taut candy-pink outer wall + soap-film rainbow rim + clinging mini-bubble + elastic breathing)
   if (obstacle.bubblegum > 0) {
-    const bubbleSprite = getCachedObstacleSprite('bubblegum-v3', cellSize, (octx, sw) => {
-      const cx = sw * 0.5;
-      const cy = sw * 0.5;
-      const br = sw * 0.445;
-
-      // Grounded warm fuchsia rim drop shadow so the inflated bubble lifts dimensionally off the board
-      octx.save();
-      octx.fillStyle = 'rgba(131, 24, 67, 0.26)';
-      octx.beginPath();
-      octx.ellipse(cx, cy + br * 0.14, br * 0.96, br * 0.9, 0, 0, Math.PI * 2);
-      octx.fill();
-
-      // Main inflated translucent bubblegum dome: ultra-clear center so enclosed candy reads effortlessly,
-      // thickening smoothly into an elastic glossy bubblegum-pink wall at the perimeter
-      const bg = octx.createRadialGradient(
-        cx - br * 0.22,
-        cy - br * 0.24,
-        br * 0.08,
-        cx,
-        cy,
-        br,
-      );
-      bg.addColorStop(0, 'rgba(255, 250, 253, 0.11)');
-      bg.addColorStop(0.46, 'rgba(249, 168, 212, 0.16)');
-      bg.addColorStop(0.72, 'rgba(244, 114, 182, 0.54)');
-      bg.addColorStop(0.9, 'rgba(236, 72, 153, 0.84)');
-      bg.addColorStop(1, 'rgba(157, 23, 77, 0.92)');
-      octx.fillStyle = bg;
-      octx.beginPath();
-      octx.arc(cx, cy, br, 0, Math.PI * 2);
-      octx.fill();
-
-      // Clip interior for delicate thin-film soap-bubble iridescence crescents & skylight reflections
-      octx.save();
-      octx.beginPath();
-      octx.arc(cx, cy, br - 0.8, 0, Math.PI * 2);
-      octx.clip();
-
-      // Prismatic thin-film interference arcs tucked cleanly along the inner bubble rim
-      octx.lineCap = 'round';
-      octx.strokeStyle = 'rgba(103, 232, 249, 0.58)';
-      octx.lineWidth = Math.max(2.6, br * 0.115);
-      octx.beginPath();
-      octx.arc(cx, cy, br * 0.86, -Math.PI * 0.34, Math.PI * 0.08);
-      octx.stroke();
-
-      octx.strokeStyle = 'rgba(233, 213, 255, 0.64)';
-      octx.lineWidth = Math.max(2.4, br * 0.105);
-      octx.beginPath();
-      octx.arc(cx, cy, br * 0.86, Math.PI * 0.62, Math.PI * 1.04);
-      octx.stroke();
-
-      octx.strokeStyle = 'rgba(253, 230, 138, 0.46)';
-      octx.lineWidth = Math.max(2.0, br * 0.085);
-      octx.beginPath();
-      octx.arc(cx, cy, br * 0.84, Math.PI * 0.16, Math.PI * 0.48);
-      octx.stroke();
-
-      // Warm lower-right magenta-rose caustic crescent bounce light
-      octx.strokeStyle = 'rgba(253, 242, 248, 0.76)';
-      octx.lineWidth = Math.max(2.2, br * 0.095);
-      octx.beginPath();
-      octx.arc(cx, cy, br * 0.78, Math.PI * 0.12, Math.PI * 0.44);
-      octx.stroke();
-
-      // Sculpted curved studio skylight reflection window on top-left dome shoulder
-      octx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
-      octx.lineWidth = Math.max(3.1, br * 0.145);
-      octx.beginPath();
-      octx.arc(cx, cy, br * 0.74, -Math.PI * 0.84, -Math.PI * 0.49);
-      octx.stroke();
-
-      // Secondary crisp specular highlight pill + pearly pinpoint dot
-      octx.fillStyle = 'rgba(255, 255, 255, 0.94)';
-      octx.beginPath();
-      octx.arc(cx - br * 0.67, cy - br * 0.14, Math.max(1.8, br * 0.075), 0, Math.PI * 2);
-      octx.fill();
-
-      octx.fillStyle = 'rgba(255, 241, 248, 0.86)';
-      octx.beginPath();
-      octx.ellipse(cx + br * 0.42, cy + br * 0.44, br * 0.125, br * 0.07, -0.68, 0, Math.PI * 2);
-      octx.fill();
-
-      octx.fillStyle = 'rgba(251, 207, 232, 0.78)';
-      octx.beginPath();
-      octx.arc(cx - br * 0.44, cy + br * 0.56, Math.max(1.6, br * 0.068), 0, Math.PI * 2);
-      octx.fill();
-      octx.restore();
-
-      // Crisp elastic dark-berry contour outline + luminous cotton-candy inner meniscus ring
-      octx.strokeStyle = 'rgba(131, 24, 67, 0.84)';
-      octx.lineWidth = 2.0;
-      octx.beginPath();
-      octx.arc(cx, cy, br, 0, Math.PI * 2);
-      octx.stroke();
-
-      octx.strokeStyle = 'rgba(255, 235, 246, 0.95)';
-      octx.lineWidth = 1.45;
-      octx.beginPath();
-      octx.arc(cx, cy, br - 1.35, 0, Math.PI * 2);
-      octx.stroke();
-
-      // Playful clinging mini bubblegum bubble tucked snugly on the upper-right rim for iconic silhouette
-      const mbx = cx + br * 0.68;
-      const mby = cy - br * 0.64;
-      const mbr = Math.max(3.4, br * 0.175);
-      const mGrad = octx.createRadialGradient(mbx - mbr * 0.3, mby - mbr * 0.3, 0.5, mbx, mby, mbr);
-      mGrad.addColorStop(0, '#ffffff');
-      mGrad.addColorStop(0.38, '#fbcfe8');
-      mGrad.addColorStop(0.8, '#ec4899');
-      mGrad.addColorStop(1, '#9d174d');
-      octx.fillStyle = mGrad;
-      octx.beginPath();
-      octx.arc(mbx, mby, mbr, 0, Math.PI * 2);
-      octx.fill();
-      octx.strokeStyle = 'rgba(131, 24, 67, 0.85)';
-      octx.lineWidth = 1.15;
-      octx.stroke();
-      octx.fillStyle = 'rgba(255, 255, 255, 0.95)';
-      octx.beginPath();
-      octx.arc(mbx - mbr * 0.3, mby - mbr * 0.32, Math.max(1.0, mbr * 0.28), 0, Math.PI * 2);
-      octx.fill();
-      octx.restore();
-    });
+    const bubbleSprite = getCachedObstacleSprite('bubblegum', cellSize, (octx, sw) => paintObstacle(octx, sw, 'bubblegum', 1));
     if (bubbleSprite) {
       const breath = computeBubblegumBreath(time, cellX * 0.08 + cellY * 0.06);
       const bcx = cellX + cellSize * 0.5;
@@ -18744,7 +16297,7 @@ function drawObstacleOverlays(
     }
   }
 
-  // 7. Licorice Lock X-Cage over trapped candies (caged Gummi Dragons use dragon-locked.png directly)
+  // 7. Licorice Lock X-Cage over a trapped candy or Gummi Dragon
   if (obstacle.cage > 0 && !skipCageSpriteHandled) {
     drawLicoriceCageOverlay(ctx, cellX, cellY, cellSize, time);
   }
@@ -18758,244 +16311,8 @@ function drawCrystalIceOverlay(
   layers: number,
   time: number,
 ): void {
-  const overlayState = computeCrystalIceOverlayState(layers);
-  const isThick = overlayState.layers >= 2;
-  const iceKey = `crystal-ice-overlay-v5:${overlayState.layers}`;
-  const sprite = getCachedObstacleSprite(iceKey, cellSize, (octx, sw) => {
-    const ix = 1.5;
-    const iy = 1.5;
-    const iw = sw - 3;
-    const r = Math.max(8, iw * 0.17);
-    const bevel = Math.max(5.5, iw * (isThick ? 0.185 : 0.14));
-
-    octx.save();
-    drawRoundedRect(octx, ix, iy, iw, iw, r);
-    octx.clip();
-
-    // 1. Optical clear-center radial glass glaze so items behind remain crisp & vivid
-    const paneGrad = octx.createRadialGradient(
-      ix + iw * 0.5,
-      iy + iw * 0.48,
-      iw * 0.08,
-      ix + iw * 0.5,
-      iy + iw * 0.5,
-      iw * 0.72,
-    );
-    paneGrad.addColorStop(0, `rgba(236, 254, 255, ${overlayState.centerTintAlpha.toFixed(3)})`);
-    paneGrad.addColorStop(0.56, `rgba(125, 211, 252, ${(overlayState.centerTintAlpha * 1.45).toFixed(3)})`);
-    paneGrad.addColorStop(1, `rgba(2, 132, 199, ${overlayState.edgeTintAlpha.toFixed(3)})`);
-    octx.fillStyle = paneGrad;
-    octx.fillRect(ix, iy, iw, iw);
-
-    // 2. Sculpted 4-plane translucent perimeter bevels tapering cleanly to clear glass toward center
-    const bevAlpha = overlayState.bevelOpacity;
-    const topFacet = octx.createLinearGradient(ix, iy, ix, iy + bevel);
-    topFacet.addColorStop(0, `rgba(255, 255, 255, ${(0.88 * bevAlpha).toFixed(3)})`);
-    topFacet.addColorStop(1, 'rgba(186, 230, 253, 0)');
-    octx.fillStyle = topFacet;
-    octx.beginPath();
-    octx.moveTo(ix, iy);
-    octx.lineTo(ix + iw, iy);
-    octx.lineTo(ix + iw - bevel, iy + bevel);
-    octx.lineTo(ix + bevel, iy + bevel);
-    octx.closePath();
-    octx.fill();
-
-    const leftFacet = octx.createLinearGradient(ix, iy, ix + bevel, iy);
-    leftFacet.addColorStop(0, `rgba(224, 242, 254, ${(0.74 * bevAlpha).toFixed(3)})`);
-    leftFacet.addColorStop(1, 'rgba(125, 211, 252, 0)');
-    octx.fillStyle = leftFacet;
-    octx.beginPath();
-    octx.moveTo(ix, iy);
-    octx.lineTo(ix + bevel, iy + bevel);
-    octx.lineTo(ix + bevel, iy + iw - bevel);
-    octx.lineTo(ix, iy + iw);
-    octx.closePath();
-    octx.fill();
-
-    const rightFacet = octx.createLinearGradient(ix + iw - bevel, iy, ix + iw, iy);
-    rightFacet.addColorStop(0, 'rgba(56, 189, 248, 0)');
-    rightFacet.addColorStop(1, `rgba(3, 105, 161, ${(0.68 * bevAlpha).toFixed(3)})`);
-    octx.fillStyle = rightFacet;
-    octx.beginPath();
-    octx.moveTo(ix + iw, iy);
-    octx.lineTo(ix + iw, iy + iw);
-    octx.lineTo(ix + iw - bevel, iy + iw - bevel);
-    octx.lineTo(ix + iw - bevel, iy + bevel);
-    octx.closePath();
-    octx.fill();
-
-    const botFacet = octx.createLinearGradient(ix, iy + iw - bevel, ix, iy + iw);
-    botFacet.addColorStop(0, 'rgba(14, 165, 233, 0)');
-    botFacet.addColorStop(1, `rgba(12, 74, 110, ${(0.76 * bevAlpha).toFixed(3)})`);
-    octx.fillStyle = botFacet;
-    octx.beginPath();
-    octx.moveTo(ix, iy + iw);
-    octx.lineTo(ix + bevel, iy + iw - bevel);
-    octx.lineTo(ix + iw - bevel, iy + iw - bevel);
-    octx.lineTo(ix + iw, iy + iw);
-    octx.closePath();
-    octx.fill();
-
-    // 3. Sculpted Corner Glacier Prisms hugging the outer corners outside the candy silhouette
-    const pAlpha = overlayState.prismOpacity;
-    const cSpan = iw * (isThick ? 0.29 : 0.23);
-
-    octx.fillStyle = `rgba(255, 255, 255, ${(0.82 * pAlpha).toFixed(3)})`;
-    octx.beginPath();
-    octx.moveTo(ix, iy);
-    octx.lineTo(ix + cSpan, iy);
-    octx.lineTo(ix + cSpan * 0.48, iy + cSpan * 0.48);
-    octx.lineTo(ix, iy + cSpan);
-    octx.closePath();
-    octx.fill();
-
-    octx.fillStyle = `rgba(221, 214, 254, ${(0.64 * pAlpha).toFixed(3)})`;
-    octx.beginPath();
-    octx.moveTo(ix + iw, iy);
-    octx.lineTo(ix + iw - cSpan, iy);
-    octx.lineTo(ix + iw - cSpan * 0.46, iy + cSpan * 0.46);
-    octx.lineTo(ix + iw, iy + cSpan);
-    octx.closePath();
-    octx.fill();
-
-    octx.fillStyle = `rgba(186, 230, 253, ${(0.64 * pAlpha).toFixed(3)})`;
-    octx.beginPath();
-    octx.moveTo(ix, iy + iw);
-    octx.lineTo(ix, iy + iw - cSpan * 0.9);
-    octx.lineTo(ix + cSpan * 0.46, iy + iw - cSpan * 0.46);
-    octx.lineTo(ix + cSpan * 0.9, iy + iw);
-    octx.closePath();
-    octx.fill();
-
-    octx.fillStyle = `rgba(125, 211, 252, ${(0.68 * pAlpha).toFixed(3)})`;
-    octx.beginPath();
-    octx.moveTo(ix + iw, iy + iw);
-    octx.lineTo(ix + iw - cSpan, iy + iw);
-    octx.lineTo(ix + iw - cSpan * 0.48, iy + iw - cSpan * 0.48);
-    octx.lineTo(ix + iw, iy + iw - cSpan);
-    octx.closePath();
-    octx.fill();
-
-    // 4. Crisp diagonal glass refraction streaks gliding across the crystal surface
-    const streakGrad = octx.createLinearGradient(ix, iy, ix + iw * 0.72, iy + iw * 0.72);
-    streakGrad.addColorStop(0, `rgba(255, 255, 255, ${(overlayState.streakAlpha * 1.15).toFixed(3)})`);
-    streakGrad.addColorStop(0.55, `rgba(236, 254, 255, ${(overlayState.streakAlpha * 0.65).toFixed(3)})`);
-    streakGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    octx.fillStyle = streakGrad;
-    octx.beginPath();
-    octx.moveTo(ix + iw * 0.08, iy + iw * 0.42);
-    octx.lineTo(ix + iw * 0.42, iy + iw * 0.08);
-    octx.lineTo(ix + iw * 0.58, iy + iw * 0.08);
-    octx.lineTo(ix + iw * 0.08, iy + iw * 0.58);
-    octx.closePath();
-    octx.fill();
-
-    octx.fillStyle = `rgba(224, 242, 254, ${(overlayState.streakAlpha * 0.78).toFixed(3)})`;
-    octx.beginPath();
-    octx.moveTo(ix + iw * 0.6, iy + iw * 0.92);
-    octx.lineTo(ix + iw * 0.92, iy + iw * 0.6);
-    octx.lineTo(ix + iw * 0.92, iy + iw * 0.72);
-    octx.lineTo(ix + iw * 0.72, iy + iw * 0.92);
-    octx.closePath();
-    octx.fill();
-
-    // 5. Crisp crystal miter lines + Layer 2 inner collar & diamond studs vs Layer 1 shoulder cracks
-    octx.strokeStyle = 'rgba(255, 255, 255, 0.76)';
-    octx.lineWidth = isThick ? 1.4 : 1.1;
-    octx.beginPath();
-    octx.moveTo(ix + 1, iy + 1);
-    octx.lineTo(ix + bevel, iy + bevel);
-    octx.moveTo(ix + iw - 1, iy + 1);
-    octx.lineTo(ix + iw - bevel, iy + bevel);
-    octx.moveTo(ix + 1, iy + iw - 1);
-    octx.lineTo(ix + bevel, iy + iw - bevel);
-    octx.moveTo(ix + iw - 1, iy + iw - 1);
-    octx.lineTo(ix + iw - bevel, iy + iw - bevel);
-    octx.stroke();
-
-    if (isThick) {
-      const outerCollarW = iw - bevel * 2 + 1;
-      if (outerCollarW > 1) {
-        octx.strokeStyle = 'rgba(224, 242, 254, 0.88)';
-        octx.lineWidth = 1.7;
-        drawRoundedRect(octx, ix + bevel - 0.5, iy + bevel - 0.5, outerCollarW, outerCollarW, Math.min(6, outerCollarW / 2));
-        octx.stroke();
-      }
-
-      const innerCollarW = iw - bevel * 2 - 3;
-      if (innerCollarW > 1) {
-        octx.strokeStyle = 'rgba(14, 116, 144, 0.45)';
-        octx.lineWidth = 1.05;
-        drawRoundedRect(octx, ix + bevel + 1.5, iy + bevel + 1.5, innerCollarW, innerCollarW, Math.min(5, innerCollarW / 2));
-        octx.stroke();
-      }
-
-      const stud = Math.max(2.5, iw * 0.045);
-      const studOffsets: Array<[number, number]> = [
-        [ix + bevel, iy + bevel],
-        [ix + iw - bevel, iy + bevel],
-        [ix + bevel, iy + iw - bevel],
-        [ix + iw - bevel, iy + iw - bevel],
-      ];
-      for (const [sx, sy] of studOffsets) {
-        octx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-        octx.beginPath();
-        octx.moveTo(sx, sy - stud);
-        octx.lineTo(sx + stud, sy);
-        octx.lineTo(sx, sy + stud);
-        octx.lineTo(sx - stud, sy);
-        octx.closePath();
-        octx.fill();
-      }
-
-      octx.fillStyle = 'rgba(240, 249, 255, 0.58)';
-      octx.beginPath();
-      octx.moveTo(ix + iw * 0.16, iy + iw - 1);
-      octx.quadraticCurveTo(ix + iw * 0.34, iy + iw - bevel * 0.6, ix + iw * 0.5, iy + iw - bevel * 0.3);
-      octx.quadraticCurveTo(ix + iw * 0.68, iy + iw - bevel * 0.64, ix + iw * 0.84, iy + iw - 1);
-      octx.closePath();
-      octx.fill();
-    } else {
-      const traceShoulderCracks = (ox: number, oy: number) => {
-        octx.beginPath();
-        octx.moveTo(ix + iw * 0.08 + ox, iy + iw * 0.84 + oy);
-        octx.lineTo(ix + iw * 0.25 + ox, iy + iw * 0.74 + oy);
-        octx.lineTo(ix + iw * 0.34 + ox, iy + iw * 0.82 + oy);
-        octx.moveTo(ix + iw * 0.25 + ox, iy + iw * 0.74 + oy);
-        octx.lineTo(ix + iw * 0.19 + ox, iy + iw * 0.58 + oy);
-
-        octx.moveTo(ix + iw * 0.91 + ox, iy + iw * 0.16 + oy);
-        octx.lineTo(ix + iw * 0.75 + ox, iy + iw * 0.25 + oy);
-        octx.lineTo(ix + iw * 0.68 + ox, iy + iw * 0.17 + oy);
-        octx.moveTo(ix + iw * 0.75 + ox, iy + iw * 0.25 + oy);
-        octx.lineTo(ix + iw * 0.82 + ox, iy + iw * 0.39 + oy);
-        octx.stroke();
-      };
-      octx.lineCap = 'round';
-      octx.lineJoin = 'round';
-      octx.strokeStyle = 'rgba(12, 74, 110, 0.58)';
-      octx.lineWidth = 1.75;
-      traceShoulderCracks(0.4, 0.7);
-
-      octx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-      octx.lineWidth = 1.1;
-      traceShoulderCracks(-0.3, -0.4);
-    }
-
-    octx.restore();
-
-    // 6. Crisp sapphire outer crystal rim + bright glass inner highlight edge
-    octx.strokeStyle = isThick ? '#0369a1' : 'rgba(7, 89, 133, 0.84)';
-    octx.lineWidth = Math.max(1.8, iw * overlayState.rimWidthFactor);
-    drawRoundedRect(octx, ix, iy, iw, iw, r);
-    octx.stroke();
-
-    octx.strokeStyle = isThick ? 'rgba(255, 255, 255, 0.96)' : 'rgba(224, 242, 254, 0.9)';
-    octx.lineWidth = isThick ? 1.6 : 1.2;
-    drawRoundedRect(octx, ix + 1.4, iy + 1.4, iw - 2.8, iw - 2.8, Math.max(6, r - 1.2));
-    octx.stroke();
-  });
+  const thick = layers >= 2;
+  const sprite = getCachedObstacleSprite(`ice:${thick ? 2 : 1}`, cellSize, (octx, sw) => paintObstacle(octx, sw, 'ice', layers));
 
   if (sprite) {
     ctx.drawImage(sprite, cellX, cellY, cellSize, cellSize);

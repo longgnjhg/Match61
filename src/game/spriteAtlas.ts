@@ -1,4 +1,4 @@
-import type { BoosterId, CandyColor, ObstacleType, SpecialType, VisualThemeId, WorldTheme } from './types';
+import type { BoosterId, CandyColor, SpecialType, VisualThemeId, WorldTheme } from './types';
 
 // '/' everywhere except GitHub Pages, which serves the game from a subfolder.
 // The optional chaining is for tests, where Node has no `import.meta.env`.
@@ -68,7 +68,6 @@ export const UI_ICON_PATHS = {
   dailyGift: `${BASE}/boosters/booster-party-popper.webp`,
   dropTargetHud: `${BASE}/boosters/hud-dragon-emblem.webp`,
   dropTargetBoard: `${BASE}/blockers-and-props/dragon-free.webp`,
-  dropTargetLocked: `${BASE}/blockers-and-props/dragon-locked.webp`,
   dispenser: `${BASE}/blockers-and-props/dispenser.webp`,
   exitIndicator: `${BASE}/blockers-and-props/exit-indicator.webp`,
   mascotMochi: `${BASE}/mascots/mascot-mochi-cat.webp`,
@@ -89,26 +88,6 @@ export const FLYER_PROP_PATHS = {
   hammer: `${BASE}/blockers-and-props/flyer-hammer.webp`,
   brush: `${BASE}/blockers-and-props/flyer-brush.webp`,
 } as const;
-
-export const OBSTACLE_ICON_PATHS: Record<ObstacleType, string> = {
-  icing: `${BASE}/blockers-and-props/icing-layer2.webp`,
-  nougat: `${BASE}/blockers-and-props/icing-layer2.webp`,
-  meringue: `${BASE}/blockers-and-props/icing-layer2.webp`,
-  cage: `${BASE}/blockers-and-props/dragon-locked.webp`,
-  ice: `${BASE}/blockers-and-props/icing-layer1.webp`,
-  chocolate: `${BASE}/blockers-and-props/licorice-swirl.webp`,
-  jam: `${BASE}/blockers-and-props/portal-magenta.webp`,
-  bubblegum: `${BASE}/blockers-and-props/icing-layer2.webp`,
-  soda: `${BASE}/blockers-and-props/portal-cyan.webp`,
-  truffle: `${BASE}/blockers-and-props/licorice-swirl.webp`,
-  peppermint: `${BASE}/blockers-and-props/icing-layer2.webp`,
-  cupcake: `${BASE}/blockers-and-props/icing-layer2.webp`,
-  crystal: `${BASE}/blockers-and-props/icing-layer1.webp`,
-  glaze: `${BASE}/blockers-and-props/portal-magenta.webp`,
-};
-
-export const OBSTACLE_LAYER1_ICING_PATH = `${BASE}/blockers-and-props/icing-layer1.webp`;
-export const OBSTACLE_LAYER2_ICE_PATH = `${BASE}/blockers-and-props/icing-layer2.webp`;
 
 export function getCandyIconPath(color: CandyColor, special: SpecialType = 'none'): string {
   if (special === 'color-bomb') {
@@ -179,15 +158,10 @@ export function preloadCoreSprites(): void {
   }
   getLoadedSprite(getCandyIconPath('red', 'color-bomb'));
   getLoadedSprite(getCandyIconPath('yellow', 'drop-target'));
-  getLoadedSprite(UI_ICON_PATHS.dropTargetLocked);
   getLoadedSprite(UI_ICON_PATHS.dispenser);
   getLoadedSprite(UI_ICON_PATHS.exitIndicator);
-  getLoadedSprite(OBSTACLE_LAYER2_ICE_PATH);
   getLoadedSprite(FLYER_PROP_PATHS.ufo);
   getLoadedSprite(FLYER_PROP_PATHS.hammer);
   getLoadedSprite(FLYER_PROP_PATHS.brush);
   // Backdrops are 200-800 KB each and only one shows at a time; drawWorldBackdrop loads it on demand.
-  for (const url of Object.values(OBSTACLE_ICON_PATHS)) {
-    getLoadedSprite(url);
-  }
 }

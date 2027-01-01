@@ -14,7 +14,6 @@ import {
   MoonCrescentGemIcon,
   MusicNoteGemIcon,
   NextArrowGemIcon,
-  OBSTACLE_ICON_STYLE_META,
   ObstacleIcon,
   ObstacleShieldGemIcon,
   PadlockGemIcon,
@@ -106,7 +105,6 @@ import {
   computeBoardEntranceSparkleSpec,
   computeBoosterLockChevronState,
   computeCrystalIceClusterProfile,
-  computeCrystalIceOverlayState,
   computeCrystalIceShimmer,
   computeDragMagneticSnap,
   computeDragPullPhysics,
@@ -160,10 +158,8 @@ import {
   computeLightningBoltDotState,
   computeLowMovesUrgency,
   computeMatchForgeGlow,
-  computeObstacleDamagedGlint,
   computeObstacleHitImpact,
   computeObstacleHoverTargetState,
-  computeObstacleLayerBadgeState,
   computeObstacleProximityThreat,
   computeOutcomeScoreRollup,
   computeParticleSideBounce,
@@ -3323,23 +3319,6 @@ test('obstacle hit impact recoil, layer crests, fracture geometry, remainingLaye
   assert.equal(impactNan.active, false);
   assert.ok(Number.isFinite(impactNan.scaleX) && Number.isFinite(impactNan.rotRad));
 
-  // 2) computeObstacleLayerBadgeState: shows crest for 2-3 HP, flags damaged 1-HP remnants, NaN-safe
-  const hp3 = computeObstacleLayerBadgeState(3, 3, 0.25, 1.1);
-  const hp2 = computeObstacleLayerBadgeState(2, 2, 0.25, 1.1);
-  const hp1From2 = computeObstacleLayerBadgeState(1, 2, 0.25, 1.1);
-  const hp1From1 = computeObstacleLayerBadgeState(1, 1, 0.25, 1.1);
-  const hpNan = computeObstacleLayerBadgeState(Number.NaN, Number.NaN, Number.NaN, Number.NaN);
-
-  assert.equal(hp3.showBadge, true);
-  assert.equal(hp3.badgeCount, 3);
-  assert.equal(hp3.isDamagedCracked, false);
-  assert.equal(hp2.showBadge, true);
-  assert.equal(hp2.badgeCount, 2);
-  assert.equal(hp1From2.showBadge, false);
-  assert.equal(hp1From2.isDamagedCracked, true, 'Multi-layer obstacle worn down to 1 HP should flag isDamagedCracked');
-  assert.equal(hp1From1.isDamagedCracked, false);
-  assert.equal(hpNan.showBadge, false);
-
   // 3) Hover target brackets & deterministic fracture lines
   const hoverBooster = computeObstacleHoverTargetState(0.5, true);
   const hoverPlain = computeObstacleHoverTargetState(0.5, false);
@@ -3739,56 +3718,12 @@ test('objective flyers fly to target panel 1.5x slower for both plain and explos
   assert.equal(vfx.flyers.length, 0, 'Flyer should complete cleanly by 1.20s');
 });
 
-test('all 14 obstacle icons render sculpted inline SVGs with rich gradients, diverse silhouettes, and collision-free IDs', () => {
-  const allObstacles = Object.keys(OBSTACLE_META).sort() as ObstacleType[];
-  const styledObstacles = Object.keys(OBSTACLE_ICON_STYLE_META).sort() as ObstacleType[];
-
-  assert.equal(allObstacles.length, 14, 'Expected all 14 registered obstacles');
-  assert.deepEqual(styledObstacles, allObstacles, 'Every obstacle must have style metadata');
-
-  const silhouetteKinds = new Set<string>();
-  for (const obstacle of allObstacles) {
-    const meta = OBSTACLE_ICON_STYLE_META[obstacle];
-    assert.match(meta.contourColor, /^#[0-9a-f]{6}$/i, `${obstacle} contourColor must be a hex color`);
-    assert.match(meta.specularAccent, /^#[0-9a-f]{6}$/i, `${obstacle} specularAccent must be a hex color`);
-    silhouetteKinds.add(meta.silhouette);
-
-    const html = renderToStaticMarkup(
-      React.createElement(ObstacleIcon, { obstacle, className: 'h-9 w-9' }),
-    );
-    assert.ok(html.startsWith('<svg '), `${obstacle} must render an inline <svg>, got: ${html.slice(0, 60)}`);
-    assert.ok(!html.includes('<img'), `${obstacle} must not fall back to legacy <img>`);
-    assert.ok(html.includes('viewBox="0 0 64 64"'), `${obstacle} must use unified 64x64 viewBox`);
-    assert.match(html, /class="[^"]*\bh-9 w-9\b[^"]*"/, `${obstacle} must preserve custom className`);
-    assert.ok(html.includes('<defs>'), `${obstacle} must include SVG <defs> for shading`);
-    assert.ok(
-      html.includes('<linearGradient') || html.includes('<radialGradient'),
-      `${obstacle} must use multi-stop gradients rather than flat fills`,
-    );
-    assert.ok(!html.includes('NaN') && !html.includes('undefined'), `${obstacle} SVG must not contain NaN/undefined`);
+test('every obstacle icon is the picture of its own obstacle and keeps the size it is given', () => {
+  for (const obstacle of Object.keys(OBSTACLE_META) as ObstacleType[]) {
+    const html = renderToStaticMarkup(React.createElement(ObstacleIcon, { obstacle, className: 'h-9 w-9' }));
+    assert.match(html, new RegExp(`data-obstacle="${obstacle}"`));
+    assert.match(html, /class="[^"]*\bh-9 w-9\b[^"]*"/);
   }
-
-  assert.ok(
-    silhouetteKinds.size >= 6,
-    `Expected diverse obstacle silhouettes (>= 6 distinct shapes), got ${silhouetteKinds.size}`,
-  );
-
-  // Side-by-side icons of the same obstacle must produce distinct SVG gradient IDs via React useId()
-  const pairHtml = renderToStaticMarkup(
-    React.createElement(
-      React.Fragment,
-      null,
-      React.createElement(ObstacleIcon, { obstacle: 'glaze' }),
-      React.createElement(ObstacleIcon, { obstacle: 'glaze' }),
-    ),
-  );
-  const ids = [...pairHtml.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
-  assert.ok(ids.length >= 4, `Expected multiple gradient IDs across paired icons, got ${ids.length}`);
-  assert.equal(
-    new Set(ids).size,
-    ids.length,
-    `Duplicate SVG gradient IDs detected across paired ObstacleIcon instances: ${JSON.stringify(ids)}`,
-  );
 });
 
 test('computeCandyIdleShimmer sweeps a bounded diagonal studio glint with special boost and NaN safety', () => {
@@ -3913,14 +3848,6 @@ test('obstacle proximity threat, damaged glint, licorice tumble, shockwave push,
   assert.equal(adjacent.isDirectHit, false);
   assert.ok(comboAdj.rimAlpha >= adjacent.rimAlpha);
   assert.equal(far.active, false);
-
-  const fullHp = computeObstacleDamagedGlint(3, 3, 1.2, 4);
-  const cracked = computeObstacleDamagedGlint(1, 3, 1.2, 4);
-  const oneMax = computeObstacleDamagedGlint(1, 1, 1.2, 4);
-  assert.equal(fullHp.active, false);
-  assert.equal(oneMax.active, false);
-  assert.equal(cracked.active, true);
-  assert.ok(cracked.crackAlpha > 0.25 && cracked.crackAlpha <= 0.75);
 
   const licRest = computeLicoriceFallMotion(4, 4, 1.0, 2);
   const licFall = computeLicoriceFallMotion(2.6, 4, 1.0, 2);
@@ -4453,22 +4380,6 @@ test('combo fusion shockwaves and laser rim impact sparks stay bounded and NaN-s
   vfxOff.particleLevel = 'off';
   vfxOff.spawnComboFusionBurst({ row: 3, col: 3 }, { row: 3, col: 4 }, 'striped-wrapped', metrics);
   assert.equal(vfxOff.activeParticleCount, 0);
-});
-
-test('Crystal Ice overlay keeps candy centers vivid while its icon and guide reflect ice encasing items above', () => {
-  const layer1 = computeCrystalIceOverlayState(1);
-  const layer2 = computeCrystalIceOverlayState(2);
-  const safe = computeCrystalIceOverlayState(Number.NaN);
-
-  assert.equal(layer1.layers, 1);
-  assert.equal(layer2.layers, 2);
-  assert.equal(safe.layers, 1);
-  assert.ok(layer1.centerTintAlpha <= 0.12 && layer2.centerTintAlpha <= 0.18, 'Center glaze must stay ultra-transparent so colors behind read cleanly');
-  assert.ok(layer2.edgeTintAlpha > layer1.edgeTintAlpha && layer2.bevelOpacity > layer1.bevelOpacity);
-
-  const iceSvg = renderToStaticMarkup(React.createElement(ObstacleIcon, { obstacle: 'ice' }));
-  assert.ok(iceSvg.includes('<circle') && iceSvg.includes('<polygon'), 'Crystal Ice SVG should draw a colored candy behind the translucent octagonal crystal');
-  assert.equal(OBSTACLE_CLEAR_GUIDE.ice.ruleShort, 'Match inside');
 });
 
 test('GameHud renders completed objective badges with checkmark icon only and no Done text', () => {

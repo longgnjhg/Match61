@@ -24,21 +24,18 @@ test('the map counts both obstacles on a stacked tile and the actual depth of ea
   });
 });
 
-test('the fish opening clears jam but only chips the two adjacent blockers', () => {
+test('the fish opening forecasts exactly the jam it clears', () => {
   const random = seededRandom(731);
   const level = getLevelById(8);
   const grid = createBoard(level, random);
   const { from, to } = level.openingMove!;
   const impacts = directImpacts(grid, previewSwapOutcome(grid, from, to));
   assert.deepEqual(impacts, [
-    { row: 2, col: 1, layers: 1 }, { row: 3, col: 1, layers: 1 },
-    { row: 3, col: 3, layers: 2 }, { row: 4, col: 2, layers: 2 },
+    { row: 2, col: 1, layers: 1 }, { row: 3, col: 1, layers: 1 }, { row: 3, col: 2, layers: 1 },
   ]);
   swapCandiesInPlace(grid, from, to);
   const result = resolveMatches(grid, findMatches(grid, [to, from]), level.objectives, {}, 1, 1, random);
-  assert.deepEqual(result.objectiveDelta, { jam: 2 });
-  assert.equal(grid[3][3].obstacle.nougat, 1);
-  assert.equal(grid[4][2].obstacle.icing, 1);
+  assert.deepEqual(result.objectiveDelta, { jam: 3 });
 });
 
 test('goal suggestions leave the board untouched and predict real hits for the chosen goal', () => {
@@ -91,8 +88,8 @@ test('dragon hints clear at least one candy below a dragon', () => {
 
 test('chapter three openings stay optional and teach a distinct obstacle interaction', () => {
   for (const [id, special, cells, obstacle] of [
-    [11, 'none', 6, 'cage'], [12, 'fish', 4, 'ice'], [13, 'color-bomb', 5, 'chocolate'],
-    [14, 'wrapped', 5, 'ice'], [15, 'striped-h', 4, 'nougat'],
+    [11, 'none', 3, 'cage'], [12, 'none', 3, 'nougat'], [13, 'color-bomb', 5, 'chocolate'],
+    [14, 'wrapped', 5, 'ice'], [15, 'striped-v', 4, 'nougat'],
   ] as const) {
     const level = getLevelById(id);
     const { from, to } = level.openingMove!;
@@ -142,11 +139,11 @@ test('soda forecast accounts for the extra hit at the exact splash destination',
   const grid = createBoard(level, seededRandom(217));
   const { from, to } = level.openingMove!;
   const hit = directImpacts(grid, previewSwapOutcome(grid, from, to)).find(p => p.doubleHit)!;
-  assert.deepEqual(hit, { row: 5, col: 0, layers: 2, splashFrom: { row: 5, col: 1 }, doubleHit: true });
+  assert.deepEqual(hit, { row: 4, col: 1, layers: 2, splashFrom: { row: 4, col: 2 }, doubleHit: true });
   swapCandiesInPlace(grid, from, to);
   const result = resolveMatches(grid, findMatches(grid, [to, from]), level.objectives, {}, 1, 1);
-  assert.equal(result.objectiveDelta.nougat, 1);
-  assert.equal(result.objectiveDelta.soda, 2);
+  assert.equal(result.objectiveDelta.nougat, 2);
+  assert.equal(result.objectiveDelta.soda, 4);
   assert.deepEqual(result.effects.find(e => e.splashFrom)?.splashFrom, hit.splashFrom);
 });
 

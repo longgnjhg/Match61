@@ -1,20 +1,29 @@
 import {
   SOLID_FROST_OBSTACLES,
   type CandyColor,
+  type GridPos,
   type LevelDifficulty,
   type LevelDraft,
   type LevelObjective,
-  type LevelPortal,
   type ObstacleType,
   type WorldTheme,
 } from './types';
 import { parseObstacleChar } from './engine';
 
+/**
+ * Levels 7 to 100. Every board is a picture, and holds two or three kinds of obstacle that belong
+ * together. A chapter brings in its own obstacle on an easy board, builds on it, and ends on a boss.
+ *
+ * Layout characters (see `parseObstacleChar`): `.` open, ` ` no square, `1 2 3` frosting layers,
+ * `N` nougat, `E` meringue, `T` truffle, `Y` peppermint, `k` cupcake, `c` rock candy,
+ * `K` lock, `D` dragon, `L` locked dragon, `I X` ice, `C` chocolate, `G` bubblegum,
+ * `J` jam, `S` soda, `g` glaze.
+ */
+
 const FOUR_COLORS: CandyColor[] = ['red', 'yellow', 'green', 'blue'];
 const FIVE_COLORS: CandyColor[] = ['red', 'yellow', 'green', 'blue', 'purple'];
 const MAX_OBJ_TARGET = 30;
-/** Boards that four colors would clear with moves to spare even on the shortest budget. */
-const FIVE_COLOR_LEVELS: ReadonlySet<number> = new Set([31, 42, 49, 61, 67, 72]);
+const LAST_BEGINNER_LEVEL = 20;
 
 const OBSTACLE_LABELS: Record<ObstacleType, string> = {
   icing: 'Swirl Frosting',
@@ -42,2471 +51,1815 @@ const COLOR_LABELS: Record<CandyColor, string> = {
   purple: 'Grape Clusters',
 };
 
-type ObjectiveSpec =
-  | { type: 'drop'; target?: number }
-  | { type: 'obstacle'; obstacle: ObstacleType; target?: number }
-  | { type: 'candy'; color: CandyColor; target: number }
-  | { type: 'combo'; target: number }
-  | { type: 'special'; target: number };
-
-interface HandcraftedLevelSpec {
-  id: number;
-  name: string;
-  world: WorldTheme;
-  worldTitle: string;
-  moves: number;
-  difficulty?: LevelDifficulty;
-  bonusCoins?: number;
-  colors?: CandyColor[];
-  layout: string[];
-  underlayLayout?: string[];
-  glassLayout?: string[];
-  portals?: LevelPortal[];
-  objectives: ObjectiveSpec[];
-}
-
-function countLayoutElements(
-  layout: string[],
-  underlayLayout?: string[],
-  glassLayout?: string[],
-): {
-  drops: number;
-  obstacles: Record<ObstacleType, number>;
-} {
-  const obstacles: Record<ObstacleType, number> = {
-    icing: 0,
-    nougat: 0,
-    meringue: 0,
-    truffle: 0,
-    peppermint: 0,
-    cupcake: 0,
-    crystal: 0,
-    cage: 0,
-    ice: 0,
-    chocolate: 0,
-    jam: 0,
-    bubblegum: 0,
-    soda: 0,
-    glaze: 0,
-  };
-  let drops = 0;
-  for (let r = 0; r < layout.length; r++) {
-    const row = layout[r] ?? '';
-    const uRow = underlayLayout?.[r] ?? '';
-    const gRow = glassLayout?.[r] ?? '';
-    for (let c = 0; c < row.length; c++) {
-      const ch = row[c] ?? ' ';
-      if (ch === ' ') continue;
-      if (ch === 'D' || ch === 'L') drops++;
-      const base = parseObstacleChar(ch);
-      const isSolid = SOLID_FROST_OBSTACLES.some((o) => base[o] > 0);
-      const uChar = !isSolid ? uRow[c] : '.';
-      const gChar = !isSolid ? gRow[c] : '.';
-      const uObs = uChar && uChar !== '.' && uChar !== ' ' ? parseObstacleChar(uChar) : null;
-      const gObs = gChar && gChar !== '.' && gChar !== ' ' ? parseObstacleChar(gChar) : null;
-      for (const key of Object.keys(obstacles) as ObstacleType[]) {
-        const layers = Math.max(
-          base[key] || 0,
-          uObs ? uObs[key] || 0 : 0,
-          gObs ? gObs[key] || 0 : 0,
-        );
-        if (layers > 0) obstacles[key]++;
-      }
-    }
-  }
-  return { drops, obstacles };
-}
-
-const CHAPTER_PORTAL_PALETTES: Array<[string, string]> = [
-  ['#38f2ff', '#ff66cc'],
-  ['#7cf2ff', '#a67cff'],
-  ['#48f7ff', '#ffe03b'],
-  ['#34d399', '#ff70d9'],
-  ['#5ceeff', '#c46bff'],
+/** Where each stretch of levels plays, from its first level on. */
+const PLACES: ReadonlyArray<readonly [from: number, world: WorldTheme, title: string]> = [
+  [7, 'lotus-honey', 'Crystal Portals'],
+  [11, 'frost-berry', 'Prism Vaults'],
+  [16, 'sky-caramel', 'Royal Prism Court'],
+  [17, 'lotus-honey', 'Royal Prism Court'],
+  [19, 'frost-berry', 'Royal Prism Court'],
+  [21, 'sky-caramel', 'Starlight Sanctum'],
+  [23, 'frost-berry', 'Starlight Sanctum'],
+  [24, 'sky-caramel', 'Starlight Sanctum'],
+  [28, 'frost-berry', 'Starlight Sanctum'],
+  [31, 'lotus-honey', 'Lotus Tea & Glaze Gardens'],
+  [41, 'frost-berry', 'Rock Candy & Crystal Peaks'],
+  [51, 'sky-caramel', 'Truffle & Cupcake Foundry'],
+  [61, 'lotus-honey', 'Velvet Cupcake Sanctum'],
+  [71, 'frost-berry', 'Starlight Bakery Labyrinth'],
+  [81, 'sky-caramel', 'Prismatic Confectionery Spire'],
+  [91, 'frost-berry', 'Grand Royal Sugar Crest'],
 ];
 
-function isCellPortalEligible(layout: string[], r: number, c: number): boolean {
-  const ch = layout[r]?.[c] ?? ' ';
-  if (ch === ' ') return false;
-  const parsed = parseObstacleChar(ch);
-  return !SOLID_FROST_OBSTACLES.some((o) => parsed[o] > 0);
-}
+const PORTAL_HUES = ['#38f2ff', '#ff66cc', '#ffe03b', '#a67cff'];
 
-/**
- * Enriches Levels 31–100 with Sugar5-style architectural touches while preserving every
- * level's unique silhouette, exact objective counts, and dragon drop columns:
- *  - Symmetrical cross-board Warp Portals on 2 showcase stages per chapter (id % 10 === 3 or 8)
- *  - Tactical pre-placed specials (*, P, |, F) on open '.' tiles for explosive Sugar5 openings
- *  - Translucent Crystal Ice glass accents or Galaxy Glaze underlays on select showpieces
- */
-function applySugar5CampaignPolish(
-  spec: HandcraftedLevelSpec,
-  isBoss: boolean,
-  isHard: boolean,
-): {
+/** An obstacle or `drop` asks for every one on the board. */
+type Goal = ObstacleType | 'drop' | { combo: number } | { special: number } | { color: CandyColor; target: number };
+
+interface BoardSpec {
+  id: number;
+  name: string;
+  colors: 4 | 5;
+  goals: Goal[];
+  /** What a beginner level teaches. */
+  lesson?: string;
   layout: string[];
-  underlayLayout?: string[];
-  glassLayout?: string[];
-  portals?: LevelPortal[];
-} {
-  if (spec.id <= 30 || spec.portals || spec.underlayLayout || spec.glassLayout) {
-    return {
-      layout: spec.layout,
-      underlayLayout: spec.underlayLayout,
-      glassLayout: spec.glassLayout,
-      portals: spec.portals,
-    };
-  }
-
-  const rows = spec.layout.length;
-  const cols = spec.layout[0]?.length ?? 8;
-  const grid = spec.layout.map((row) => row.split(''));
-
-  // 1. Strategic symmetrical Sugar5 pre-placed specials on open '.' cells
-  const stampSpecialPair = (r: number, c: number, ch: string): boolean => {
-    const mirrorC = cols - 1 - c;
-    if (grid[r]?.[c] === '.' && grid[r]?.[mirrorC] === '.') {
-      grid[r][c] = ch;
-      grid[r][mirrorC] = ch;
-      return true;
-    }
-    return false;
-  };
-
-  const midR = Math.floor(rows / 2);
-  const midC = Math.floor(cols / 2);
-  if (isBoss) {
-    // Boss finale: iconic twin center throne specials (* + P) or twin Striped-V pillars
-    if (cols % 2 === 0 && grid[midR - 1]?.[midC - 1] === '.' && grid[midR - 1]?.[midC] === '.') {
-      grid[midR - 1][midC - 1] = '*';
-      grid[midR - 1][midC] = 'P';
-    } else if (!stampSpecialPair(0, 1, 'V')) {
-      stampSpecialPair(1, 1, 'V');
-    }
-  } else if (isHard) {
-    if (!stampSpecialPair(1, 2, 'P')) {
-      stampSpecialPair(0, 1, 'V');
-    }
-  } else if (spec.id % 4 === 1) {
-    // Striped-V opening lanes
-    if (!stampSpecialPair(0, 1, 'V')) stampSpecialPair(1, 2, 'V');
-  } else if (spec.id % 4 === 2) {
-    // Swedish Fish duo
-    if (!stampSpecialPair(0, 2, 'F')) stampSpecialPair(1, 1, 'F');
-  } else if (spec.id % 4 === 3) {
-    // Center Color Bomb or Wrapped pair
-    if (cols % 2 === 1 && grid[midR]?.[midC] === '.') {
-      grid[midR][midC] = '*';
-    } else if (!stampSpecialPair(midR - 1, midC - 1, 'P')) {
-      stampSpecialPair(1, 1, 'F');
-    }
-  }
-
-  const nextLayout = grid.map((r) => r.join(''));
-
-  // 2. Symmetrical cross-board Warp Portals on 2 showcase stages per chapter (Lv 33, 38, 43, 48, ..., 98)
-  let portals: LevelPortal[] | undefined;
-  const mod10 = spec.id % 10;
-  if (mod10 === 3 || mod10 === 8) {
-    const palette = CHAPTER_PORTAL_PALETTES[Math.floor(spec.id / 10) % CHAPTER_PORTAL_PALETTES.length];
-    const candidatePairs: Array<[number, number, number, number]> = [
-      [2, 1, rows - 4, cols - 2],
-      [2, 2, rows - 4, cols - 3],
-      [1, 1, rows - 3, cols - 2],
-      [3, 1, rows - 3, cols - 2],
-    ];
-    for (const [rA, cA, rB, cB] of candidatePairs) {
-      if (
-        rA < rB &&
-        cA !== cB &&
-        isCellPortalEligible(nextLayout, rA, cA) &&
-        isCellPortalEligible(nextLayout, rA, cB) &&
-        isCellPortalEligible(nextLayout, rB, cA) &&
-        isCellPortalEligible(nextLayout, rB, cB)
-      ) {
-        portals = [
-          { from: { row: rA, col: cA }, to: { row: rB, col: cB }, hue: palette[0] },
-          { from: { row: rA, col: cB }, to: { row: rB, col: cA }, hue: palette[1] },
-        ];
-        break;
-      }
-    }
-  }
-
-  // 3. Subtle 3-layer Sugar5 translucent Crystal Ice glass accents on select stages
-  let glassLayout: string[] | undefined;
-  if (mod10 === 4 || mod10 === 7 || mod10 === 9) {
-    const gGrid = Array.from({ length: rows }, () => Array(cols).fill('.'));
-    let placed = 0;
-    for (const r of [midR - 1, midR]) {
-      for (const c of [1, cols - 2]) {
-        if (nextLayout[r]?.[c] === '.') {
-          gGrid[r][c] = 'I';
-          placed++;
-        }
-      }
-    }
-    if (placed >= 2) {
-      glassLayout = gGrid.map((r) => r.join(''));
-    }
-  }
-
-  return { layout: nextLayout, glassLayout, portals };
+  /** Jam, soda or glaze beneath what `layout` shows. */
+  underlay?: string[];
+  /** Ice over what `layout` shows. */
+  glass?: string[];
+  /** Pairs of [row, column]: in, out. */
+  portals?: Array<[[number, number], [number, number]]>;
+  presetColors?: string[];
+  openingMove?: { from: GridPos; to: GridPos; tip: string };
 }
 
-function buildCampaignLevel(spec: HandcraftedLevelSpec): LevelDraft {
-  const rows = spec.layout.length;
-  const cols = spec.layout[0]?.length ?? 8;
-
-  const isBoss = spec.difficulty === 'boss' || spec.id % 10 === 0;
-  const isHard = !isBoss && (spec.difficulty === 'hard' || spec.id % 5 === 0);
-  const difficulty: LevelDifficulty = spec.difficulty ?? (isBoss ? 'boss' : isHard ? 'hard' : 'normal');
-  const bonusCoins = spec.bonusCoins ?? (isBoss ? 120 : isHard ? 50 : 0);
-
-  const polished = applySugar5CampaignPolish(spec, isBoss, isHard);
-  const { drops, obstacles } = countLayoutElements(
-    polished.layout,
-    polished.underlayLayout,
-    polished.glassLayout,
-  );
-
-  const objectives: LevelObjective[] = spec.objectives.map((o) => {
-    if (o.type === 'drop') {
-      const t = Math.min(MAX_OBJ_TARGET, Math.max(1, o.target ?? drops));
-      return { id: 'drop', kind: { type: 'drop' }, target: t, label: 'Gummi Dragons' };
+function countOnBoard({ layout, underlay, glass }: BoardSpec, what: ObstacleType | 'drop'): number {
+  let count = 0;
+  layout.forEach((row, r) => [...row].forEach((char, c) => {
+    if (char === ' ') return;
+    if (what === 'drop') {
+      if (char === 'D' || char === 'L') count++;
+      return;
     }
-    if (o.type === 'obstacle') {
-      const avail = obstacles[o.obstacle];
-      const t = Math.min(MAX_OBJ_TARGET, Math.max(1, Math.min(avail, o.target ?? avail)));
-      const kind: LevelObjective['kind'] =
-        o.obstacle === 'ice'
-          ? { type: 'ice' }
-          : { type: 'obstacle', obstacle: o.obstacle };
-      return { id: o.obstacle, kind, target: t, label: OBSTACLE_LABELS[o.obstacle] };
-    }
-    if (o.type === 'combo') {
-      return {
-        id: 'combo',
-        kind: { type: 'combo' },
-        target: Math.min(MAX_OBJ_TARGET, Math.max(1, o.target)),
-        label: 'Special Combos',
-      };
-    }
-    if (o.type === 'special') {
-      return {
-        id: 'special-any',
-        kind: { type: 'special', special: 'any' },
-        target: Math.min(MAX_OBJ_TARGET, Math.max(1, o.target)),
-        label: 'Forge Specials',
-      };
-    }
-    return {
-      id: o.color,
-      kind: { type: 'candy', color: o.color },
-      target: Math.min(MAX_OBJ_TARGET, Math.max(1, o.target)),
-      label: COLOR_LABELS[o.color],
-    };
-  });
+    const base = parseObstacleChar(char);
+    const layers = SOLID_FROST_OBSTACLES.some((solid) => base[solid] > 0)
+      ? [base]
+      : [base, parseObstacleChar(underlay?.[r][c] ?? '.'), parseObstacleChar(glass?.[r][c] ?? '.')];
+    if (layers.some((layer) => layer[what] > 0)) count++;
+  }));
+  return count;
+}
 
-  const hasDropObjective = objectives.some((o) => o.kind.type === 'drop');
+function toObjective(spec: BoardSpec, goal: Goal): LevelObjective {
+  if (typeof goal === 'object') {
+    if ('combo' in goal) return { id: 'combo', kind: { type: 'combo' }, target: goal.combo, label: 'Special Combos' };
+    if ('special' in goal) return { id: 'special-any', kind: { type: 'special', special: 'any' }, target: goal.special, label: 'Forge Specials' };
+    return { id: goal.color, kind: { type: 'candy', color: goal.color }, target: goal.target, label: COLOR_LABELS[goal.color] };
+  }
+  const target = Math.min(MAX_OBJ_TARGET, countOnBoard(spec, goal));
+  if (goal === 'drop') return { id: 'drop', kind: { type: 'drop' }, target, label: 'Gummi Dragons' };
+  return {
+    id: goal,
+    kind: goal === 'ice' ? { type: 'ice' } : { type: 'obstacle', obstacle: goal },
+    target,
+    label: OBSTACLE_LABELS[goal],
+  };
+}
 
-  const requiresPurple = spec.objectives.some(
-    (o) => o.type === 'candy' && o.color === 'purple',
-  );
-  const useFourColors = !FIVE_COLOR_LEVELS.has(spec.id) && !isBoss && !requiresPurple && (spec.id % 3 === 1 || spec.id % 10 === 2);
-
+function buildLevel(spec: BoardSpec): LevelDraft {
+  const cols = spec.layout[0].length;
+  const isBeginner = spec.id <= LAST_BEGINNER_LEVEL;
+  const isBoss = spec.id % 10 === 0 && spec.id >= LAST_BEGINNER_LEVEL;
+  const isHard = spec.id % 10 === 5 && !isBeginner;
+  const difficulty: LevelDifficulty = isBoss ? 'boss' : isHard ? 'hard' : 'normal';
+  const [, world, worldTitle] = [...PLACES].reverse().find(([from]) => spec.id >= from)!;
+  const objectives = spec.goals.map((goal) => toObjective(spec, goal));
+  const { underlay, glass, portals, presetColors, openingMove } = spec;
   return {
     id: spec.id,
     name: spec.name,
-    world: spec.world,
-    worldTitle: spec.worldTitle,
+    world,
+    worldTitle,
     difficulty,
-    bonusCoins,
-    rows,
+    bonusCoins: isBoss ? 120 : isHard ? 50 : 0,
+    ...(isBeginner ? { isBeginnerLevel: true, tutorialLessonTitle: spec.lesson } : {}),
+    rows: spec.layout.length,
     cols,
-    moves: spec.moves,
-    colors: spec.colors ?? (useFourColors ? FOUR_COLORS : FIVE_COLORS),
-    layout: polished.layout,
-    ...(polished.underlayLayout ? { underlayLayout: polished.underlayLayout } : {}),
-    ...(polished.glassLayout ? { glassLayout: polished.glassLayout } : {}),
-    ...(polished.portals ? { portals: polished.portals } : {}),
-    exitCols: hasDropObjective ? Array.from({ length: cols }, (_, c) => c) : undefined,
+    // The measured number comes from moveBudgets.ts.
+    moves: 20,
+    colors: spec.colors === 4 ? FOUR_COLORS : FIVE_COLORS,
+    layout: spec.layout,
+    ...(underlay ? { underlayLayout: underlay } : {}),
+    ...(glass ? { glassLayout: glass } : {}),
+    ...(portals ? {
+      portals: portals.map(([from, to], i) => ({
+        from: { row: from[0], col: from[1] }, to: { row: to[0], col: to[1] }, hue: PORTAL_HUES[i % PORTAL_HUES.length],
+      })),
+    } : {}),
+    ...(presetColors ? { presetColors } : {}),
+    ...(openingMove ? { openingMove } : {}),
+    ...(spec.goals.includes('drop') ? { exitCols: Array.from({ length: cols }, (_, c) => c) } : {}),
     objectives,
   };
 }
 
-const HANDCRAFTED_SPECS_21_TO_100: HandcraftedLevelSpec[] = [
-  // =========================================================================
-  // CHAPTER 5 · Starlight Sanctum (Levels 21–30) — Sugar5 Flagship Masterpieces
-  // =========================================================================
+const BOARDS: BoardSpec[] = [
+  // ---- Chapter 2 · Crystal Portals: frosting, jam and bubblegum, one new thing at a time ----
   {
-    // Sugar5 Emerald Butterfly (9×7)
-    id: 21,
-    name: 'Emerald Butterfly',
-    world: 'sky-caramel',
-    worldTitle: 'Starlight Sanctum',
-    moves: 26,
-    colors: FIVE_COLORS,
+    id: 7, name: 'Rose Glass Fountain', colors: 4, goals: ['icing', 'ice'],
+    lesson: 'Swirl Frosting around a Rose Glass Fountain',
     layout: [
-      'VF   FV',
-      '.G. .G.',
-      'I2.P.2I',
-      ' II*II ',
-      '.2.P.2.',
-      '.G.I.G.',
-      '... ...',
-      '..   ..',
-      '..   ..',
+      '. ... .',
+      ' ..... ',
+      '.II.II.',
+      '.......',
+      '.1...1.',
+      ' 11.11 ',
+      '..121..',
+      '.......',
+      ' ..... ',
     ],
-    underlayLayout: [
+    presetColors: [
       '.......',
-      '..J.J..',
-      '..J.J..',
-      '.......',
-      '..J.J..',
-      '..J.J..',
+      '..YGR..',
+      'BGGRGB.',
+      '...B...',
       '.......',
       '.......',
-      '.......',
-    ],
-    glassLayout: [
-      '.......',
-      '.......',
-      '.......',
-      ' .I.I. ',
-      '.......',
-      '..I.I..',
       '.......',
       '.......',
       '.......',
     ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'jam', target: 8 },
-      { type: 'obstacle', obstacle: 'ice', target: 9 },
-      { type: 'candy', color: 'yellow', target: 28 },
-    ],
+    openingMove: {
+      from: { row: 1, col: 3 }, to: { row: 2, col: 3 },
+      tip: 'Line up four greens through the ice.',
+    },
   },
   {
-    // Sugar5 Toffee Acorn Terraces (10×8)
-    id: 22,
-    name: 'Toffee Acorn Terraces',
-    world: 'sky-caramel',
-    worldTitle: 'Starlight Sanctum',
-    moves: 27,
-    colors: FIVE_COLORS,
+    id: 8, name: 'Honey Hourglass', colors: 4, goals: ['jam', 'icing'],
+    lesson: 'Berry Jam in an Hourglass',
     layout: [
-      ' .F..F. ',
-      ' .T..T. ',
-      '.V2..2V.',
-      '.T.gg.T.',
-      ' .gTTg. ',
-      '..2TT2..',
-      '.g.PP.g.',
-      '........',
-      ' ...... ',
-      ' ...... ',
+      '.......',
+      ' ..... ',
+      '.J...J.',
+      '.JJ.JJ.',
+      ' .JJJ. ',
+      ' 1.J.1 ',
+      ' .JJJ. ',
+      '.JJ.JJ.',
+      '.1...1.',
     ],
-    underlayLayout: [
-      '........',
-      '........',
-      '..gggg..',
-      '..gggg..',
-      '........',
-      '..gggg..',
-      '........',
-      '........',
-      '........',
-      '........',
+    presetColors: [
+      '.......',
+      '.GB.RY.',
+      'YBRG...',
+      'RBB....',
+      '.G.....',
+      '.......',
+      '.......',
+      '.......',
+      '.......',
     ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'truffle', target: 8 },
-      { type: 'obstacle', obstacle: 'glaze', target: 10 },
-      { type: 'candy', color: 'yellow', target: 28 },
-    ],
+    openingMove: {
+      from: { row: 1, col: 2 }, to: { row: 2, col: 2 },
+      tip: 'Make a blue square on the jam to create a fish.',
+    },
   },
   {
-    // Sugar5 Frostbite Glass Cathedral (10×8) — Warp Portals + 3 Gummi Dragons!
-    id: 23,
-    name: 'Frostbite Glass Cathedral',
-    world: 'frost-berry',
-    worldTitle: 'Starlight Sanctum',
-    moves: 28,
-    colors: FOUR_COLORS,
+    id: 9, name: 'Starlight Portals', colors: 5, goals: ['bubblegum', 'jam', 'icing'],
+    lesson: 'Warp Portals, Bubblegum & a 5th Color',
     layout: [
-      '  .VV.  ',
-      ' .DXXD. ',
-      '.D.XX.K.',
-      '.K.P*.K.',
-      ' ggXXgg ',
-      '.2.gg.2.',
-      '.KgXXgK.',
-      ' gggggg ',
+      '.......',
+      '.GG.GG.',
+      '.J. .J.',
+      '       ',
+      '.J.1.J.',
+      '.G.1.G.',
+      '.JJ.JJ.',
+      ' ..... ',
+      '  ...  ',
+    ],
+    portals: [[[2, 1], [4, 5]], [[2, 5], [4, 1]]],
+    presetColors: [
+      '.......',
+      '.......',
+      '.......',
+      '.......',
+      '.......',
+      '..G.Y..',
+      'GPPRPPB',
+      '..BPG..',
+      '.......',
+    ],
+    openingMove: {
+      from: { row: 7, col: 3 }, to: { row: 6, col: 3 },
+      tip: 'Line up five purples to make a color bomb and pull candies through the warp portals.',
+    },
+  },
+  {
+    id: 10, name: 'Waffle Castle', colors: 5, goals: ['drop', 'icing', 'ice'],
+    lesson: 'Drop Gummi Dragons through the Castle',
+    layout: [
+      '.  ..  .',
+      '.. .. ..',
+      '.D.DD.D.',
       '........',
+      '.1....1.',
+      '.1.II.1.',
+      '.1....1.',
+      '.1.II.1.',
+      '.2....2.',
+      ' ...... ',
+    ],
+    presetColors: [
+      '........',
+      '........',
+      '........',
+      '..BRG...',
+      '..GRB...',
+      '..RYRG..',
+      '...RB...',
+      '...B....',
+      '........',
+      '........',
+    ],
+    openingMove: {
+      from: { row: 6, col: 3 }, to: { row: 5, col: 3 },
+      tip: 'Make a red T under the dragons to crack the crystal ice.',
+    },
+  },
+  // ---- Chapter 3 · Prism Vaults: locks, nougat, chocolate and soda ----
+  {
+    id: 11, name: 'Licorice Padlock', colors: 5, goals: ['cage', 'ice'],
+    lesson: 'Open the Licorice Locks',
+    layout: [
+      '  ....  ',
       ' ..  .. ',
+      ' ..  .. ',
+      '........',
+      '.KK..KK.',
+      '.K.II.K.',
+      '.K.II.K.',
+      '.KK..KK.',
+      '........',
+      ' ...... ',
     ],
-    underlayLayout: [
+    presetColors: [
       '........',
       '........',
       '........',
-      '..gggg..',
+      'YGBRG...',
+      'GRRYB...',
+      'BYGB....',
+      '........',
+      '........',
+      '........',
+      '........',
+    ],
+    openingMove: {
+      from: { row: 3, col: 3 }, to: { row: 4, col: 3 },
+      tip: 'Bring the red down beside the two caged reds to open both locks.',
+    },
+  },
+  {
+    id: 12, name: 'Cherry Nougat Canyon', colors: 5, goals: ['nougat', 'jam'],
+    lesson: 'Hammer a Crack into Berry Nougat',
+    layout: [
+      '........',
+      '........',
+      ' ...... ',
+      ' ..NN.. ',
+      ' .NNNN. ',
+      ' ..NN.. ',
+      '  ....  ',
+      ' .JJJJ. ',
+      '.JJJJJJ.',
+      '........',
+    ],
+    presetColors: [
+      '........',
+      '..GRBY..',
+      '.GRYRB..',
+      '..B..G..',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+    ],
+    openingMove: {
+      from: { row: 1, col: 3 }, to: { row: 2, col: 3 },
+      tip: 'Line up three reds above the nougat to crack two pieces at once.',
+    },
+  },
+  {
+    id: 13, name: 'Cocoa Cloudburst', colors: 5, goals: ['chocolate', 'jam'],
+    lesson: 'Melt the Chocolate before it Spreads',
+    layout: [
+      '  ....  ',
+      ' ...... ',
+      '........',
+      '..CCCC..',
+      '..CCCC..',
+      '........',
+      '........',
+      'JJ JJ JJ',
+      'JJ JJ JJ',
+      ' .    . ',
+    ],
+    presetColors: [
+      '........',
+      '........',
+      '...B....',
+      '..RGP...',
+      '..YGB...',
+      '..BRGY..',
+      '..PGY...',
+      '...GP...',
+      '...Y....',
+      '........',
+    ],
+    openingMove: {
+      from: { row: 5, col: 4 }, to: { row: 5, col: 3 },
+      tip: 'Line up five greens through the chocolate for a color bomb.',
+    },
+  },
+  {
+    id: 14, name: 'Prism Starlight Mill', colors: 5, goals: ['ice'],
+    lesson: '2-Layer Crystal Ice on the Mill',
+    layout: [
+      ' .    . ',
+      ' ..  .. ',
+      '........',
+      '.XX..XX.',
+      '...XX...',
+      '...XX...',
+      '.XX..XX.',
+      '........',
+      ' ...... ',
+      '  ....  ',
+    ],
+    presetColors: [
+      '........',
+      '..Y.....',
+      '.BPG.Y..',
+      '.BPG.Y..',
+      'BPRPPG..',
+      '.YGYB...',
+      '........',
+      '........',
+      '........',
+      '........',
+    ],
+    openingMove: {
+      from: { row: 4, col: 1 }, to: { row: 4, col: 2 },
+      tip: 'Make a purple L to crack the ice and earn a wrapped candy.',
+    },
+  },
+  {
+    id: 15, name: 'Fizzy Soda Bottle', colors: 5, goals: ['soda', 'nougat'],
+    lesson: 'Fizzy Soda Splashes its Neighbors',
+    layout: [
+      '   ..   ',
+      '  ....  ',
+      '  ....  ',
+      ' ...... ',
+      '.NSSSSN.',
+      '.NSSSSN.',
+      '.NSSSSN.',
+      '.NSSSSN.',
+      '.NNNNNN.',
+      ' ...... ',
+    ],
+    presetColors: [
+      '........',
+      '........',
+      '..YRGY..',
+      '.RGYBGR.',
+      '..BBYB..',
+      '..RGRY..',
+      '........',
+      '........',
+      '........',
+      '........',
+    ],
+    openingMove: {
+      from: { row: 3, col: 4 }, to: { row: 4, col: 4 },
+      tip: 'Drop the blue into the soda: four in a row, and the fizz cracks the nougat.',
+    },
+  },
+  // ---- Chapter 4 · Royal Prism Court: peppermints, cupcakes and glaze ----
+  {
+    id: 16, name: 'Peppermint Acorn', colors: 5, goals: ['peppermint', 'jam'],
+    lesson: 'Peppermints that leave Striped Candies',
+    layout: [
+      '   ..   ',
+      ' ...... ',
+      '.Y.YY.Y.',
+      '........',
+      '.JJJJJJ.',
+      '.JJJJJJ.',
+      '.JJJJJJ.',
+      ' .JJJJ. ',
+      '  ....  ',
+      '   ..   ',
+    ],
+  },
+  {
+    id: 17, name: 'Swirl Colosseum', colors: 5, goals: ['cupcake', 'icing', 'ice'],
+    lesson: 'Royal Cupcakes & Double Layers',
+    layout: [
+      '  ....  ',
+      ' ...... ',
+      '.k....k.',
+      '2......2',
+      '2..XX..2',
+      '2..XX..2',
+      '2......2',
+      '.k....k.',
+      ' ...... ',
+      '  ....  ',
+    ],
+  },
+  {
+    id: 18, name: 'Dragon Ledges', colors: 5, goals: ['drop', 'icing'],
+    lesson: 'Free the Caged Dragons',
+    layout: [
+      '.. . ..',
+      '.L...L.',
+      '...L...',
+      '.......',
+      '.22.22.',
+      '.......',
+      '..222..',
+      '.......',
+      ' ..... ',
+    ],
+  },
+  {
+    id: 19, name: 'Twin Eclipse', colors: 4, goals: ['glaze'],
+    lesson: 'Galaxy Glaze charges Fever',
+    layout: [
+      '  ....  ',
       ' .gggg. ',
       '..gggg..',
-      '........',
-      '........',
-      '........',
-      '........',
+      ' ...... ',
+      '        ',
+      ' ...... ',
+      '..gggg..',
+      '..gggg..',
+      ' .gggg. ',
+      '  ....  ',
     ],
-    portals: [
-      { from: { row: 3, col: 1 }, to: { row: 6, col: 6 }, hue: '#5ceeff' },
-      { from: { row: 3, col: 6 }, to: { row: 6, col: 1 }, hue: '#c46bff' },
-    ],
-    objectives: [
-      { type: 'drop', target: 3 },
-      { type: 'obstacle', obstacle: 'ice', target: 8 },
-      { type: 'obstacle', obstacle: 'glaze', target: 18 },
-    ],
+    portals: [[[3, 1], [5, 6]], [[3, 6], [5, 1]]],
   },
   {
-    // Sugar5 Ruby Cherry Volcano (10×8)
-    id: 24,
-    name: 'Ruby Cherry Volcano',
-    world: 'sky-caramel',
-    worldTitle: 'Starlight Sanctum',
-    moves: 28,
-    colors: FIVE_COLORS,
+    id: 20, name: 'Royal Prism Palace', colors: 5, goals: ['drop', 'icing', 'ice'],
+    lesson: 'Boss · Graduation at the Prism Palace',
     layout: [
-      ' .V..V. ',
-      '..J..J..',
-      '.J .. J.',
-      '.G.XX.G.',
-      '.c.P..c.',
-      '.G.XX.G.',
-      '..c..c..',
+      ' .    . ',
+      '.. .. ..',
+      '.L.DD.L.',
+      '........',
+      '.2.XX.2.',
+      '.2.XX.2.',
+      '.2....2.',
+      '..kYYk..',
       '........',
       ' ...... ',
-      ' ..  .. ',
     ],
-    underlayLayout: [
+  },
+  // ---- Chapter 5 · Starlight Sanctum: meringues under a sky of glaze ----
+  {
+    id: 21, name: 'Emerald Butterfly', colors: 4, goals: ['meringue', 'glaze'],
+    layout: [
+      '..    ..',
       '........',
+      '.gg..gg.',
+      '.gg..gg.',
+      ' ..EE.. ',
+      ' ..EE.. ',
+      '.gg..gg.',
+      '.gg..gg.',
       '........',
-      '........',
-      '..JJJJ..',
-      '..JJJJ..',
-      '..JJJJ..',
-      '........',
-      '........',
-      '........',
-      '........',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'ice', target: 4 },
-      { type: 'obstacle', obstacle: 'crystal', target: 4 },
-      { type: 'candy', color: 'red', target: 26 },
+      '..    ..',
     ],
   },
   {
-    // Sugar5 Celestial Loom (10×8, Hard Milestone) — 4 Gummi Dragons!
-    id: 25,
-    name: 'Hard · Celestial Loom',
-    world: 'sky-caramel',
-    worldTitle: 'Starlight Sanctum',
-    difficulty: 'hard',
-    moves: 28,
-    colors: FOUR_COLORS,
+    id: 22, name: 'Crescent Moon', colors: 5, goals: ['glaze', 'meringue'],
     layout: [
-      '.D.DD.D.',
-      ' .V..V. ',
-      '.K.22.K.',
-      '.2 gg 2.',
-      '.K.gg.K.',
-      '.2 gg 2.',
-      '.K.22.K.',
-      'gggggggg',
+      '   .....',
+      ' ..E... ',
+      '......  ',
+      '.gggg   ',
+      '.ggg    ',
+      '.ggg    ',
+      '.gggg   ',
+      '......  ',
+      ' ..E... ',
+      '   .....',
+    ],
+  },
+  {
+    id: 23, name: 'Frostbite Glass Cathedral', colors: 5, goals: ['drop', 'ice'],
+    layout: [
+      '   ..   ',
+      '  ....  ',
+      ' D.DD.D ',
       ' ...... ',
-      '........',
-    ],
-    underlayLayout: [
-      '........',
-      '........',
-      '..gggg..',
-      '........',
-      '..gggg..',
-      '........',
-      '..gggg..',
+      '.XX..XX.',
+      '.XX..XX.',
+      '.XX..XX.',
       '........',
       '........',
       '........',
-    ],
-    objectives: [
-      { type: 'drop', target: 4 },
-      { type: 'obstacle', obstacle: 'glaze', target: 18 },
-      { type: 'special', target: 6 },
     ],
   },
   {
-    // Sugar5 Emerald Sky Citadel (10×8) — Warp Portals!
-    id: 26,
-    name: 'Emerald Sky Citadel',
-    world: 'sky-caramel',
-    worldTitle: 'Starlight Sanctum',
-    moves: 28,
-    colors: FIVE_COLORS,
+    id: 24, name: 'Ruby Star', colors: 5, goals: ['glaze', 'meringue'],
     layout: [
-      'V..  ..V',
-      '.c.JJ.c.',
-      '..EXXE..',
-      ' G*PIG. ',
-      ' cXXXXc ',
-      '..E..E..',
-      '.G.JJ.G.',
-      '........',
-      '........',
+      '   ..   ',
+      '   ..   ',
+      '  ....  ',
+      '.gggggg.',
+      '.gEggEg.',
+      ' gggggg ',
+      ' gg..gg ',
+      ' ...... ',
       '...  ...',
-    ],
-    underlayLayout: [
-      '........',
-      '..JJJJ..',
-      '..JJJJ..',
-      ' .JJJJ. ',
-      '........',
-      '........',
-      '..JJJJ..',
-      '........',
-      '........',
-      '........',
-    ],
-    portals: [
-      { from: { row: 2, col: 1 }, to: { row: 7, col: 6 }, hue: '#38f2ff' },
-      { from: { row: 2, col: 6 }, to: { row: 7, col: 1 }, hue: '#ff85d8' },
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'ice', target: 7 },
-      { type: 'obstacle', obstacle: 'jam', target: 14 },
-      { type: 'special', target: 8 },
+      '..    ..',
     ],
   },
   {
-    // Sugar5 Golden Amber Treasury (10×8)
-    id: 27,
-    name: 'Golden Amber Treasury',
-    world: 'sky-caramel',
-    worldTitle: 'Starlight Sanctum',
-    moves: 29,
-    colors: FIVE_COLORS,
+    id: 25, name: 'Hard · Celestial Loom', colors: 5, goals: ['glaze', 'meringue', { special: 6 }],
     layout: [
-      '.V....V.',
-      '.K.gg.K.',
-      'T  II  T',
-      '..g*Pg..',
-      '.K.TT.K.',
-      '.  II  .',
-      '.c.kk.c.',
       '........',
       '........',
-      ' ...... ',
-    ],
-    underlayLayout: [
-      '........',
-      '..gggg..',
-      '........',
-      '..gggg..',
-      '..gggg..',
+      '. .gg. .',
+      '. .gg. .',
+      '.E.gg.E.',
+      '.E.gg.E.',
+      '. .gg. .',
+      '. .gg. .',
       '........',
       '........',
-      '........',
-      '........',
-      '........',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'ice', target: 4 },
-      { type: 'obstacle', obstacle: 'glaze', target: 8 },
-      { type: 'candy', color: 'green', target: 26 },
     ],
   },
   {
-    // Sugar5 Glacial Portal Nexus (10×8) — Warp Portals!
-    id: 28,
-    name: 'Glacial Portal Nexus',
-    world: 'frost-berry',
-    worldTitle: 'Starlight Sanctum',
-    moves: 29,
-    colors: FIVE_COLORS,
+    id: 26, name: 'Emerald Sky Citadel', colors: 5, goals: ['drop', 'meringue', 'ice'],
     layout: [
-      'V..  ..V',
-      '.X.SS.X.',
-      '..YSSY..',
-      '. cGPc .',
+      '.. .. ..',
       '..XXXX..',
-      '.Y.SS.Y.',
-      '. X..X .',
-      '.SXYYXS.',
+      '.D....D.',
+      '.E....E.',
       '........',
-      '...  ...',
-    ],
-    portals: [
-      { from: { row: 2, col: 1 }, to: { row: 7, col: 6 }, hue: '#48f7ff' },
-      { from: { row: 2, col: 6 }, to: { row: 7, col: 1 }, hue: '#ffe03b' },
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'soda', target: 10 },
-      { type: 'obstacle', obstacle: 'ice', target: 10 },
-      { type: 'candy', color: 'yellow', target: 24 },
+      '..    ..',
+      '..    ..',
+      '........',
+      '.XX..XX.',
+      '........',
     ],
   },
   {
-    // Sugar5 Shadow Confection (10×8) — 4 Gummi Dragons + Twin Color Bombs!
-    id: 29,
-    name: 'Shadow Confection',
-    world: 'frost-berry',
-    worldTitle: 'Starlight Sanctum',
-    moves: 30,
-    colors: FIVE_COLORS,
+    id: 27, name: 'Golden Amber Treasury', colors: 5, goals: ['icing', 'glaze'],
     layout: [
-      ' .D..D. ',
-      'CD.**.DC',
-      'CCKGGKCC',
-      '.K.cc.K.',
-      'KG.P..GK',
-      '.C.EE.C.',
-      '..K..K..',
+      '  ....  ',
+      ' ...... ',
+      '........',
+      '.222222.',
+      '.1gggg1.',
+      '.1gggg1.',
+      '.111111.',
+      '........',
       '........',
       ' ...... ',
-      ' ..  .. ',
-    ],
-    objectives: [
-      { type: 'drop', target: 4 },
-      { type: 'obstacle', obstacle: 'chocolate', target: 8 },
-      { type: 'obstacle', obstacle: 'cage', target: 8 },
     ],
   },
   {
-    // Sugar5 Boss · Starlight Prism Finale (10×8) — Twin Color Bombs * * + 4 Dragons!
-    id: 30,
-    name: 'Boss · Starlight Prism Finale',
-    world: 'frost-berry',
-    worldTitle: 'Starlight Sanctum',
-    difficulty: 'boss',
-    moves: 34,
-    colors: FIVE_COLORS,
+    id: 28, name: 'Glacial Portal Nexus', colors: 4, goals: ['ice', 'glaze'],
     layout: [
-      'D  DD  D',
-      'cX2..2Xc',
-      '.T.KE.T.',
-      'K.c**c.K',
-      '.g2..2g.',
-      '1X.KK.X1',
-      '...cc...',
+      '...  ...',
+      '.XX  XX.',
+      '.XX  XX.',
+      '...  ...',
+      '        ',
+      '  ....  ',
+      ' .gggg. ',
+      ' .gggg. ',
+      ' .gggg. ',
+      '  ....  ',
+    ],
+    portals: [[[3, 1], [5, 4]], [[3, 6], [5, 3]]],
+  },
+  {
+    id: 29, name: 'Shooting Star', colors: 5, goals: ['glaze', 'meringue'],
+    layout: [
+      '..      ',
+      '....    ',
+      '.gg..   ',
+      '.ggg..  ',
+      ' .ggg...',
+      '  .gEEg.',
+      '  ..EEg.',
+      '   .ggg.',
+      '    ....',
+      '     ...',
+    ],
+  },
+  {
+    id: 30, name: 'Boss · Starlight Prism Finale', colors: 5, goals: ['ice', 'meringue', { combo: 3 }],
+    layout: [
+      '.  ..  .',
+      '.  ..  .',
+      '.gg..gg.',
+      '.gg..gg.',
+      '.EE..EE.',
+      '........',
+      '.gggggg.',
+      '.gggggg.',
+      '........',
+      ' ...... ',
+    ],
+    underlay: [
       '........',
       '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+    ],
+    glass: [
+      '........',
+      '........',
+      '.XX..XX.',
+      '.XX..XX.',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+    ],
+  },
+  // ---- Chapter 6 · Lotus Tea & Glaze Gardens: jam, bubblegum and peppermints ----
+  {
+    id: 31, name: 'Lotus Pond', colors: 4, goals: ['jam'],
+    layout: [
+      '   ..   ',
+      ' . .. . ',
+      '........',
+      '.JJ..JJ.',
+      'JJJJJJJJ',
+      'JJJJJJJJ',
+      '.JJJJJJ.',
+      ' .JJJJ. ',
+      '  ....  ',
+      '   ..   ',
+    ],
+  },
+  {
+    id: 32, name: 'Cherry Blossom Tree', colors: 5, goals: ['bubblegum', { color: 'red', target: 30 }],
+    layout: [
+      '  ....  ',
+      ' G.GG.G ',
+      'G.G..G.G',
+      '.G.GG.G.',
+      'G.G..G.G',
+      '  ....  ',
+      '  ....  ',
+      '  ....  ',
+      ' ...... ',
+      '........',
+    ],
+  },
+  {
+    id: 33, name: 'Peppermint Lanterns', colors: 5, goals: ['peppermint', 'jam'],
+    layout: [
+      ' ..  .. ',
+      '........',
+      'Y..YY..Y',
+      '.JJ..JJ.',
+      '.JJ..JJ.',
+      '.JJ..JJ.',
+      '2..22..2',
+      '........',
+      ' ..  .. ',
+      ' ..  .. ',
+    ],
+  },
+  {
+    id: 34, name: 'Koi Pond', colors: 5, goals: ['soda', 'icing', 'peppermint'],
+    layout: [
+      '   ..   ',
+      '  ....  ',
+      ' .Y..Y. ',
+      '.SSSSSS.',
+      '.SSSSSS.',
+      ' SSSSSS ',
+      ' 2SSSS2 ',
+      '  ....  ',
+      ' ...... ',
       '.. .. ..',
     ],
-    underlayLayout: [
-      '........',
-      '..gggg..',
-      'gggggggg',
-      '..gggg..',
-      'gggggggg',
-      '..gggg..',
-      '........',
-      '........',
-      '........',
-      '........',
-    ],
-    glassLayout: [
-      '........',
-      '........',
-      '..I..I..',
-      '........',
-      '.I....I.',
-      '........',
-      '........',
-      '........',
-      '........',
-      '........',
-    ],
-    objectives: [
-      { type: 'drop', target: 4 },
-      { type: 'obstacle', obstacle: 'ice', target: 8 },
-      { type: 'combo', target: 2 },
-    ],
   },
-  // =========================================================================
-  // CHAPTER 6 · Lotus Tea Gardens (Levels 31–40) — Lotus Honey Terrace
-  // =========================================================================
   {
-    // Twin-Tower U-Castle (10×8)
-    id: 31,
-    name: "Galaxy Glaze Lotus Pool",
-    world: 'lotus-honey',
-    worldTitle: "Lotus Tea & Glaze Gardens",
-    moves: 26,
+    id: 35, name: 'Hard · Golden Jam Gate', colors: 5, goals: ['jam', 'peppermint'],
     layout: [
-      '..    ..',
-      'J.    .J',
-      'J.    .J',
-      'J......J',
-      'J.g..g.J',
-      'J..YY..J',
-      'J.g..g.J',
-      'Jg.JJ.gJ',
-      'gg.YY.gg',
-      ' ...... ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'jam' },
-      { type: 'obstacle', obstacle: 'glaze' },
-      { type: 'obstacle', obstacle: 'peppermint' },
+      '.YY..YY.',
+      'JJJJJJJJ',
+      '.JJ  JJ.',
+      '.JJ  JJ.',
+      'JJJJJJJJ',
+      '.J.  .J.',
+      '.J.  .J.',
+      '.J.  .J.',
+      '...  ...',
+      '........',
     ],
   },
   {
-    // Hourglass Goblet Pyramid (10×8)
-    id: 32,
-    name: "Grand Confectionery Pagoda",
-    world: 'lotus-honey',
-    worldTitle: "Lotus Tea & Glaze Gardens",
-    moves: 32,
+    id: 36, name: 'Stepping Stones', colors: 5, goals: ['jam', 'bubblegum'],
     layout: [
-      ' c....c ',
-      'c......c',
-      ' c.gg.c ',
-      '  .kk.  ',
-      '  k..k  ',
-      ' .cccc. ',
-      ' g.kk.g ',
-      'cc.gg.cc',
-      'k.c..c.k',
-      ' .kkkk. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'cupcake' },
-      { type: 'obstacle', obstacle: 'crystal', target: 13 },
-      { type: 'obstacle', obstacle: 'glaze' },
+      '........',
+      '.J JJ J.',
+      '.J JJ J.',
+      '........',
+      '........',
+      '.J JJ J.',
+      '.J JJ J.',
+      '........',
+      '.GG..GG.',
+      '........',
     ],
   },
   {
-    // Stepped Alcove Fortress (10×8)
-    id: 33,
-    name: "Lantern Peppermint Courtyard",
-    world: 'lotus-honey',
-    worldTitle: "Lotus Tea & Glaze Gardens",
-    moves: 26,
+    id: 37, name: 'Lotus Teapot', colors: 5, goals: ['jam', 'bubblegum'],
     layout: [
-      ' ...... ',
-      '.G....G.',
-      '. .gg. .',
-      'G.Y..Y.G',
-      ' .YggY. ',
-      'g.YggY.g',
-      'G.Y..Y.G',
-      '. .GG. .',
-      '.G....G.',
+      '   ..   ',
+      '  .22.  ',
+      ' .JJJ.. ',
+      '.. JJJ..',
+      '. .JJJ..',
+      '. .JJJ. ',
+      '.. JJJ. ',
       ' .GGGG. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'peppermint' },
-      { type: 'obstacle', obstacle: 'bubblegum' },
-      { type: 'obstacle', obstacle: 'glaze' },
-    ],
-  },
-  {
-    // Agile 9x7 Twin-Wing Keep (9×7)
-    id: 34,
-    name: "Koi Pond Soda Bridges",
-    world: 'lotus-honey',
-    worldTitle: "Lotus Tea & Glaze Gardens",
-    moves: 26,
-    layout: [
-      '..   ..',
-      ' .DDD. ',
-      'S.....S',
-      'S.J.J.S',
-      ' .S1S. ',
-      'S.J.J.S',
-      '1.....1',
-      '.JJ.JJ.',
-      '  ...  ',
-    ],
-    objectives: [
-      { type: 'drop' },
-      { type: 'obstacle', obstacle: 'soda' },
-      { type: 'obstacle', obstacle: 'jam' },
-    ],
-  },
-  {
-    // Octagon Core Arena (10×8)
-    id: 35,
-    name: "Hard · Golden Jam Gate",
-    world: 'lotus-honey',
-    worldTitle: "Lotus Tea & Glaze Gardens",
-    difficulty: 'hard',
-    moves: 27,
-    layout: [
-      '  ....  ',
-      ' .T..T. ',
-      'TJJ11JJT',
-      '..J..J..',
-      '.T.JJ.T.',
-      '.1.JJ.1.',
-      '..J..J..',
-      'T..11..T',
-      ' .T..T. ',
+      ' ...... ',
       '  ....  ',
     ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'jam' },
-      { type: 'obstacle', obstacle: 'truffle' },
-      { type: 'special', target: 6 },
+    underlay: [
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      ' .JJJJ. ',
+      '........',
+      '........',
     ],
   },
   {
-    // Battlement Pillar Keep (10×8)
-    id: 36,
-    name: "Berry Jam Nougat Steps",
-    world: 'lotus-honey',
-    worldTitle: "Lotus Tea & Glaze Gardens",
-    moves: 26,
-    layout: [
-      '. .... .',
-      '.T....T.',
-      ' .N..N. ',
-      'J.T..T.J',
-      'J.N..N.J',
-      'J.T..T.J',
-      'J.N..N.J',
-      'T.J..J.T',
-      'TT.NN.TT',
-      ' ...... ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'jam' },
-      { type: 'obstacle', obstacle: 'truffle' },
-      { type: 'obstacle', obstacle: 'nougat' },
-    ],
-  },
-  {
-    // Agile 9x7 Chalice Keep (9×7)
-    id: 37,
-    name: "Truffle & Ice Crown",
-    world: 'lotus-honey',
-    worldTitle: "Lotus Tea & Glaze Gardens",
-    moves: 26,
-    layout: [
-      ' ..... ',
-      'T.....T',
-      '.TJXJT.',
-      ' .J.J. ',
-      'T.JXJ.T',
-      ' .J.J. ',
-      '.T.X.T.',
-      'T.TTT.T',
-      ' ..... ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'jam' },
-      { type: 'obstacle', obstacle: 'truffle' },
-      { type: 'obstacle', obstacle: 'ice' },
-    ],
-  },
-  {
-    // Stepped Alcove Fortress (10×8)
-    id: 38,
-    name: "Starlight Galaxy Sanctuary",
-    world: 'lotus-honey',
-    worldTitle: "Lotus Tea & Glaze Gardens",
-    moves: 30,
-    layout: [
-      ' ...... ',
-      'KcK..KcK',
-      '. .KK. .',
-      'cggggggc',
-      'c.gKKg.c',
-      ' .gKKg. ',
-      'c.g..g.c',
-      '. .cc. .',
-      '.c....c.',
-      ' .cccc. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'glaze' },
-      { type: 'obstacle', obstacle: 'crystal', target: 12 },
-      { type: 'obstacle', obstacle: 'cage' },
-    ],
-  },
-  {
-    // Twin-Tower U-Castle (10×8)
-    id: 39,
-    name: "Bubblegum Waterfalls",
-    world: 'lotus-honey',
-    worldTitle: "Lotus Tea & Glaze Gardens",
-    moves: 33,
+    id: 38, name: 'Water Lily Steps', colors: 5, goals: ['drop', 'jam', 'bubblegum'],
     layout: [
       'D.    .D',
-      'GG    GG',
-      'G      G',
-      'GGGD.GGG',
-      'GGk..kGG',
-      'G..11..G',
-      'G.k..k.G',
-      'Gk.GG.kG',
-      'kk.11.kk',
+      '.D    D.',
+      '...  ...',
+      '.G....G.',
+      '.GG..GG.',
+      '.JJGGJJ.',
+      '.JJJJJJ.',
+      '.JJJJJJ.',
       '........',
-    ],
-    objectives: [
-      { type: 'drop' },
-      { type: 'obstacle', obstacle: 'bubblegum', target: 20 },
-      { type: 'obstacle', obstacle: 'cupcake' },
+      '........',
     ],
   },
   {
-    // Stepped Dragon Bastion (10×8)
-    id: 40,
-    name: "Boss · Lotus Glaze Sovereign",
-    world: 'lotus-honey',
-    worldTitle: "Lotus Tea & Glaze Gardens",
-    difficulty: 'boss',
-    moves: 31,
+    id: 39, name: 'Bubblegum Waterfalls', colors: 5, goals: ['bubblegum', 'icing', 'jam'],
     layout: [
-      '  DDDD  ',
-      ' J....J ',
-      'Jg.11.gJ',
-      'J......J',
-      ' .g..g. ',
-      ' .g11g. ',
-      '1.J..J.1',
-      ' .g..g. ',
-      'JJ.11.JJ',
-      ' .JJJJ. ',
-    ],
-    objectives: [
-      { type: 'drop' },
-      { type: 'obstacle', obstacle: 'glaze' },
-      { type: 'combo', target: 2 },
+      '........',
+      'G..GG..G',
+      'G .GG. G',
+      'G .GG. G',
+      'G..GG..G',
+      '........',
+      '.22..22.',
+      '........',
+      '.JJJJJJ.',
+      ' JJJJJJ ',
     ],
   },
-  // =========================================================================
-  // CHAPTER 7 · Rock Candy & Crystal Peaks (Levels 41–50) — Frostberry Peaks
-  // =========================================================================
   {
-    // Battlement Pillar Keep (10×8)
-    id: 41,
-    name: "Amethyst Spire Pass",
-    world: 'frost-berry',
-    worldTitle: "Rock Candy & Crystal Peaks",
-    moves: 26,
+    id: 40, name: 'Boss · Lotus Glaze Sovereign', colors: 5, goals: ['glaze', 'jam', 'peppermint'],
     layout: [
-      '. .... .',
-      '.I....I.',
+      ' . .. . ',
       '........',
-      'c.I..I.c',
-      'c.1..1.c',
-      'c.I..I.c',
-      'c.1..1.c',
-      'I.c..c.I',
-      'II.11.II',
+      'Y.gggg.Y',
+      '.gggggg.',
+      '.gggggg.',
+      'Y.gggg.Y',
+      '.JJJJJJ.',
+      '.KJKKJK.',
+      ' JJJJJJ ',
       '  ....  ',
     ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'crystal' },
-      { type: 'obstacle', obstacle: 'ice' },
-      { type: 'candy', color: 'blue', target: 24 },
+    underlay: [
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '.J.JJ.J.',
+      '........',
+      '........',
+    ],
+  },
+  // ---- Chapter 7 · Rock Candy & Crystal Peaks: shattering crystals, ice and snow ----
+  {
+    id: 41, name: 'Amethyst Spire', colors: 4, goals: ['crystal'],
+    layout: [
+      '   ..   ',
+      '   ..   ',
+      '  ....  ',
+      '  c..c  ',
+      ' ...... ',
+      ' .c..c. ',
+      '........',
+      '.c.cc.c.',
+      '........',
+      '........',
     ],
   },
   {
-    // Hourglass Goblet Pyramid (10×8)
-    id: 42,
-    name: "Peppermint Avalanche",
-    world: 'frost-berry',
-    worldTitle: "Rock Candy & Crystal Peaks",
-    moves: 26,
+    id: 42, name: 'Twin Snowy Peaks', colors: 4, goals: ['ice', 'crystal'],
     layout: [
-      'SS....SS',
-      'S.N..N.S',
-      ' S.NN.S ',
-      '  .YY.  ',
-      '  Y..Y  ',
-      ' .SSSS. ',
-      ' N.YY.N ',
-      'SS.NN.SS',
-      ' .S..S. ',
-      ' .YYYY. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'peppermint' },
-      { type: 'obstacle', obstacle: 'soda' },
-      { type: 'obstacle', obstacle: 'nougat' },
+      ' X    X ',
+      ' XX  XX ',
+      '.XX  XX.',
+      '........',
+      '........',
+      '.c.cc.c.',
+      '........',
+      '........',
+      '.XX..XX.',
+      '........',
     ],
   },
   {
-    // Hourglass Goblet Pyramid (10×8)
-    id: 43,
-    name: "Crystal Bubblegum Gorge",
-    world: 'frost-berry',
-    worldTitle: "Rock Candy & Crystal Peaks",
-    moves: 27,
+    id: 43, name: 'Crystal Cave', colors: 5, goals: ['crystal', 'ice'],
     layout: [
-      'XI....IX',
-      'I......I',
-      ' I.NN.I ',
-      '  .GG.  ',
-      '  G..G  ',
+      '  ....  ',
       ' .XXXX. ',
-      ' N.GG.N ',
-      'XI.NN.IX',
-      'G.I..I.G',
-      '  GGGG  ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'bubblegum' },
-      { type: 'obstacle', obstacle: 'ice' },
-      { type: 'obstacle', obstacle: 'nougat' },
+      '........',
+      '.c.cc.c.',
+      '........',
+      '...  ...',
+      '.X.  .X.',
+      '.X.  .X.',
+      '.X.  .X.',
+      '...  ...',
     ],
   },
   {
-    // Twin-Tower U-Castle (10×8)
-    id: 44,
-    name: "Frozen Meringue Twin Peaks",
-    world: 'frost-berry',
-    worldTitle: "Rock Candy & Crystal Peaks",
-    moves: 28,
+    id: 44, name: 'Icicle Dragon Chutes', colors: 4, goals: ['drop', 'ice'],
     layout: [
-      '..    ..',
-      'E.    .E',
-      'E.    .E',
-      'E..KK..E',
-      'E.I..I.E',
-      'E..KK..E',
-      'E.I..I.E',
-      'EI.EE.IE',
-      ' I.KK.I ',
-      ' ...... ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'meringue', target: 12 },
-      { type: 'obstacle', obstacle: 'ice' },
-      { type: 'obstacle', obstacle: 'cage' },
+      '........',
+      '.D.DD.D.',
+      '........',
+      '.X.XX.X.',
+      '.X.XX.X.',
+      '.X.XX.X.',
+      '........',
+      '........',
+      ' . .. . ',
+      ' . .. . ',
     ],
   },
   {
-    // Stepped Alcove Fortress (10×8)
-    id: 45,
-    name: "Hard · Crystal Rock Vault",
-    world: 'frost-berry',
-    worldTitle: "Rock Candy & Crystal Peaks",
-    difficulty: 'hard',
-    moves: 32,
+    id: 45, name: 'Hard · Crystal Rock Vault', colors: 5, goals: ['crystal', 'ice'],
     layout: [
       ' ...... ',
       '........',
-      '. .11. .',
-      ' .c..c. ',
-      'N.c11c.N',
-      '1.c11c.1',
-      ' .c..c. ',
-      '. .NN. .',
-      '.N....N.',
-      ' .N..N. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'crystal' },
-      { type: 'obstacle', obstacle: 'nougat', target: 8 },
-      { type: 'special', target: 5 },
+      '........',
+      '.cccccc.',
+      '.2XXXX2.',
+      '.2XXXX2.',
+      '.222222.',
+      '........',
+      ' ...... ',
+      ' ...... ',
     ],
   },
   {
-    // Twin-Tower U-Castle (10×8)
-    id: 46,
-    name: "Icicle Dragon Chutes",
-    world: 'frost-berry',
-    worldTitle: "Rock Candy & Crystal Peaks",
-    moves: 27,
+    id: 46, name: 'Meringue Igloo', colors: 4, goals: ['ice', 'meringue'],
     layout: [
-      'D.    .D',
-      'I.    .I',
-      'I.    .I',
-      'I..D...I',
-      'I.Y..Y.I',
-      'I..11..I',
-      'I.Y..Y.I',
-      'IY.II.YI',
-      'YY.11.YY',
-      '. .... .',
-    ],
-    objectives: [
-      { type: 'drop' },
-      { type: 'obstacle', obstacle: 'ice' },
-      { type: 'obstacle', obstacle: 'peppermint' },
+      '   ..   ',
+      '  ....  ',
+      ' ...... ',
+      '.XXXXXX.',
+      '.XXXXXX.',
+      '.XX..XX.',
+      '.E.  .E.',
+      '.E.  .E.',
+      '...  ...',
+      '........',
     ],
   },
   {
-    // Stepped Dragon Bastion (10×8)
-    id: 47,
-    name: "Aurora Galaxy Terrace",
-    world: 'frost-berry',
-    worldTitle: "Rock Candy & Crystal Peaks",
-    moves: 28,
+    id: 47, name: 'Aurora Ribbon', colors: 5, goals: ['glaze', 'crystal'],
+    layout: [
+      'gg......',
+      'ggg.  ..',
+      '.ggg  ..',
+      '..gggg..',
+      '...gggg.',
+      '.  .ggg.',
+      '.  ..ggg',
+      '......gg',
+      '.cc.cc..',
+      '........',
+    ],
+  },
+  {
+    id: 48, name: 'Frosting Avalanche', colors: 5, goals: ['icing', 'ice'],
+    layout: [
+      '....    ',
+      '.33.    ',
+      '.333..  ',
+      '..333.  ',
+      '...333..',
+      '....33..',
+      '........',
+      '.II..II.',
+      '.II..II.',
+      '........',
+    ],
+  },
+  {
+    id: 49, name: 'Blizzard Snow Globe', colors: 5, goals: ['crystal', 'ice', 'icing'],
     layout: [
       '  ....  ',
-      ' c....c ',
-      'cg.SS.gc',
-      'c......c',
-      ' .g..g. ',
-      'c.gSSg.c',
-      'S.c..c.S',
-      ' .g..g. ',
-      ' c.SS.c ',
-      ' .cccc. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'glaze' },
-      { type: 'obstacle', obstacle: 'crystal', target: 13 },
-      { type: 'obstacle', obstacle: 'soda' },
-    ],
-  },
-  {
-    // Twin-Bridge Sanctuary (10×8)
-    id: 48,
-    name: "Frosting & Truffle Ridge",
-    world: 'frost-berry',
-    worldTitle: "Rock Candy & Crystal Peaks",
-    moves: 27,
-    layout: [
       ' ...... ',
-      '1......1',
-      '.1.NN.1.',
-      '..T  T..',
-      '.1.TT.1.',
-      '.N.TT.N.',
-      '..1  1..',
-      '.1.NN.1.',
-      '1......1',
-      ' ..11.. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'truffle' },
-      { type: 'obstacle', obstacle: 'icing' },
-      { type: 'obstacle', obstacle: 'nougat' },
-    ],
-  },
-  {
-    // Hourglass Goblet Pyramid (10×8)
-    id: 49,
-    name: "Blizzard Soda Crucible",
-    world: 'frost-berry',
-    worldTitle: "Rock Candy & Crystal Peaks",
-    moves: 28,
-    layout: [
-      ' I....I ',
-      'I......I',
-      ' I.EE.I ',
-      '  .SS.  ',
-      '  S..S  ',
-      ' .IIII. ',
-      ' E.SS.E ',
-      'II.EE.II',
-      'S.I..I.S',
-      '  SSSS  ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'soda' },
-      { type: 'obstacle', obstacle: 'ice' },
-      { type: 'obstacle', obstacle: 'meringue' },
-    ],
-  },
-  {
-    // Battlement Pillar Keep (10×8)
-    id: 50,
-    name: "Boss · Crystal Peak Sovereign",
-    world: 'frost-berry',
-    worldTitle: "Rock Candy & Crystal Peaks",
-    difficulty: 'boss',
-    moves: 31,
-    layout: [
-      '. .DD. .',
-      ' J....J ',
-      '........',
-      'c.J..J.c',
-      'c.1..1.c',
-      'c.J..J.c',
-      'c.1..1.c',
-      'J.c..c.J',
-      'JJ.11.JJ',
+      '.I.cc.I.',
+      'I..cc..I',
+      'I..cc..I',
+      '.I....I.',
       ' ...... ',
-    ],
-    objectives: [
-      { type: 'drop' },
-      { type: 'obstacle', obstacle: 'crystal' },
-      { type: 'combo', target: 2 },
-    ],
-  },
-  // =========================================================================
-  // CHAPTER 8 · Truffle & Cupcake Foundry (Levels 51–60) — Sky Caramel Kingdom
-  // =========================================================================
-  {
-    // Hourglass Goblet Pyramid (10×8)
-    id: 51,
-    name: "Molten Glaze Furnace",
-    world: 'sky-caramel',
-    worldTitle: "Truffle & Cupcake Foundry",
-    moves: 32,
-    layout: [
-      'kk....kk',
-      ' ...... ',
-      ' k.TT.k ',
-      '  .gg.  ',
-      '  g..g  ',
-      ' .kkkk. ',
-      ' T.gg.T ',
-      'kk.TT.kk',
-      ' .k..k. ',
-      ' .gggg. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'glaze' },
-      { type: 'obstacle', obstacle: 'cupcake', target: 12 },
-      { type: 'obstacle', obstacle: 'truffle' },
-    ],
-  },
-  {
-    // Hourglass Goblet Pyramid (10×8)
-    id: 52,
-    name: "Cupcake Star Kiln",
-    world: 'sky-caramel',
-    worldTitle: "Truffle & Cupcake Foundry",
-    moves: 27,
-    layout: [
-      'CC....CC',
-      'C......C',
-      ' C.XX.C ',
-      '  .kk.  ',
-      '  k..k  ',
-      ' .CCCC. ',
-      ' X.kk.X ',
-      ' C.XX.C ',
-      'k.C..C.k',
-      '  kkkk  ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'cupcake' },
-      { type: 'obstacle', obstacle: 'chocolate' },
-      { type: 'obstacle', obstacle: 'ice' },
-    ],
-  },
-  {
-    // Battlement Pillar Keep (10×8)
-    id: 53,
-    name: "Gold Truffle Anvil",
-    world: 'sky-caramel',
-    worldTitle: "Truffle & Cupcake Foundry",
-    moves: 27,
-    layout: [
-      '. .... .',
-      '.g....g.',
-      '........',
-      'N.g..g.N',
-      'N.T..T.N',
-      'N.g..g.N',
-      'N.T..T.N',
-      'g.N..N.g',
-      ' g.TT.g ',
-      ' ...... ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'nougat' },
-      { type: 'obstacle', obstacle: 'glaze' },
-      { type: 'obstacle', obstacle: 'truffle' },
-    ],
-  },
-  {
-    // Stepped Dragon Bastion (10×8)
-    id: 54,
-    name: "Gold Truffle Smelter",
-    world: 'sky-caramel',
-    worldTitle: "Truffle & Cupcake Foundry",
-    moves: 27,
-    layout: [
       '  ....  ',
-      ' gCCCCg ',
-      ' TCCCCT ',
-      'g......g',
-      ' .T..T. ',
-      'g.TCCT.g',
-      'C.g..g.C',
-      ' .T..T. ',
-      ' g.CC.g ',
-      ' .gggg. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'truffle' },
-      { type: 'obstacle', obstacle: 'glaze' },
-      { type: 'obstacle', obstacle: 'chocolate' },
+      ' 222222 ',
+      ' ...... ',
     ],
   },
   {
-    // Battlement Pillar Keep (10×8)
-    id: 55,
-    name: "Hard · Velvet Nougat Forge",
-    world: 'sky-caramel',
-    worldTitle: "Truffle & Cupcake Foundry",
-    difficulty: 'hard',
-    moves: 28,
+    id: 50, name: 'Boss · Crystal Peak Sovereign', colors: 5, goals: ['drop', 'crystal', 'ice'],
     layout: [
-      '. .... .',
+      '   ..   ',
+      '  D..D  ',
+      ' D....D ',
+      '..cccc..',
+      '.XX..XX.',
+      '.XX..XX.',
+      'c..cc..c',
+      '........',
+      '.XX..XX.',
+      '........',
+    ],
+  },
+  // ---- Chapter 8 · Truffle & Cupcake Foundry: nougat walls, gold truffles and chocolate ----
+  {
+    id: 51, name: 'Gold Truffle Anvil', colors: 5, goals: ['truffle'],
+    layout: [
+      '........',
+      '.TT..TT.',
+      '........',
+      ' ...... ',
+      '  ....  ',
+      '  ....  ',
+      ' ...... ',
+      '.TT..TT.',
+      '........',
+      '........',
+    ],
+  },
+  {
+    id: 52, name: 'Molten Chocolate Furnace', colors: 5, goals: ['chocolate', 'nougat', 'truffle'],
+    layout: [
+      '. .  . .',
+      '........',
+      '........',
+      '.NNNNNN.',
+      '.NCCCCN.',
+      '.NCCCCN.',
+      '.NNNNNN.',
+      '........',
+      ' .T..T. ',
+      ' ...... ',
+    ],
+  },
+  {
+    id: 53, name: 'Nougat Slide', colors: 5, goals: ['nougat', 'drop'],
+    layout: [
+      ' ...... ',
+      '..D..D..',
+      '........',
+      'NNNNNN..',
+      '........',
+      '..NNNNNN',
+      '........',
+      'NNNNNN..',
+      '........',
+      ' ...... ',
+    ],
+  },
+  {
+    id: 54, name: 'Hot Chocolate Mug', colors: 5, goals: ['chocolate', 'truffle'],
+    layout: [
+      ' . . .  ',
+      ' . . .  ',
+      '.T..T.  ',
+      '.CCCC...',
+      'CCCCCC .',
+      'CCCCCC .',
+      '...... .',
+      '........',
+      '......  ',
+      ' ....   ',
+    ],
+  },
+  {
+    id: 55, name: 'Hard · Velvet Nougat Forge', colors: 5, goals: ['nougat', 'truffle', { special: 5 }],
+    layout: [
+      ' ...... ',
+      'TT.NN.TT',
+      '...NN...',
+      '...NN...',
+      'NN.NN.NN',
+      '...NN...',
+      'TT.NN.TT',
+      '...NN...',
+      '........',
+      ' ..  .. ',
+    ],
+  },
+  {
+    id: 56, name: 'Forge Bellows', colors: 5, goals: ['chocolate', 'truffle', 'nougat'],
+    layout: [
+      '........',
+      ' .T..T. ',
+      'N......N',
+      ' ..CC.. ',
+      'N..CC..N',
+      ' ..CC.. ',
+      'N......N',
+      ' .T..T. ',
+      '........',
+      ' ...... ',
+    ],
+  },
+  {
+    id: 57, name: 'Truffle Dragon Crucible', colors: 5, goals: ['drop', 'truffle', 'nougat'],
+    layout: [
+      '.D    D.',
+      '..D  D..',
+      '........',
+      'T.T..T.T',
+      '.T.TT.T.',
+      '........',
+      '.NN..NN.',
+      '........',
+      ' ...... ',
+      ' ...... ',
+    ],
+  },
+  {
+    id: 58, name: 'Cocoa Dam', colors: 5, goals: ['nougat', 'chocolate'],
+    layout: [
+      ' ...... ',
+      '........',
+      '........',
+      '........',
+      'NNNNNNNN',
+      '........',
+      '.CC..CC.',
+      '........',
+      '........',
+      '.  ..  .',
+    ],
+  },
+  {
+    id: 59, name: 'Nougat Gearworks', colors: 5, goals: ['nougat', 'chocolate', 'truffle'],
+    layout: [
+      ' . .. . ',
       '.T....T.',
       '........',
-      'N.T..T.N',
-      'N.1..1.N',
-      'N.T..T.N',
-      'N.1..1.N',
-      ' .N..N. ',
-      'TT.11.TT',
-      ' ...... ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'nougat' },
-      { type: 'obstacle', obstacle: 'truffle' },
-      { type: 'special', target: 8 },
-    ],
-  },
-  {
-    // Agile 9x7 Twin-Wing Keep (9×7)
-    id: 56,
-    name: "Jam & Cupcake Bellows",
-    world: 'sky-caramel',
-    worldTitle: "Truffle & Cupcake Foundry",
-    moves: 29,
-    layout: [
-      '..   ..',
-      'k.....k',
-      ' ..... ',
-      'J.k.k.J',
-      ' .JXJ. ',
-      'J.k.k.J',
-      'X.....X',
-      '.kk.kk.',
-      '  ...  ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'jam' },
-      { type: 'obstacle', obstacle: 'cupcake' },
-      { type: 'obstacle', obstacle: 'ice' },
-    ],
-  },
-  {
-    // Hourglass Goblet Pyramid (10×8)
-    id: 57,
-    name: "Truffle Dragon Crucible",
-    world: 'sky-caramel',
-    worldTitle: "Truffle & Cupcake Foundry",
-    moves: 30,
-    layout: [
-      'TT.DD.TT',
-      'T......T',
-      '  .11.  ',
-      '  .gg.  ',
-      '  g..g  ',
-      ' .TTTT. ',
-      ' 1.gg.1 ',
-      '.T.11.T.',
-      'g.T..T.g',
-      '  gggg  ',
-    ],
-    objectives: [
-      { type: 'drop' },
-      { type: 'obstacle', obstacle: 'glaze' },
-      { type: 'obstacle', obstacle: 'truffle', target: 10 },
-    ],
-  },
-  {
-    // Twin-Bridge Sanctuary (10×8)
-    id: 58,
-    name: "Cocoa & Nougat Conveyor",
-    world: 'sky-caramel',
-    worldTitle: "Truffle & Cupcake Foundry",
-    moves: 27,
-    layout: [
-      ' ...... ',
-      ' ..CC.. ',
-      '.T.CC.T.',
-      '..N  N..',
-      '.T.NN.T.',
-      '.C.NN.C.',
-      '..T  T..',
-      '.T.CC.T.',
-      'T......T',
-      ' ..TT.. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'nougat' },
-      { type: 'obstacle', obstacle: 'truffle' },
-      { type: 'obstacle', obstacle: 'chocolate' },
-    ],
-  },
-  {
-    // Agile 9x7 Chalice Keep (9×7)
-    id: 59,
-    name: "Royal Cupcake Hearth",
-    world: 'sky-caramel',
-    worldTitle: "Truffle & Cupcake Foundry",
-    moves: 27,
-    layout: [
-      '  ...  ',
-      'J.....J',
-      '.J.N.J.',
-      ' .k.k. ',
-      'J.kNk.J',
-      ' .k.k. ',
-      '.J.N.J.',
-      'J.JJJ.J',
-      ' ..... ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'cupcake' },
-      { type: 'obstacle', obstacle: 'jam' },
-      { type: 'obstacle', obstacle: 'nougat' },
-    ],
-  },
-  {
-    // Stepped Alcove Fortress (10×8)
-    id: 60,
-    name: "Boss · Grand Truffle Foundry",
-    world: 'sky-caramel',
-    worldTitle: "Truffle & Cupcake Foundry",
-    difficulty: 'boss',
-    moves: 32,
-    layout: [
-      '  DDDD  ',
-      '.J....J.',
-      '. .11. .',
-      'J.T..T.J',
-      'J.T11T.J',
-      '1.T11T.1',
-      'J.T..T.J',
-      '. .JJ. .',
-      '.J....J.',
-      '  JJJJ  ',
-    ],
-    objectives: [
-      { type: 'drop' },
-      { type: 'obstacle', obstacle: 'truffle' },
-      { type: 'combo', target: 2 },
-    ],
-  },
-  // =========================================================================
-  // CHAPTER 9 · Velvet Conservatory (Levels 61–70) — Lotus Honey Terrace
-  // =========================================================================
-  {
-    // Twin-Bridge Sanctuary (10×8)
-    id: 61,
-    name: "Royal Cupcake Cloister",
-    world: 'lotus-honey',
-    worldTitle: "Velvet Cupcake Sanctum",
-    moves: 27,
-    layout: [
-      ' ...... ',
-      'S......S',
-      '.S.22.S.',
-      '..k  k..',
-      '.S.kk.S.',
-      '.2.kk.2.',
-      '..S  S..',
-      '.S.22.S.',
-      ' ...... ',
-      ' ..SS.. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'cupcake' },
-      { type: 'obstacle', obstacle: 'soda' },
-      { type: 'obstacle', obstacle: 'icing' },
-    ],
-  },
-  {
-    // Hourglass Goblet Pyramid (10×8)
-    id: 62,
-    name: "Mint Meringue Rosette",
-    world: 'lotus-honey',
-    worldTitle: "Velvet Cupcake Sanctum",
-    moves: 27,
-    layout: [
-      'gg....gg',
-      ' ...... ',
-      ' g.NN.g ',
-      '  .EE.  ',
-      '  E..E  ',
-      ' .gggg. ',
-      ' N.EE.N ',
-      ' g.NN.g ',
-      'E.g..g.E',
-      ' .EEEE. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'meringue' },
-      { type: 'obstacle', obstacle: 'glaze' },
-      { type: 'obstacle', obstacle: 'nougat' },
-    ],
-  },
-  {
-    // Stepped Alcove Fortress (10×8)
-    id: 63,
-    name: "Bubblegum Nougat Fountain",
-    world: 'lotus-honey',
-    worldTitle: "Velvet Cupcake Sanctum",
-    moves: 27,
-    layout: [
-      ' ...... ',
-      ' G....G ',
-      '. .JJ. .',
-      'G.N..N.G',
-      'G.NJJN.G',
-      'J.NJJN.J',
-      'G.N..N.G',
-      '. .GG. .',
-      ' G....G ',
-      ' .GGGG. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'nougat' },
-      { type: 'obstacle', obstacle: 'bubblegum' },
-      { type: 'obstacle', obstacle: 'jam' },
-    ],
-  },
-  {
-    // Stepped Dragon Bastion (10×8)
-    id: 64,
-    name: "Fizzy Soda Conservatory",
-    world: 'lotus-honey',
-    worldTitle: "Velvet Cupcake Sanctum",
-    moves: 27,
-    layout: [
-      '  ....  ',
-      ' kS..Sk ',
-      'kSS22SSk',
-      ' .2..2. ',
-      ' .S..S. ',
-      'k.S22S.k',
-      ' .k..k. ',
-      ' .S..S. ',
-      'kk.22.kk',
-      ' .kkkk. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'soda' },
-      { type: 'obstacle', obstacle: 'cupcake' },
-      { type: 'obstacle', obstacle: 'icing' },
-    ],
-  },
-  {
-    // Stepped Dragon Bastion (10×8)
-    id: 65,
-    name: "Hard · Emerald Cupcake Keep",
-    world: 'lotus-honey',
-    worldTitle: "Velvet Cupcake Sanctum",
-    difficulty: 'hard',
-    moves: 37,
-    layout: [
-      '  ....  ',
-      ' E....E ',
-      'Ek.11.kE',
-      'E......E',
-      ' .k..k. ',
-      ' .k11k. ',
-      '1.E..E.1',
-      ' .k..k. ',
-      'EE.11.EE',
-      '  EEEE  ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'cupcake' },
-      { type: 'obstacle', obstacle: 'meringue', target: 11 },
-      { type: 'special', target: 7 },
-    ],
-  },
-  {
-    // Agile 9x7 Twin-Wing Keep (9×7)
-    id: 66,
-    name: "Frosting & Bubblegum Bell",
-    world: 'lotus-honey',
-    worldTitle: "Velvet Cupcake Sanctum",
-    moves: 26,
-    layout: [
-      '..   ..',
-      '2.....2',
-      'g.....g',
-      'g.2G2.g',
-      ' .gGg. ',
-      ' .2.2. ',
-      'G.....G',
-      '.22.22.',
-      '  ...  ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'glaze' },
-      { type: 'obstacle', obstacle: 'icing' },
-      { type: 'obstacle', obstacle: 'bubblegum' },
-    ],
-  },
-  {
-    // Agile 9x7 Chalice Keep (9×7)
-    id: 67,
-    name: "Berry Nougat Greenhouse",
-    world: 'lotus-honey',
-    worldTitle: "Velvet Cupcake Sanctum",
-    moves: 27,
-    layout: [
-      ' ..... ',
-      'g.....g',
-      '.g.E.g.',
-      ' .N.N. ',
-      'g.NEN.g',
-      ' .N.N. ',
-      '.g.E.g.',
-      'g.ggg.g',
-      '  ...  ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'nougat' },
-      { type: 'obstacle', obstacle: 'glaze' },
-      { type: 'obstacle', obstacle: 'meringue' },
-    ],
-  },
-  {
-    // Stepped Dragon Bastion (10×8)
-    id: 68,
-    name: "Dragon Blossom Arcade",
-    world: 'lotus-honey',
-    worldTitle: "Velvet Cupcake Sanctum",
-    moves: 31,
-    layout: [
-      '  DDD.  ',
-      ' S....S ',
-      ' k.11.k ',
-      'S......S',
-      ' .k..k. ',
-      'S.k11k.S',
-      '1.S..S.1',
-      ' .k..k. ',
-      'SS.11.SS',
-      '  SSSS  ',
-    ],
-    objectives: [
-      { type: 'drop' },
-      { type: 'obstacle', obstacle: 'cupcake' },
-      { type: 'obstacle', obstacle: 'soda', target: 12 },
-    ],
-  },
-  {
-    // Stepped Alcove Fortress (10×8)
-    id: 69,
-    name: "Berry Jam Meringue Dome",
-    world: 'lotus-honey',
-    worldTitle: "Velvet Cupcake Sanctum",
-    moves: 29,
-    layout: [
-      '  ....  ',
-      '.EJJJJE.',
-      '. JNNJ .',
-      'E.J..J.E',
-      'E.JNNJ.E',
-      'N.JNNJ.N',
-      'E.J..J.E',
-      '. .EE. .',
-      '.E....E.',
-      ' .EEEE. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'jam' },
-      { type: 'obstacle', obstacle: 'meringue', target: 12 },
-      { type: 'obstacle', obstacle: 'nougat' },
-    ],
-  },
-  {
-    // Hourglass Goblet Pyramid (10×8)
-    id: 70,
-    name: "Boss · Velvet Sanctum Crown",
-    world: 'lotus-honey',
-    worldTitle: "Velvet Cupcake Sanctum",
-    difficulty: 'boss',
-    moves: 32,
-    layout: [
-      'JJ.DD.JJ',
-      'J......J',
-      ' J.11.J ',
-      '  .kk.  ',
-      '  k..k  ',
-      ' .JJJJ. ',
-      ' 1.kk.1 ',
-      ' J.11.J ',
-      'k.J..J.k',
-      ' .kkkk. ',
-    ],
-    objectives: [
-      { type: 'drop' },
-      { type: 'obstacle', obstacle: 'cupcake' },
-      { type: 'combo', target: 2 },
-    ],
-  },
-  // =========================================================================
-  // CHAPTER 10 · Obsidian Starway (Levels 71–80) — Frostberry Peaks
-  // =========================================================================
-  {
-    // Agile 9x7 Chalice Keep (9×7)
-    id: 71,
-    name: "Frosting & Truffle Maze",
-    world: 'frost-berry',
-    worldTitle: "Starlight Bakery Labyrinth",
-    moves: 27,
-    layout: [
-      ' ..... ',
-      ' 11g11 ',
-      '.TgggT.',
-      ' .1.1. ',
-      'T.1g1.T',
-      ' .1.1. ',
-      '.T.g.T.',
-      'T.TTT.T',
-      ' ..... ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'icing' },
-      { type: 'obstacle', obstacle: 'truffle' },
-      { type: 'obstacle', obstacle: 'glaze' },
-    ],
-  },
-  {
-    // Stepped Alcove Fortress (10×8)
-    id: 72,
-    name: "Peppermint Observatory",
-    world: 'frost-berry',
-    worldTitle: "Starlight Bakery Labyrinth",
-    moves: 27,
-    layout: [
-      ' ...... ',
-      '.K....K.',
-      '. .gg. .',
-      'K.Y..Y.K',
-      'K.YggY.K',
-      'g.YggY.g',
-      'K.Y..Y.K',
-      '. .KK. .',
-      '.K....K.',
-      '  KKKK  ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'peppermint' },
-      { type: 'obstacle', obstacle: 'cage' },
-      { type: 'obstacle', obstacle: 'glaze' },
-    ],
-  },
-  {
-    // Stepped Dragon Bastion (10×8)
-    id: 73,
-    name: "Caged Dragon Starway",
-    world: 'frost-berry',
-    worldTitle: "Starlight Bakery Labyrinth",
-    moves: 30,
-    layout: [
-      '  DDD.  ',
-      ' cK..Kc ',
-      ' K.11.K ',
-      'c..KK..c',
-      ' .K..K. ',
-      'c.K11K.c',
-      '1.c..c.1',
-      ' .K..K. ',
-      'cc.11.cc',
-      ' .cccc. ',
-    ],
-    objectives: [
-      { type: 'drop' },
-      { type: 'obstacle', obstacle: 'cage' },
-      { type: 'obstacle', obstacle: 'crystal' },
-    ],
-  },
-  {
-    // Twin-Bridge Sanctuary (10×8)
-    id: 74,
-    name: "Obsidian Nougat Corridor",
-    world: 'frost-berry',
-    worldTitle: "Starlight Bakery Labyrinth",
-    moves: 27,
-    layout: [
-      ' ...... ',
-      ' ...... ',
-      '.1.gg.1.',
-      '..N  N..',
-      '.1.NN.1.',
-      '.g.NN.g.',
-      '..1  1..',
-      '.1.gg.1.',
-      ' ...... ',
-      ' ..11.. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'nougat' },
-      { type: 'obstacle', obstacle: 'icing' },
-      { type: 'obstacle', obstacle: 'glaze' },
-    ],
-  },
-  {
-    // Battlement Pillar Keep (10×8)
-    id: 75,
-    name: "Hard · Midnight Lock Spire",
-    world: 'frost-berry',
-    worldTitle: "Starlight Bakery Labyrinth",
-    difficulty: 'hard',
-    moves: 31,
-    layout: [
-      '. .... .',
-      '.Y....Y.',
+      ' .NNNN. ',
+      '..NCCN..',
+      '..NCCN..',
+      ' .NNNN. ',
       '........',
-      'K.Y..Y.K',
-      ' .1..1. ',
-      ' .Y..Y. ',
-      'K.1..1.K',
-      'Y.K..K.Y',
-      'YY.11.YY',
+      '.T....T.',
+      ' . .. . ',
+    ],
+  },
+  {
+    id: 60, name: 'Boss · Grand Truffle Foundry', colors: 5, goals: ['drop', 'nougat', 'truffle'],
+    layout: [
+      '.  .  ..',
+      '.. ..D.D',
+      'D.......',
+      '.NNN.NN.',
+      '.N.N.NT.',
+      '.NNN.NN.',
+      '........',
+      '.TT..TT.',
+      '........',
+      '........',
+    ],
+  },
+  // ---- Chapter 9 · Velvet Cupcake Sanctum: cupcakes and soda ----
+  {
+    id: 61, name: 'Royal Cupcake', colors: 5, goals: ['cupcake', 'soda'],
+    layout: [
+      '   ..   ',
+      '  ....  ',
+      ' ...... ',
+      '........',
+      '.kk..kk.',
+      ' ...... ',
+      ' SS..SS ',
+      ' SS..SS ',
+      ' ...... ',
+      '  ....  ',
+    ],
+  },
+  {
+    id: 62, name: 'Fizzy Fountain', colors: 4, goals: ['soda', 'icing'],
+    layout: [
+      '   ..   ',
+      ' SSSSSS ',
+      '  S..S  ',
+      '  ....  ',
+      '.SSSSSS.',
+      '..SSSS..',
+      '  ....  ',
+      ' 22..22 ',
+      '........',
       ' ...... ',
     ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'cage' },
-      { type: 'obstacle', obstacle: 'peppermint' },
-      { type: 'special', target: 8 },
+  },
+  {
+    id: 63, name: 'Velvet Wedding Cake', colors: 5, goals: ['icing', 'cupcake'],
+    layout: [
+      '  ....  ',
+      '  k..k  ',
+      '  ....  ',
+      ' 2.22.2 ',
+      ' ...... ',
+      ' ...... ',
+      '2.2222.2',
+      '........',
+      '22.22.22',
+      '........',
     ],
   },
   {
-    // Battlement Pillar Keep (10×8)
-    id: 76,
-    name: "Twisted Lock Bakery",
-    world: 'frost-berry',
-    worldTitle: "Starlight Bakery Labyrinth",
-    moves: 28,
+    id: 64, name: 'Soda Conservatory', colors: 4, goals: ['soda', 'cupcake'],
     layout: [
-      '. .... .',
-      '.k.11.k.',
-      '..1..1..',
-      ' .k..k. ',
-      'T.1..1.T',
-      'T.k..k.T',
-      ' .1..1. ',
-      'k.T..T.k',
-      'kk.11.kk',
+      '  ....  ',
+      ' S....S ',
+      '........',
+      '. S  S .',
+      '.SS..SS.',
+      '. S  S .',
+      '.kk..kk.',
+      '. S  S .',
+      '........',
+      '........',
+    ],
+  },
+  {
+    id: 65, name: 'Hard · Emerald Cupcake Keep', colors: 5, goals: ['cupcake', 'soda', 'icing'],
+    layout: [
+      '. .  . .',
+      '........',
+      '.k.kk.k.',
+      '........',
+      '.kSSSSk.',
+      '.kSSSSk.',
+      '........',
+      '.k.kk.k.',
+      '.33..33.',
       ' ...... ',
     ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'truffle' },
-      { type: 'obstacle', obstacle: 'cupcake' },
-      { type: 'obstacle', obstacle: 'icing' },
-    ],
   },
   {
-    // Stepped Alcove Fortress (10×8)
-    id: 77,
-    name: "Nebula Truffle Vault",
-    world: 'frost-berry',
-    worldTitle: "Starlight Bakery Labyrinth",
-    moves: 28,
+    id: 66, name: 'Bubblegum Bell', colors: 5, goals: ['bubblegum', 'cupcake'],
     layout: [
+      '   ..   ',
+      '  ....  ',
       ' ...... ',
-      '.g....g.',
-      '. .CC. .',
-      ' .T..T. ',
-      'g.TCCT.g',
-      'C.TCCT.C',
-      'g.T..T.g',
-      '. .gg. .',
-      '.g....g.',
-      '  gggg  ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'truffle' },
-      { type: 'obstacle', obstacle: 'glaze' },
-      { type: 'obstacle', obstacle: 'chocolate' },
+      ' .G..G. ',
+      ' G.GG.G ',
+      ' .G..G. ',
+      ' G.GG.G ',
+      '........',
+      '.kk..kk.',
+      '   ..   ',
     ],
   },
   {
-    // Twin-Bridge Sanctuary (10×8)
-    id: 78,
-    name: "Peppermint & Soda Cloister",
-    world: 'frost-berry',
-    worldTitle: "Starlight Bakery Labyrinth",
-    moves: 28,
+    id: 67, name: 'Cupcake Garden', colors: 5, goals: ['cupcake', 'jam'],
     layout: [
-      ' ...... ',
-      'g..SS..g',
-      '.g.SS.g.',
-      '..Y  Y..',
-      ' g.YY.g ',
-      ' S.YY.S ',
-      '..g  g..',
-      '.g.SS.g.',
-      'g......g',
-      ' ..gg.. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'peppermint' },
-      { type: 'obstacle', obstacle: 'glaze' },
-      { type: 'obstacle', obstacle: 'soda' },
+      '........',
+      '.JJ  JJ.',
+      '.JJ  JJ.',
+      '........',
+      '.k.kk.k.',
+      '........',
+      '.JJ  JJ.',
+      '.JJ  JJ.',
+      '........',
+      '........',
     ],
   },
   {
-    // Stepped Dragon Bastion (10×8)
-    id: 79,
-    name: "Starlight Dragon Escort",
-    world: 'frost-berry',
-    worldTitle: "Starlight Bakery Labyrinth",
-    moves: 29,
+    id: 68, name: 'Dragon Blossom Arcade', colors: 4, goals: ['drop', 'icing', 'soda'],
     layout: [
-      '  DDD.  ',
-      ' T....T ',
-      ' gg11gg ',
-      ' ...... ',
-      ' .g..g. ',
-      'T.g11g.T',
-      '1.T..T.1',
-      ' .g..g. ',
-      'TT.11.TT',
-      ' .TTTT. ',
-    ],
-    objectives: [
-      { type: 'drop' },
-      { type: 'obstacle', obstacle: 'glaze' },
-      { type: 'obstacle', obstacle: 'truffle' },
+      '.D.DD.D.',
+      '........',
+      '.SS..SS.',
+      '........',
+      '22.22.22',
+      '........',
+      '.. .. ..',
+      '.. .. ..',
+      '.. .. ..',
+      '........',
     ],
   },
   {
-    // Hourglass Goblet Pyramid (10×8)
-    id: 80,
-    name: "Boss · Obsidian Star Citadel",
-    world: 'frost-berry',
-    worldTitle: "Starlight Bakery Labyrinth",
-    difficulty: 'boss',
-    moves: 32,
-    layout: [
-      'JJ.DD.JJ',
-      'J......J',
-      ' J.11.J ',
-      '  .cc.  ',
-      '  c..c  ',
-      ' .JJJJ. ',
-      ' 1.cc.1 ',
-      ' J.11.J ',
-      ' .J..J. ',
-      ' .cccc. ',
-    ],
-    objectives: [
-      { type: 'drop' },
-      { type: 'obstacle', obstacle: 'crystal' },
-      { type: 'combo', target: 3 },
-    ],
-  },
-  // =========================================================================
-  // CHAPTER 11 · Prismatic Confectionery (Levels 81–90) — Sky Caramel Kingdom
-  // =========================================================================
-  {
-    // Twin-Tower U-Castle (10×8)
-    id: 81,
-    name: "Glaze & Peppermint Hall",
-    world: 'sky-caramel',
-    worldTitle: "Prismatic Confectionery Spire",
-    moves: 29,
+    id: 69, name: 'Velvet Cushion', colors: 5, goals: ['jam', 'cupcake'],
     layout: [
       '..    ..',
-      'Y.    .Y',
-      'Y.    .Y',
-      'Y......Y',
-      'Y.gSSg.Y',
-      ' ..SS.. ',
-      'Y.g..g.Y',
-      'Yg.YY.gY',
-      'gg.SS.gg',
+      '........',
       ' ...... ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'peppermint', target: 11 },
-      { type: 'obstacle', obstacle: 'glaze' },
-      { type: 'obstacle', obstacle: 'soda' },
+      ' kJkkJk ',
+      ' JJJJJJ ',
+      ' JJJJJJ ',
+      ' kJkkJk ',
+      ' ...... ',
+      '........',
+      '..    ..',
     ],
   },
   {
-    // Hourglass Goblet Pyramid (10×8)
-    id: 82,
-    name: "Galaxy Prism Gallery",
-    world: 'sky-caramel',
-    worldTitle: "Prismatic Confectionery Spire",
-    moves: 28,
+    id: 70, name: 'Boss · Velvet Sanctum Crown', colors: 5, goals: ['cupcake', 'soda', 'icing'],
     layout: [
+      '.  ..  .',
+      '.  ..  .',
+      '.. .. ..',
+      '.k.kk.k.',
+      '........',
+      '.SSSSSS.',
+      '.SSSSSS.',
+      '.333333.',
+      '.222222.',
+      '........',
+    ],
+  },
+  // ---- Chapter 10 · Starlight Bakery Labyrinth: locks, mazes and caged dragons ----
+  {
+    id: 71, name: 'Licorice Lattice', colors: 5, goals: ['cage'],
+    layout: [
+      ' ...... ',
+      '........',
+      'K.K..K.K',
+      '.K.KK.K.',
+      '........',
+      '........',
+      'K.K..K.K',
+      '.K.KK.K.',
+      '........',
+      ' . .. . ',
+    ],
+  },
+  {
+    id: 72, name: 'Spiral Nougat Maze', colors: 5, goals: ['nougat'],
+    layout: [
+      ' ...... ',
+      '.NNNNNN.',
+      '.N....N.',
+      '.N.NN.N.',
+      '.N.N..N.',
+      '.N.N..N.',
+      '.N.NNNN.',
+      '........',
+      '........',
+      '........',
+    ],
+  },
+  {
+    id: 73, name: 'Caged Dragon Starway', colors: 5, goals: ['drop', 'peppermint'],
+    layout: [
+      ' L.LL.L ',
+      '........',
+      '.Y.YY.Y.',
+      '........',
+      '.. .. ..',
+      '.. .. ..',
+      '........',
+      '........',
+      '........',
+      ' ...... ',
+    ],
+  },
+  {
+    id: 74, name: 'Obsidian Corridor', colors: 5, goals: ['cage', 'nougat'],
+    layout: [
+      '........',
+      '........',
+      ' NN..NN ',
+      ' K....K ',
+      ' KK..KK ',
+      ' KK..KK ',
+      ' K....K ',
+      ' NN..NN ',
+      '........',
+      '........',
+    ],
+  },
+  {
+    id: 75, name: 'Hard · Midnight Lock Spire', colors: 5, goals: ['drop', 'cage', 'peppermint'],
+    layout: [
+      '   ..   ',
+      '  .LL.  ',
       '  ....  ',
-      'c......c',
-      ' c.EE.c ',
-      '  .gg.  ',
-      '  g..g  ',
-      ' .cccc. ',
-      ' E.gg.E ',
-      'cc.EE.cc',
-      'g.c..c.g',
-      ' .gggg. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'glaze' },
-      { type: 'obstacle', obstacle: 'crystal' },
-      { type: 'obstacle', obstacle: 'meringue' },
-    ],
-  },
-  {
-    // Stepped Alcove Fortress (10×8)
-    id: 83,
-    name: "Bubblegum & Soda Cascade",
-    world: 'sky-caramel',
-    worldTitle: "Prismatic Confectionery Spire",
-    moves: 28,
-    layout: [
+      '  K..K  ',
       ' ...... ',
-      ' S....S ',
-      '  .kk.  ',
-      'SGGGGGGS',
-      'SGGkkGGS',
-      'k.GkkG.k',
-      'S.G..G.S',
-      '. .SS. .',
-      '.S....S.',
-      ' .SSSS. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'bubblegum' },
-      { type: 'obstacle', obstacle: 'soda' },
-      { type: 'obstacle', obstacle: 'cupcake' },
+      ' K....K ',
+      '........',
+      '.Y.YY.Y.',
+      '........',
+      '........',
     ],
   },
   {
-    // Stepped Dragon Bastion (10×8)
-    id: 84,
-    name: "Cupcake Truffle Rotunda",
-    world: 'sky-caramel',
-    worldTitle: "Prismatic Confectionery Spire",
-    moves: 33,
+    id: 76, name: 'Twisted Pretzel', colors: 4, goals: ['cage', 'truffle'],
     layout: [
-      '  ....  ',
-      ' T....T ',
-      ' k.XX.k ',
-      'T......T',
-      ' .k..k. ',
-      ' .kXXk. ',
-      'X.T..T.X',
-      ' .k..k. ',
-      'TT.XX.TT',
-      ' .TTTT. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'cupcake' },
-      { type: 'obstacle', obstacle: 'truffle', target: 11 },
-      { type: 'obstacle', obstacle: 'ice' },
-    ],
-  },
-  {
-    // Battlement Pillar Keep (10×8)
-    id: 85,
-    name: "Hard · Prismatic Combo Forge",
-    world: 'sky-caramel',
-    worldTitle: "Prismatic Confectionery Spire",
-    difficulty: 'hard',
-    moves: 29,
-    layout: [
-      '. .... .',
-      '.c....c.',
-      ' ...... ',
-      'Y.c..c.Y',
-      'Y.1..1.Y',
-      'Y.c..c.Y',
-      'Y.1..1.Y',
-      'c.Y..Y.c',
-      'cc.11.cc',
-      '  ....  ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'peppermint' },
-      { type: 'obstacle', obstacle: 'crystal' },
-      { type: 'special', target: 9 },
-    ],
-  },
-  {
-    // Twin-Bridge Sanctuary (10×8)
-    id: 86,
-    name: "Glaze & Peppermint Skybridge",
-    world: 'sky-caramel',
-    worldTitle: "Prismatic Confectionery Spire",
-    moves: 31,
-    layout: [
-      ' ...... ',
-      'Y......Y',
-      ' Y.NN.Y ',
-      '..g  g..',
-      '.Y.gg.Y.',
-      '.N.gg.N.',
-      '..Y  Y..',
-      ' Y.NN.Y ',
-      'Y......Y',
-      ' ..YY.. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'glaze' },
-      { type: 'obstacle', obstacle: 'peppermint', target: 10 },
-      { type: 'obstacle', obstacle: 'nougat' },
-    ],
-  },
-  {
-    // Hourglass Goblet Pyramid (10×8)
-    id: 87,
-    name: "Crystal Cupcake Escalade",
-    world: 'sky-caramel',
-    worldTitle: "Prismatic Confectionery Spire",
-    moves: 34,
-    layout: [
-      'II.DD.II',
-      ' ...... ',
-      ' I.11.I ',
-      '  .kk.  ',
-      '  k..k  ',
-      ' .IIII. ',
-      ' 1.kk.1 ',
-      'II.11.II',
-      'k.I..I.k',
-      '  kkkk  ',
-    ],
-    objectives: [
-      { type: 'drop' },
-      { type: 'obstacle', obstacle: 'cupcake' },
-      { type: 'obstacle', obstacle: 'ice', target: 14 },
-    ],
-  },
-  {
-    // Twin-Bridge Sanctuary (10×8)
-    id: 88,
-    name: "Truffle Ice Kaleidoscope",
-    world: 'sky-caramel',
-    worldTitle: "Prismatic Confectionery Spire",
-    moves: 28,
-    layout: [
-      '  ....  ',
-      'T......T',
-      '.T.XX.T.',
-      '..g  g..',
-      '.T.gg.T.',
-      '.X.gg.X.',
-      '..T  T..',
-      '.T.XX.T.',
-      'T......T',
+      ' ..  .. ',
+      '.KK..KK.',
+      '.  ..  .',
+      '.  ..  .',
+      '.KK..KK.',
       ' ..TT.. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'glaze' },
-      { type: 'obstacle', obstacle: 'truffle' },
-      { type: 'obstacle', obstacle: 'ice' },
+      ' ..  .. ',
+      ' ..  .. ',
+      ' KK..KK ',
+      '  ....  ',
     ],
   },
   {
-    // Hourglass Goblet Pyramid (10×8)
-    id: 89,
-    name: "Cosmic Soda Crucible",
-    world: 'sky-caramel',
-    worldTitle: "Prismatic Confectionery Spire",
-    moves: 29,
+    id: 77, name: 'Truffle Strongroom', colors: 5, goals: ['truffle', 'cage', 'nougat'],
     layout: [
-      'S .... S',
+      '........',
+      '.N.NN.N.',
+      '.NK..KN.',
+      '.NKTTKN.',
+      '.NKTTKN.',
+      '.NK..KN.',
+      '.N.NN.N.',
+      '........',
+      '........',
+      ' . .. . ',
+    ],
+  },
+  {
+    id: 78, name: 'Peppermint Cloister', colors: 5, goals: ['peppermint', 'soda'],
+    layout: [
+      '........',
+      '.  ..  .',
+      '.  ..  .',
+      '.SS..SS.',
+      'Y..YY..Y',
+      'Y..YY..Y',
+      '.SS..SS.',
+      '.  ..  .',
+      '.  ..  .',
+      '........',
+    ],
+  },
+  {
+    id: 79, name: 'Dragon Staircase', colors: 5, goals: ['drop', 'cage'],
+    layout: [
+      'L.....  ',
+      '.KK...  ',
+      '..L.....',
+      '..KKK...',
+      '....L...',
+      '....KKK.',
+      '......L.',
+      '......K.',
+      '........',
+      '........',
+    ],
+  },
+  {
+    id: 80, name: 'Boss · Obsidian Star Citadel', colors: 5, goals: ['drop', 'nougat', 'peppermint'],
+    layout: [
+      '. .  . .',
+      '.L.LL.L.',
+      '........',
+      '.YN..NY.',
+      '.N.KK.N.',
+      '.N.KK.N.',
+      '.YN..NY.',
+      '........',
       ' ...... ',
-      ' S.YY.S ',
-      '  .gg.  ',
-      '  g..g  ',
-      ' .SSSS. ',
-      ' Y.gg.Y ',
-      'SS.YY.SS',
-      'g.S..S.g',
+      '........',
+    ],
+  },
+  // ---- Chapter 11 · Prismatic Confectionery Spire: crystals, glaze and combos ----
+  {
+    id: 81, name: 'Galaxy Prism', colors: 4, goals: ['glaze', 'meringue'],
+    layout: [
+      '   ..   ',
+      '  ....  ',
+      '  ....  ',
+      ' .g..g. ',
       ' .gggg. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'glaze' },
-      { type: 'obstacle', obstacle: 'soda' },
-      { type: 'obstacle', obstacle: 'peppermint' },
-    ],
-  },
-  {
-    // Battlement Pillar Keep (10×8)
-    id: 90,
-    name: "Boss · Prism Confection Spire",
-    world: 'sky-caramel',
-    worldTitle: "Prismatic Confectionery Spire",
-    difficulty: 'boss',
-    moves: 33,
-    layout: [
-      '. .DD. .',
-      ' J....J ',
+      '.gggggg.',
+      '.ggEEgg.',
+      '.gEEEEg.',
       '........',
-      'Y.J..J.Y',
-      'Y.1..1.Y',
-      'Y.J..J.Y',
-      'Y.1..1.Y',
-      'J.Y..Y.J',
-      ' J.11.J ',
-      ' ...... ',
-    ],
-    objectives: [
-      { type: 'drop' },
-      { type: 'obstacle', obstacle: 'peppermint' },
-      { type: 'combo', target: 3 },
+      '........',
     ],
   },
-  // =========================================================================
-  // CHAPTER 12 · Royal Sugar Crest Finale (Levels 91–100) — Grand Ascension
-  // =========================================================================
   {
-    // Stepped Dragon Bastion (10×8)
-    id: 91,
-    name: "Meringue & Glaze Bastion",
-    world: 'frost-berry',
-    worldTitle: "Grand Royal Sugar Crest",
-    moves: 28,
+    id: 82, name: 'Rock Candy Kaleidoscope', colors: 5, goals: ['crystal', 'glaze'],
+    layout: [
+      ' ..  .. ',
+      '.gg..gg.',
+      'g.cggc.g',
+      '.cg..gc.',
+      '..gccg..',
+      '..gccg..',
+      '.cg..gc.',
+      'g.cggc.g',
+      '.gg..gg.',
+      ' ..  .. ',
+    ],
+  },
+  {
+    id: 83, name: 'Rainbow Soda Falls', colors: 5, goals: ['soda', 'crystal', 'meringue'],
+    layout: [
+      '    ....',
+      '    SSS.',
+      '  ..SSS.',
+      '  SS....',
+      '..SS....',
+      'SS...cc.',
+      'SS...cc.',
+      '........',
+      '.EE..EE.',
+      '........',
+    ],
+  },
+  {
+    id: 84, name: 'Cupcake Rotunda', colors: 5, goals: ['cupcake', 'glaze'],
     layout: [
       '  ....  ',
-      ' kggggk ',
-      ' E.gg.E ',
-      'k......k',
-      ' .E..E. ',
-      'k.EggE.k',
-      ' .k..k. ',
-      ' .E..E. ',
-      'kk.gg.kk',
+      ' ...... ',
+      '.kg..gk.',
+      '.gg  gg.',
+      '.gg  gg.',
+      '.gg  gg.',
+      '.kg..gk.',
+      '........',
+      ' ...... ',
+      '  ....  ',
+    ],
+  },
+  {
+    id: 85, name: 'Hard · Prismatic Combo Forge', colors: 5, goals: [{ combo: 4 }, 'crystal'],
+    layout: [
+      '. .... .',
+      '........',
+      '.E.EE.E.',
+      '........',
+      'cc....cc',
+      'cc....cc',
+      '........',
+      '.E.EE.E.',
+      '........',
+      '. .... .',
+    ],
+  },
+  {
+    id: 86, name: 'Crystal Skybridge', colors: 5, goals: ['glaze', 'crystal'],
+    layout: [
+      '.gg..gg.',
+      '.gg..gg.',
+      '........',
+      '  ....  ',
+      '  cccc  ',
+      '  ....  ',
+      '........',
+      '.gg..gg.',
+      '.gg..gg.',
+      '........',
+    ],
+  },
+  {
+    id: 87, name: 'Crystal Escalade', colors: 4, goals: ['drop', 'crystal', 'meringue'],
+    layout: [
+      '.D.  .D.',
+      'D......D',
+      '.c.  .c.',
+      '........',
+      '...  ...',
+      '.E....E.',
+      '...  ...',
+      '..c..c..',
+      '...  ...',
+      '........',
+    ],
+  },
+  {
+    id: 88, name: 'Meringue Snow Prism', colors: 5, goals: ['ice', 'meringue'],
+    layout: [
+      '   ..   ',
+      '  ....  ',
+      ' X....X ',
+      'XX.EE.XX',
+      'X..EE..X',
+      'X..EE..X',
+      'XX.EE.XX',
+      ' X....X ',
+      '  ....  ',
+      '   ..   ',
+    ],
+  },
+  {
+    id: 89, name: 'Saturn\'s Ring', colors: 5, goals: ['glaze', 'crystal'],
+    layout: [
+      '  ....gg',
+      ' ....ggg',
+      '....ggg.',
+      '..cggg..',
+      '..gggc..',
+      '.cggg...',
+      '.ggg....',
+      'ggg.... ',
+      'gg....  ',
+      ' ....   ',
+    ],
+  },
+  {
+    id: 90, name: 'Boss · Prism Confection Spire', colors: 5, goals: ['drop', 'crystal', 'glaze'],
+    layout: [
+      '   ..   ',
+      '   DD   ',
+      '  D..D  ',
+      '. c..c .',
+      '. .kk. .',
+      '.cc..cc.',
+      '.g.gg.g.',
+      '.gggggg.',
+      '.gggggg.',
+      '........',
+    ],
+    underlay: [
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+    ],
+    glass: [
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '..XXXX..',
+      '..XXXX..',
+      '........',
+    ],
+  },
+  // ---- Chapter 12 · Grand Royal Sugar Crest: everything, a few at a time ----
+  {
+    id: 91, name: 'Royal Diamond Ring', colors: 4, goals: ['crystal', 'bubblegum', 'meringue'],
+    layout: [
+      '  ....  ',
+      '  cccc  ',
+      '  ....  ',
+      ' ...... ',
+      '.G.  .G.',
+      '.G.  .G.',
+      '.G.  .G.',
+      '...  ...',
+      '.EE..EE.',
+      ' ...... ',
+    ],
+  },
+  {
+    id: 92, name: 'Sugar Crest Ramparts', colors: 5, goals: ['nougat', 'truffle', 'chocolate'],
+    layout: [
+      '. .  . .',
+      '........',
+      'NN.NN.NN',
+      '........',
+      '.TT..TT.',
+      '........',
+      'N.NNNN.N',
+      '........',
+      '.C.CC.C.',
+      '........',
+    ],
+  },
+  {
+    id: 93, name: 'Candy Cane', colors: 5, goals: ['bubblegum', 'peppermint'],
+    layout: [
+      ' ...... ',
+      '..GGGG..',
+      '... G...',
+      '.Y. .GG.',
+      '... G...',
+      '    YGG.',
+      '    G...',
+      '    .GG.',
+      '    G...',
+      '    ....',
+    ],
+  },
+  {
+    id: 94, name: 'Peppermint Galaxy', colors: 5, goals: ['glaze', 'peppermint'],
+    layout: [
+      '...  ...',
+      '..gggg..',
+      '.g....g.',
+      'g..gg..g',
+      'g.gY..g.',
+      '.g..Yg.g',
+      'g..gg..g',
+      '.g....g.',
+      '..gggg..',
+      '...  ...',
+    ],
+  },
+  {
+    id: 95, name: 'Hard · Royal Bakery Gauntlet', colors: 5, goals: ['icing', 'cupcake', 'nougat'],
+    layout: [
+      '. .... .',
+      '........',
+      '22.22.22',
+      '........',
+      '.k.kk.k.',
+      '........',
+      'NN.NN.NN',
+      '........',
+      '........',
+      ' . .. . ',
+    ],
+  },
+  {
+    id: 96, name: 'Royal Treasury', colors: 5, goals: ['truffle', 'soda', 'nougat'],
+    layout: [
+      '  ....  ',
+      '........',
+      '.T.TT.T.',
+      '.SSSSSS.',
+      '.TSTTST.',
+      '.SSSSSS.',
+      '.T.TT.T.',
+      '........',
+      '.NN..NN.',
+      '  ....  ',
+    ],
+    underlay: [
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+    ],
+    glass: [
+      '........',
+      '........',
+      '........',
+      '.XXXXXX.',
+      '........',
+      '.XXXXXX.',
+      '........',
+      '........',
+      '........',
+      '........',
+    ],
+  },
+  {
+    id: 97, name: 'Crystal Amphitheater', colors: 5, goals: ['crystal', 'ice'],
+    layout: [
+      '........',
+      'cc....cc',
+      '.c....c.',
+      '..c..c..',
+      '........',
+      '.XX..XX.',
+      ' XX..XX ',
+      ' ...... ',
+      '  ....  ',
+      '  ....  ',
+    ],
+  },
+  {
+    id: 98, name: 'Ascension Dragon Keep', colors: 5, goals: ['drop', 'icing', 'meringue'],
+    layout: [
+      '.L.LL.L.',
+      '........',
+      '2.2222.2',
+      '........',
+      '.E.EE.E.',
+      '........',
+      '33.33.33',
+      '........',
+      ' ...... ',
+      ' ...... ',
+    ],
+  },
+  {
+    id: 99, name: 'Grand Confectionery Pyramid', colors: 5, goals: ['cupcake', 'crystal', 'nougat'],
+    layout: [
+      '   ..   ',
+      '  ....  ',
+      '  TTTT  ',
+      ' ...... ',
       ' .kkkk. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'meringue' },
-      { type: 'obstacle', obstacle: 'cupcake' },
-      { type: 'obstacle', obstacle: 'glaze' },
-    ],
-  },
-  {
-    // Stepped Dragon Bastion (10×8)
-    id: 92,
-    name: "Glaze & Truffle Ramparts",
-    world: 'frost-berry',
-    worldTitle: "Grand Royal Sugar Crest",
-    moves: 29,
-    layout: [
-      '  ....  ',
-      ' N....N ',
-      'NggTTggN',
       ' ...... ',
-      ' .g..g. ',
-      ' .gTTg. ',
-      'T.N..N.T',
-      ' .g..g. ',
-      'NN.TT.NN',
-      ' .NNNN. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'glaze' },
-      { type: 'obstacle', obstacle: 'nougat' },
-      { type: 'obstacle', obstacle: 'truffle' },
-    ],
-  },
-  {
-    // Stepped Dragon Bastion (10×8)
-    id: 93,
-    name: "Peppermint Bubblegum Keep",
-    world: 'frost-berry',
-    worldTitle: "Grand Royal Sugar Crest",
-    moves: 29,
-    layout: [
-      '  ....  ',
-      ' G....G ',
-      'GY.NN.YG',
-      ' ...... ',
-      ' .Y..Y. ',
-      'G.YNNY.G',
-      'N.G..G.N',
-      ' .Y..Y. ',
-      ' G.NN.G ',
-      ' .GGGG. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'peppermint' },
-      { type: 'obstacle', obstacle: 'bubblegum' },
-      { type: 'obstacle', obstacle: 'nougat' },
-    ],
-  },
-  {
-    // Stepped Alcove Fortress (10×8)
-    id: 94,
-    name: "Galaxy Peppermint Observatory",
-    world: 'frost-berry',
-    worldTitle: "Grand Royal Sugar Crest",
-    moves: 29,
-    layout: [
-      ' ...... ',
-      ' YggggY ',
-      '. gNNg .',
-      ' .g..g. ',
-      'Y.gNNg.Y',
-      'N.gNNg.N',
-      'Y.g..g.Y',
-      '. .YY. .',
-      '.Y....Y.',
-      ' .YYYY. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'glaze' },
-      { type: 'obstacle', obstacle: 'peppermint' },
-      { type: 'obstacle', obstacle: 'nougat' },
-    ],
-  },
-  {
-    // Battlement Pillar Keep (10×8)
-    id: 95,
-    name: "Hard · Royal Bakery Gauntlet",
-    world: 'frost-berry',
-    worldTitle: "Grand Royal Sugar Crest",
-    difficulty: 'hard',
-    moves: 32,
-    layout: [
-      '. .... .',
-      ' k....k ',
-      ' ...... ',
-      'N.k..k.N',
-      'N.1..1.N',
-      'N.k..k.N',
-      'N.1..1.N',
-      'k.N..N.k',
-      'kk.11.kk',
-      ' ...... ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'nougat' },
-      { type: 'obstacle', obstacle: 'cupcake', target: 10 },
-      { type: 'special', target: 8 },
-    ],
-  },
-  {
-    // Battlement Pillar Keep (10×8)
-    id: 96,
-    name: "Soda & Glaze Treasury",
-    world: 'frost-berry',
-    worldTitle: "Grand Royal Sugar Crest",
-    moves: 29,
-    layout: [
-      '. .... .',
-      ' g....g ',
+      '.c.cc.c.',
       '........',
-      ' .g..g. ',
-      'S.X..X.S',
-      'S.g..g.S',
-      'S.X..X.S',
-      'g.S..S.g',
-      'gg.XX.gg',
+      '.NNNNNN.',
+      '........',
+    ],
+  },
+  {
+    id: 100, name: 'Boss · Supreme Sugar Crest', colors: 5, goals: ['drop', 'glaze', 'ice'],
+    layout: [
+      ' . .. . ',
+      '..DDDD..',
+      'Y..kk..Y',
+      '.gggggg.',
+      '.gggggg.',
+      '.gggggg.',
+      '.gggggg.',
+      ' c.cc.c ',
       ' ...... ',
+      '  ....  ',
     ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'soda' },
-      { type: 'obstacle', obstacle: 'glaze' },
-      { type: 'obstacle', obstacle: 'ice' },
+    underlay: [
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
     ],
-  },
-  {
-    // Agile 9x7 Chalice Keep (9×7)
-    id: 97,
-    name: "Crystal Crown Amphitheater",
-    world: 'frost-berry',
-    worldTitle: "Grand Royal Sugar Crest",
-    moves: 29,
-    layout: [
-      ' ..... ',
-      'XccJccX',
-      '.XJJJX.',
-      ' .c.c. ',
-      'X.cJc.X',
-      ' .c.c. ',
-      '.X.J.X.',
-      ' XXXXX ',
-      ' ..... ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'crystal' },
-      { type: 'obstacle', obstacle: 'ice' },
-      { type: 'obstacle', obstacle: 'jam' },
-    ],
-  },
-  {
-    // Agile 9x7 Chalice Keep (9×7)
-    id: 98,
-    name: "Ascension Dragon Keep",
-    world: 'frost-berry',
-    worldTitle: "Grand Royal Sugar Crest",
-    moves: 30,
-    layout: [
-      ' .DDD. ',
-      'g.....g',
-      '.g.1.g.',
-      ' .k.k. ',
-      ' .k1k. ',
-      ' .k.k. ',
-      '.g.1.g.',
-      'g.ggg.g',
-      ' ..... ',
-    ],
-    objectives: [
-      { type: 'drop' },
-      { type: 'obstacle', obstacle: 'cupcake' },
-      { type: 'obstacle', obstacle: 'glaze' },
-    ],
-  },
-  {
-    // Hourglass Goblet Pyramid (10×8)
-    id: 99,
-    name: "Grand Confectionery Pyramid",
-    world: 'frost-berry',
-    worldTitle: "Grand Royal Sugar Crest",
-    moves: 30,
-    layout: [
-      'G .... G',
-      'G......G',
-      ' G.gg.G ',
-      '  .cc.  ',
-      '  c..c  ',
-      ' .GGGG. ',
-      ' g.cc.g ',
-      'GG.gg.GG',
-      'c.G..G.c',
-      ' .cccc. ',
-    ],
-    objectives: [
-      { type: 'obstacle', obstacle: 'crystal' },
-      { type: 'obstacle', obstacle: 'bubblegum' },
-      { type: 'obstacle', obstacle: 'glaze' },
-    ],
-  },
-  {
-    // Stepped Dragon Bastion (10×8)
-    id: 100,
-    name: "Boss · Supreme Sugar Crest",
-    world: 'frost-berry',
-    worldTitle: "Grand Royal Sugar Crest",
-    difficulty: 'boss',
-    moves: 34,
-    layout: [
-      '  DDDD  ',
-      ' J....J ',
-      'Jc.11.cJ',
-      'J......J',
-      ' .c..c. ',
-      ' .c11c. ',
-      ' .J..J. ',
-      ' .c..c. ',
-      'JJ.11.JJ',
-      ' .JJJJ. ',
-    ],
-    objectives: [
-      { type: 'drop' },
-      { type: 'obstacle', obstacle: 'crystal' },
-      { type: 'combo', target: 3 },
+    glass: [
+      '........',
+      '........',
+      '........',
+      '.XXXXXX.',
+      '.XXXXXX.',
+      '.XXXXXX.',
+      '.XXXXXX.',
+      '........',
+      '........',
+      '........',
     ],
   },
 ];
 
-export const CAMPAIGN_LEVELS_21_TO_100: LevelDraft[] =
-  HANDCRAFTED_SPECS_21_TO_100.map(buildCampaignLevel);
+export const CAMPAIGN_LEVELS_7_TO_100: LevelDraft[] = BOARDS.map(buildLevel);
