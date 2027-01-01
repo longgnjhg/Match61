@@ -10,12 +10,6 @@ export interface VisualThemeSpec {
   swatchPrimary: string;
   swatchSecondary: string;
   swatchAccent: string;
-  // Canvas board styling
-  boardFrameFill: string;
-  boardOuterGlow?: string;
-  tileEvenFill: string;
-  tileOddFill: string;
-  tileBorderStroke: string;
   // HUD & UI Tailwind tokens (no backdrop-blur over Canvas!)
   hudStripClass: string;
   hudDockClass: string;
@@ -58,11 +52,6 @@ export const VISUAL_THEMES: VisualThemeSpec[] = [
     swatchPrimary: '#090b24',
     swatchSecondary: '#00f5ff',
     swatchAccent: '#ff2a9d',
-    boardFrameFill: 'rgba(18, 24, 62, 0.36)',
-    boardOuterGlow: 'rgba(0, 245, 255, 0.68)',
-    tileEvenFill: 'rgba(24, 34, 78, 0.7)',
-    tileOddFill: 'rgba(36, 46, 102, 0.7)',
-    tileBorderStroke: 'rgba(103, 245, 255, 0.46)',
     hudStripClass:
       'border-cyan-400/50 bg-[#080c24]/70 shadow-[0_8px_28px_rgba(0,245,255,0.22)]',
     hudDockClass:
@@ -101,11 +90,6 @@ export const VISUAL_THEMES: VisualThemeSpec[] = [
     swatchPrimary: '#16072b',
     swatchSecondary: '#ff3b9a',
     swatchAccent: '#ffbe0b',
-    boardFrameFill: 'rgba(38, 16, 68, 0.36)',
-    boardOuterGlow: 'rgba(255, 86, 178, 0.68)',
-    tileEvenFill: 'rgba(48, 20, 82, 0.7)',
-    tileOddFill: 'rgba(64, 28, 104, 0.7)',
-    tileBorderStroke: 'rgba(255, 134, 202, 0.46)',
     hudStripClass:
       'border-pink-400/50 bg-[#150729]/70 shadow-[0_8px_28px_rgba(255,59,154,0.24)]',
     hudDockClass:
@@ -144,11 +128,6 @@ export const VISUAL_THEMES: VisualThemeSpec[] = [
     swatchPrimary: '#04161c',
     swatchSecondary: '#39ff88',
     swatchAccent: '#00e5ff',
-    boardFrameFill: 'rgba(12, 42, 54, 0.36)',
-    boardOuterGlow: 'rgba(77, 255, 166, 0.66)',
-    tileEvenFill: 'rgba(18, 52, 66, 0.7)',
-    tileOddFill: 'rgba(26, 68, 84, 0.7)',
-    tileBorderStroke: 'rgba(102, 255, 178, 0.46)',
     hudStripClass:
       'border-emerald-400/50 bg-[#051820]/70 shadow-[0_8px_28px_rgba(57,255,136,0.22)]',
     hudDockClass:
@@ -187,11 +166,6 @@ export const VISUAL_THEMES: VisualThemeSpec[] = [
     swatchPrimary: '#140624',
     swatchSecondary: '#ff6b35',
     swatchAccent: '#00f5d4',
-    boardFrameFill: 'rgba(46, 18, 66, 0.36)',
-    boardOuterGlow: 'rgba(255, 138, 82, 0.68)',
-    tileEvenFill: 'rgba(54, 22, 74, 0.7)',
-    tileOddFill: 'rgba(72, 28, 92, 0.7)',
-    tileBorderStroke: 'rgba(255, 162, 118, 0.46)',
     hudStripClass:
       'border-orange-400/50 bg-[#160726]/70 shadow-[0_8px_28px_rgba(255,107,53,0.24)]',
     hudDockClass:
@@ -230,11 +204,6 @@ export const VISUAL_THEMES: VisualThemeSpec[] = [
     swatchPrimary: '#040a1e',
     swatchSecondary: '#38bdf8',
     swatchAccent: '#e879f9',
-    boardFrameFill: 'rgba(14, 30, 72, 0.36)',
-    boardOuterGlow: 'rgba(86, 212, 255, 0.68)',
-    tileEvenFill: 'rgba(20, 42, 92, 0.7)',
-    tileOddFill: 'rgba(30, 56, 114, 0.7)',
-    tileBorderStroke: 'rgba(125, 220, 255, 0.48)',
     hudStripClass:
       'border-sky-400/50 bg-[#050d26]/70 shadow-[0_8px_28px_rgba(56,189,248,0.24)]',
     hudDockClass:
@@ -273,11 +242,6 @@ export const VISUAL_THEMES: VisualThemeSpec[] = [
     swatchPrimary: '#c084fc',
     swatchSecondary: '#ff8cc6',
     swatchAccent: '#67e8f9',
-    boardFrameFill: 'rgba(44, 28, 103, 0.62)',
-    boardOuterGlow: 'rgba(255, 228, 250, 0.85)',
-    tileEvenFill: 'rgba(66, 40, 150, 0.7)',
-    tileOddFill: 'rgba(84, 56, 176, 0.7)',
-    tileBorderStroke: 'rgba(218, 208, 255, 0.29)',
     hudStripClass:
       'border-white/95 bg-gradient-to-r from-[#521077]/70 via-[#381282]/70 to-[#102f82]/70 shadow-[0_6px_0_rgba(126,34,206,0.7),0_12px_28px_rgba(126,34,206,0.28)]',
     hudDockClass:
@@ -333,11 +297,6 @@ export const VISUAL_THEMES: VisualThemeSpec[] = [
     swatchPrimary: '#fbbf24',
     swatchSecondary: '#fb923c',
     swatchAccent: '#fef08a',
-    boardFrameFill: 'rgba(136, 98, 52, 0.36)',
-    boardOuterGlow: 'rgba(255, 248, 210, 0.72)',
-    tileEvenFill: 'rgba(118, 86, 48, 0.7)',
-    tileOddFill: 'rgba(136, 100, 56, 0.7)',
-    tileBorderStroke: 'rgba(255, 255, 255, 0.42)',
     hudStripClass:
       'border-amber-100/95 bg-gradient-to-b from-[#fcd34d]/70 via-[#f59e0b]/70 to-[#ea580c]/70 shadow-[0_6px_0_rgba(194,65,12,0.7),0_10px_24px_rgba(217,119,6,0.3)]',
     hudDockClass:
@@ -393,11 +352,6 @@ export const VISUAL_THEMES: VisualThemeSpec[] = [
     swatchPrimary: '#fb7185',
     swatchSecondary: '#fbcfe8',
     swatchAccent: '#7dd3fc',
-    boardFrameFill: 'rgba(132, 86, 114, 0.36)',
-    boardOuterGlow: 'rgba(255, 240, 248, 0.72)',
-    tileEvenFill: 'rgba(114, 76, 102, 0.7)',
-    tileOddFill: 'rgba(132, 90, 118, 0.7)',
-    tileBorderStroke: 'rgba(255, 255, 255, 0.4)',
     hudStripClass:
       'border-rose-100/95 bg-gradient-to-b from-[#fda4af]/70 via-[#fb7185]/70 to-[#e11d48]/70 shadow-[0_6px_0_rgba(190,18,60,0.7),0_10px_24px_rgba(225,29,72,0.3)]',
     hudDockClass:
@@ -453,11 +407,6 @@ export const VISUAL_THEMES: VisualThemeSpec[] = [
     swatchPrimary: '#131c3d',
     swatchSecondary: '#2c1545',
     swatchAccent: '#38bdf8',
-    boardFrameFill: 'rgba(6, 10, 26, 0.56)',
-    boardOuterGlow: 'rgba(125, 211, 252, 0.62)',
-    tileEvenFill: 'rgba(17, 24, 48, 0.7)',
-    tileOddFill: 'rgba(24, 33, 63, 0.7)',
-    tileBorderStroke: 'rgba(125, 211, 252, 0.22)',
     hudStripClass: 'border-indigo-400/35 bg-[#101833]/70 shadow-[0_8px_24px_rgba(2,6,23,0.58)]',
     hudDockClass: 'border-indigo-400/35 bg-[#101833]/70 shadow-[0_10px_28px_rgba(2,6,23,0.65)]',
     hudScoreTextClass: 'text-slate-100',
@@ -487,11 +436,6 @@ export const VISUAL_THEMES: VisualThemeSpec[] = [
     swatchPrimary: '#24120c',
     swatchSecondary: '#431f10',
     swatchAccent: '#f59e0b',
-    boardFrameFill: 'rgba(16, 8, 5, 0.58)',
-    boardOuterGlow: 'rgba(251, 191, 36, 0.62)',
-    tileEvenFill: 'rgba(31, 17, 12, 0.7)',
-    tileOddFill: 'rgba(42, 23, 16, 0.7)',
-    tileBorderStroke: 'rgba(251, 191, 36, 0.24)',
     hudStripClass: 'border-amber-500/35 bg-[#1e100b]/70 shadow-[0_8px_24px_rgba(12,4,2,0.62)]',
     hudDockClass: 'border-amber-500/35 bg-[#1e100b]/70 shadow-[0_10px_28px_rgba(12,4,2,0.68)]',
     hudScoreTextClass: 'text-amber-50',
@@ -521,11 +465,6 @@ export const VISUAL_THEMES: VisualThemeSpec[] = [
     swatchPrimary: '#1a0b38',
     swatchSecondary: '#0b1b3a',
     swatchAccent: '#e879f9',
-    boardFrameFill: 'rgba(10, 6, 26, 0.56)',
-    boardOuterGlow: 'rgba(232, 121, 249, 0.62)',
-    tileEvenFill: 'rgba(24, 14, 48, 0.7)',
-    tileOddFill: 'rgba(34, 20, 64, 0.7)',
-    tileBorderStroke: 'rgba(232, 121, 249, 0.24)',
     hudStripClass: 'border-fuchsia-400/35 bg-[#140b2b]/70 shadow-[0_8px_24px_rgba(8,3,22,0.62)]',
     hudDockClass: 'border-fuchsia-400/35 bg-[#140b2b]/70 shadow-[0_10px_28px_rgba(8,3,22,0.68)]',
     hudScoreTextClass: 'text-fuchsia-50',

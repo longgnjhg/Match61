@@ -44,7 +44,6 @@ import {
   CANDY_PALETTE,
   GameVfxState,
   renderFlyerOverlay,
-  SHOW_BOARD_BORDER_EFFECTS,
   SHOW_CANDY_IDLE_SPARKLES,
   SHOW_CANDY_LANDING_EFFECTS,
   type BoardMetrics,
@@ -662,8 +661,7 @@ test('upgraded striped sequential strike wave, bounded side-forks, and direction
   const nanFlare = computeStripedOriginFlareSpec(Number.NaN, Number.NaN);
   assert.ok(Number.isFinite(nanFlare.axisHalfLen) && Number.isFinite(nanFlare.alpha));
 
-  // 4. Striped start bolt scale = 0.7, board border effects disabled, and layer='striped'|'overlay' split works cleanly
-  assert.equal(SHOW_BOARD_BORDER_EFFECTS, false);
+  // 4. Striped start bolt scale = 0.7, and layer='striped'|'overlay' split works cleanly
   const startBeamState = computeStripedBeamState(0);
   assert.equal(startBeamState.originWidthScale, 0.7);
 

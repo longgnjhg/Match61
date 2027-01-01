@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   computeCandyContactShadow,
-  computeCascadeEnergyVisuals,
   computeShockwaveRippleEnvelope,
   lightningTravel,
   POP_RELEASE,
@@ -61,17 +60,6 @@ test('forge sparks curve into the designated cell and share a single impact ther
   assert.deepEqual(renderAt(SPECIAL_IMPLOSION_DURATION, 'full'), [target]);
   vfx.step(0.12, metrics);
   assert.equal(vfx.matchBeams.length, 0);
-});
-
-test('cascade sweep stays in phase when energy decreases during a long game', () => {
-  const time = 1200.125;
-  const high = computeCascadeEnergyVisuals(1, 0, time);
-  const low = computeCascadeEnergyVisuals(0.24, 0, time);
-  assert.equal(high.sweepPhase, low.sweepPhase);
-  assert.ok(high.rimAlpha > low.rimAlpha);
-  const next = computeCascadeEnergyVisuals(0.22, 0, time + 1 / 60);
-  const delta = (next.sweepPhase - low.sweepPhase + 1) % 1;
-  assert.ok(delta > 0 && delta < 0.025);
 });
 
 test('a clear releases its spray at peak swell, including after a delayed strike', () => {

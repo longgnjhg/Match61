@@ -4378,35 +4378,6 @@ export function computeSpecialKineticAura(
   };
 }
 
-export interface CascadeSurgeState {
-  active: boolean;
-  glowAlpha: number;
-  strokeWidth: number;
-  shimmerPhase: number;
-}
-
-/**
- * Evaluates board-bezel cascade surge visuals driven by GameVfxState.cascadeEnergy [0..1.25].
- */
-export function computeCascadeSurgeState(
-  cascadeEnergyRaw: number,
-  timeSecRaw: number,
-): CascadeSurgeState {
-  const energy = Number.isFinite(cascadeEnergyRaw) ? Math.max(0, Math.min(1.25, cascadeEnergyRaw)) : 0;
-  if (energy <= 0.03) {
-    return { active: false, glowAlpha: 0, strokeWidth: 0, shimmerPhase: 0 };
-  }
-  const t = Number.isFinite(timeSecRaw) ? Math.max(0, timeSecRaw) : 0;
-  const norm = Math.min(1, energy / 1.1);
-  const ripple = 0.72 + 0.28 * Math.sin(t * 11.5);
-  return {
-    active: true,
-    glowAlpha: Math.min(0.88, (0.24 + norm * 0.58) * ripple),
-    strokeWidth: 3.4 + norm * 4.2,
-    shimmerPhase: (t * 1.4) % 1,
-  };
-}
-
 export interface LowMovesUrgencyState {
   active: boolean;
   /** Edge vignette peak opacity [0..0.32] */
@@ -7260,117 +7231,6 @@ export function computeHudComboBurstParticles(
   return particles;
 }
 
-export interface BoardRimConduitState {
-  active: boolean;
-  intensity: number;
-  cometPhaseA: number;
-  cometPhaseB: number;
-  tailFraction: number;
-  cornerPulse: number;
-  isFeverReady: boolean;
-  primaryColor: string;
-  secondaryColor: string;
-}
-
-/**
- * Pure orbiting prismatic energy conduit along the game board bezel during
- * active cascades or charged Fever states.
- */
-export function computeBoardRimConduitState(
-  timeSecRaw: number,
-  cascadeEnergyRaw: number,
-  feverIntensityRaw: number,
-): BoardRimConduitState {
-  const timeSec = Number.isFinite(timeSecRaw) ? timeSecRaw : 0;
-  const cascadeEnergy = Number.isFinite(cascadeEnergyRaw)
-    ? Math.max(0, Math.min(1.25, cascadeEnergyRaw))
-    : 0;
-  const feverIntensity = Number.isFinite(feverIntensityRaw)
-    ? Math.max(0, Math.min(1, feverIntensityRaw))
-    : 0;
-
-  const isFeverReady = feverIntensity >= 0.99;
-  const feverActive = feverIntensity >= 0.45;
-  const cascadeActive = cascadeEnergy > 0.06;
-
-  if (!cascadeActive && !feverActive) {
-    return {
-      active: false,
-      intensity: 0,
-      cometPhaseA: 0,
-      cometPhaseB: 0.5,
-      tailFraction: 0,
-      cornerPulse: 0,
-      isFeverReady: false,
-      primaryColor: '#fde047',
-      secondaryColor: '#f472b6',
-    };
-  }
-
-  const feverNorm = feverActive ? (feverIntensity - 0.45) / 0.55 : 0;
-  const intensity = Math.min(
-    1,
-    Math.max(cascadeEnergy * 0.88, isFeverReady ? 0.96 : feverNorm * 0.68),
-  );
-  const speed = 0.24 + intensity * 0.34 + (isFeverReady ? 0.14 : 0);
-  const cometPhaseA = (((timeSec * speed) % 1) + 1) % 1;
-  const cometPhaseB = (cometPhaseA + 0.5) % 1;
-  const tailFraction = 0.055 + intensity * 0.065;
-  const cornerPulse =
-    (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(timeSec * (isFeverReady ? 7.5 : 4.8)))) *
-    intensity;
-
-  const primaryColor = isFeverReady
-    ? '#fef08a'
-    : cascadeEnergy > 0.55
-      ? '#67e8f9'
-      : '#fde047';
-  const secondaryColor = isFeverReady
-    ? '#f43f5e'
-    : cascadeEnergy > 0.55
-      ? '#e879f9'
-      : '#fb923c';
-
-  return {
-    active: true,
-    intensity,
-    cometPhaseA,
-    cometPhaseB,
-    tailFraction,
-    cornerPulse,
-    isFeverReady,
-    primaryColor,
-    secondaryColor,
-  };
-}
-
-/**
- * Samples a point (x, y) at normalized perimeter progress `u` in [0, 1)
- * moving clockwise around a rectangle starting from the top-left corner.
- */
-export function sampleRectPerimeterPoint(
-  uRaw: number,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-): { x: number; y: number } {
-  const safeW = Number.isFinite(w) && w > 0 ? w : 1;
-  const safeH = Number.isFinite(h) && h > 0 ? h : 1;
-  const safeX = Number.isFinite(x) ? x : 0;
-  const safeY = Number.isFinite(y) ? y : 0;
-  const u = Number.isFinite(uRaw) ? (((uRaw % 1) + 1) % 1) : 0;
-  const perim = 2 * (safeW + safeH);
-  let d = u * perim;
-  if (d <= safeW) return { x: safeX + d, y: safeY };
-  d -= safeW;
-  if (d <= safeH) return { x: safeX + safeW, y: safeY + d };
-  d -= safeH;
-  if (d <= safeW) return { x: safeX + safeW - d, y: safeY + safeH };
-  d -= safeW;
-  return { x: safeX, y: safeY + safeH - d };
-}
-
 export interface WaveSurgeBurstSpec {
   wave: number;
   ringCount: number;
@@ -8434,35 +8294,6 @@ export function findDefaultBoosterAimCell(
   return bestCandy;
 }
 
-export interface BoardCrystalSheenState {
-  active: boolean;
-  progress: number;
-  alpha: number;
-}
-
-/**
- * Periodic diagonal crystal specular glass sweep gliding across active board tiles.
- * Sweeps gently for ~1.15s out of every 5.2s cycle so the board feels like polished jewel glass
- * without distracting from candy matching.
- */
-export function computeBoardCrystalSheenState(time: number): BoardCrystalSheenState {
-  const safeTime = Number.isFinite(time) ? Math.max(0, time) : 0;
-  const cycle = 5.2;
-  const sweepDuration = 1.15;
-  const phase = safeTime % cycle;
-  if (phase >= sweepDuration) {
-    return { active: false, progress: 0, alpha: 0 };
-  }
-  const u = phase / sweepDuration;
-  const eased = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
-  const alpha = Math.sin(u * Math.PI) * 0.135;
-  return {
-    active: alpha > 0.004,
-    progress: eased,
-    alpha,
-  };
-}
-
 export interface AmbientStageMoteState {
   x: number;
   y: number;
@@ -8558,51 +8389,6 @@ export function computeBlastSpeedLines(u: number, seed: number, count = 10): Bla
     });
   }
   return lines;
-}
-
-export interface CascadeEnergyVisuals {
-  active: boolean;
-  rimAlpha: number;
-  cornerStarScale: number;
-  cornerStarAlpha: number;
-  sweepPhase: number;
-}
-
-/**
- * Always-visible (even when post-processing is off) board perimeter radiance and corner prism
- * flare parameters driven smoothly by live cascade chain energy and Fever meter intensity.
- */
-export function computeCascadeEnergyVisuals(
-  cascadeEnergy: number,
-  feverIntensity: number,
-  time: number,
-): CascadeEnergyVisuals {
-  const safeCascade = Number.isFinite(cascadeEnergy) ? Math.max(0, Math.min(1, cascadeEnergy)) : 0;
-  const safeFever = Number.isFinite(feverIntensity) ? Math.max(0, Math.min(1, feverIntensity)) : 0;
-  const safeTime = Number.isFinite(time) ? Math.max(0, time) : 0;
-
-  const feverDrive = Math.max(0, (safeFever - 0.45) / 0.55);
-  const intensity = Math.max(safeCascade, feverDrive * 0.85);
-  if (intensity <= 0.12) {
-    return {
-      active: false,
-      rimAlpha: 0,
-      cornerStarScale: 0,
-      cornerStarAlpha: 0,
-      sweepPhase: 0,
-    };
-  }
-
-  const pulse = 0.78 + 0.22 * Math.sin(safeTime * 6.4);
-  const norm = Math.min(1, (intensity - 0.12) / 0.88);
-  return {
-    active: true,
-    rimAlpha: Math.min(0.88, (0.24 + 0.58 * norm) * pulse),
-    cornerStarScale: 0.62 + 0.68 * norm * (0.85 + 0.15 * Math.sin(safeTime * 8.2)),
-    cornerStarAlpha: Math.min(0.95, (0.32 + 0.62 * norm) * pulse),
-    // Keep the sweep continuous even late in a run as energy decays.
-    sweepPhase: (safeTime * 1.15) % 1,
-  };
 }
 
 export interface CandyPrismGlintState {

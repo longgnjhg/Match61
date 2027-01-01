@@ -627,7 +627,6 @@ test('visual themes registry provides 5 neon light backgrounds, category filters
   );
   for (const nt of neonThemes) {
     assert.equal(nt.isDark, true);
-    assert.ok(nt.boardOuterGlow, `${nt.id} should define a luminous neon board outer glow`);
   }
 
   assert.equal(getThemesByCategory('dark').length, 3);
@@ -657,10 +656,8 @@ test('visual themes registry provides 5 neon light backgrounds, category filters
   }
   assert.equal(cur, VISUAL_THEMES[0].id);
 
-  // Every theme sets crystal checkerboard item tile opacity to 0.7 and HUD panel backgrounds to 0.7
+  // Every theme sets HUD panel backgrounds to 0.7
   for (const theme of VISUAL_THEMES) {
-    assert.ok(theme.tileEvenFill.endsWith(', 0.7)'), `${theme.id} tileEvenFill should be 0.7 opacity`);
-    assert.ok(theme.tileOddFill.endsWith(', 0.7)'), `${theme.id} tileOddFill should be 0.7 opacity`);
     assert.ok(theme.hudStripClass.includes('/70'), `${theme.id} hudStripClass should use 0.7 background opacity`);
     assert.ok(theme.hudDockClass.includes('/70'), `${theme.id} hudDockClass should use 0.7 background opacity`);
   }

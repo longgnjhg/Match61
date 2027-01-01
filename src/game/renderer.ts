@@ -72,7 +72,6 @@ import {
   computeBerryJamGlaze,
   computeBlastSpeedLines,
   computeBoardActiveMaskHash,
-  computeBoardCrystalSheenState,
   computeBubblegumBreath,
   computeCageLockPulse,
   computeCameraImpulse,
@@ -82,8 +81,6 @@ import {
   computeCandyIdleWave,
   computeCandyPrismGlintState,
   computeCascadeBurstSpec,
-  computeCascadeEnergyVisuals,
-  computeCascadeSurgeState,
   computeChocolateGanacheSheen,
   computeCrystalIceShimmer,
   computeDragAnticipation,
@@ -93,7 +90,6 @@ import {
   computeSolidConfectionSheen,
   computeFallMotionStreak,
   computeBoardFishDirectionTransform,
-  computeBoardRimConduitState,
   computeFishJumpState,
   fishLeapWindows,
   computeFishTargetMarkerState,
@@ -178,7 +174,6 @@ import {
   generateObstacleFractureLines,
   OBSTACLE_HIT_IMPACT_DURATION,
   POPUP_TEXT_SCALE,
-  sampleRectPerimeterPoint,
   shouldDrawCandyContactShadow,
   stepCameraZoomSpring,
   lightningTravel,
@@ -209,10 +204,23 @@ import {
   getBackdropImagePath,
   getCandyIconPath,
   getLoadedSprite,
-  UI_ICON_PATHS,
 } from './spriteAtlas';
 import { getVisualTheme } from './themes';
 import { buildCellOutline, traceCellOutline, type OutlineCorner } from './cellOutline';
+import {
+  BOARD_ART_PAD,
+  BOARD_CORNER_RADIUS,
+  BOARD_FRAME_CENTER,
+  BOARD_FRAME_WIDTH,
+  findJewelSpot,
+  getBoardPalette,
+  paintBoardFrame,
+  paintBoardJewel,
+  paintBoardTray,
+  paintBoardWell,
+  paintExitTag,
+  paintPortalRing,
+} from './boardArt';
 import { drawMoveGuide, focusedMove, type MoveGuide } from './moveGuide';
 import {
   computePracticeCellPose,
@@ -264,8 +272,6 @@ import {
 
 export const SHOW_SCORE_POPUPS = false;
 export const SHOW_CASCADE_COMBO_TEXT = false;
-export const SHOW_BOARD_RIM_CONDUIT: boolean = false;
-export const SHOW_BOARD_BORDER_EFFECTS: boolean = false;
 export const SHOW_CANDY_LANDING_EFFECTS: boolean = false;
 export const SHOW_CANDY_IDLE_SPARKLES: boolean = false;
 
@@ -4721,6 +4727,9 @@ export class GameVfxState {
 /** Widths kept free for the HUD and the booster dock beside the board on a phone held sideways. */
 const LANDSCAPE_HUD_RAIL = 208;
 const LANDSCAPE_DOCK_RAIL = 124;
+/** Heights kept free for the frame and jewel above the board, and for the exit tags below it. */
+const LANDSCAPE_BOARD_TOP = 16;
+const LANDSCAPE_BOARD_BOTTOM = 24;
 /** On all but the narrowest, a lesson sits beside the board too. Keep both in step with .practice-coach in index.css. */
 const LANDSCAPE_LESSON_RAIL = 156;
 const LANDSCAPE_LESSON_RAIL_MIN_W = 660;
@@ -4759,13 +4768,14 @@ export function computeBoardMetrics(
     const lessonBeside = lessonPanel > 0 && viewportW >= LANDSCAPE_LESSON_RAIL_MIN_W;
     const availW = viewportW - left - LANDSCAPE_DOCK_RAIL - (lessonBeside ? LANDSCAPE_LESSON_RAIL : 0);
     // Under the board the lesson card is narrow, so its text wraps onto one more line.
-    const availH = viewportH - 16 - (lessonPanel > 0 && !lessonBeside ? lessonPanel + 16 : 0);
+    const availH =
+      viewportH - LANDSCAPE_BOARD_TOP - LANDSCAPE_BOARD_BOTTOM - (lessonPanel > 0 && !lessonBeside ? lessonPanel + 8 : 0);
     const cellSize = Math.max(16, Math.floor(Math.min(availW / cols, availH / rows)));
     const boardWidth = cellSize * cols;
     const boardHeight = cellSize * rows;
     return {
       originX: Math.floor(left + (availW - boardWidth) * 0.5),
-      originY: Math.floor(8 + (availH - boardHeight) * 0.5),
+      originY: Math.floor(LANDSCAPE_BOARD_TOP + (availH - boardHeight) * 0.5),
       cellSize,
       boardWidth,
       boardHeight,
@@ -7445,8 +7455,6 @@ function getEnhancedColorBombSprite(size: number): HTMLCanvasElement | null {
 }
 
 export const CANDY_ITEM_SCALE = 1.1979;
-export const BOARD_TILE_OPACITY = 0.7;
-export const BOARD_TILE_SCALE = 1.05;
 export const OBSTACLE_SCALE = 1.03;
 export const SHOW_OBSTACLE_CONNECTIONS = false;
 export const SHOW_YELLOW_ITEM_BORDER = false;
@@ -8028,15 +8036,6 @@ type ActiveTilePulse = {
   color: string;
 };
 
-const _pulsedTileQueue: Array<{
-  r: number;
-  c: number;
-  x: number;
-  y: number;
-  w: number;
-  pulse: ActiveTilePulse;
-}> = [];
-
 const _obstacleShakeMap = new Map<number, ObstaclePreExplosionShake>();
 const _wrappedShakeMap = new Map<number, WrappedPreExplosionShake>();
 const _obstacleHitMap = new Map<
@@ -8459,34 +8458,6 @@ function getCachedFeverVignette(width: number, height: number, isDark: boolean):
   return off;
 }
 
-const portalBarSpriteCache = new Map<string, HTMLCanvasElement>();
-function getCachedPortalBarSprite(tw: number, isDark: boolean): HTMLCanvasElement | null {
-  if (typeof document === 'undefined') return null;
-  const qW = Math.max(12, Math.round(tw));
-  const key = `${qW}:${isDark ? 'd' : 'l'}`;
-  const existing = portalBarSpriteCache.get(key);
-  if (existing) return existing;
-  const off = document.createElement('canvas');
-  off.width = qW;
-  off.height = 4;
-  const octx = off.getContext('2d');
-  if (!octx) return null;
-  const grad = octx.createLinearGradient(1, 0, qW - 1, 0);
-  grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
-  grad.addColorStop(0.5, isDark ? 'rgba(125, 211, 252, 0.58)' : 'rgba(255, 255, 255, 0.82)');
-  grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-  octx.strokeStyle = grad;
-  octx.lineWidth = 2;
-  octx.lineCap = 'round';
-  octx.beginPath();
-  octx.moveTo(1, 2);
-  octx.lineTo(qW - 1, 2);
-  octx.stroke();
-  if (portalBarSpriteCache.size >= 16) portalBarSpriteCache.clear();
-  portalBarSpriteCache.set(key, off);
-  return off;
-}
-
 const fallWakeSpriteCache = new Map<CandyColor, HTMLCanvasElement>();
 function getCachedFallWakeSprite(color: CandyColor): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
@@ -8775,7 +8746,7 @@ export function renderGameFrame(
 
   const { originX, originY, cellSize } = metrics;
   const pad = Math.max(2, Math.floor(cellSize * 0.04));
-  const boardStaticCache = ensureStaticBoardLayers(grid, cellSize, visualTheme, vTheme, theme);
+  const boardStaticCache = ensureStaticBoardLayers(grid, cellSize, visualTheme, theme);
   const topActiveRows = boardStaticCache ? boardStaticCache.topActiveRows : computeTopActiveRows(grid);
 
 
@@ -8887,505 +8858,148 @@ export function renderGameFrame(
   }
   const hasObstacleHits = obstacleHitMap.size > 0;
 
-  // 2. Grounded Shaped-Board Cast Shadow + Sculpted Outer Rim + 0.7-Opacity Faceted Crystal Tiles
-  const showFeverAura = vfx.feverIntensity > 0.25;
-  const feverAlpha = showFeverAura
-    ? (0.28 + 0.18 * Math.sin(vfx.time * 6.5)) * vfx.feverIntensity
-    : 0;
-  const lowMovesAlpha = lowMoves ? 0.26 + 0.22 * (0.5 + 0.5 * Math.sin(vfx.time * 5.2)) : 0;
-  const isCellActive = (rr: number, cc: number) =>
-    rr >= 0 && rr < grid.length && cc >= 0 && cc < grid[rr].length && grid[rr][cc].active;
-
-  // 2a-shadow. Soft grounded ambient shadow silhouette so shaped boards float cleanly above the backdrop
+  // 2. The board: its shadow, tray and wells in one picture, then the frame on top
+  const palette = getBoardPalette(visualTheme, theme);
+  const wellSize = cellSize - 2;
   if (boardStaticCache) {
     ctx.drawImage(
-      boardStaticCache.shadowCanvas,
-      originX - boardStaticCache.pad,
-      originY - boardStaticCache.pad,
+      boardStaticCache.boardCanvas,
+      originX - BOARD_ART_PAD,
+      originY - BOARD_ART_PAD,
       boardStaticCache.logicalW,
       boardStaticCache.logicalH,
     );
   } else {
-    ctx.save();
-    const shadowOffsetY = Math.max(4, Math.round(cellSize * 0.11));
-    ctx.fillStyle = vTheme.isDark ? 'rgba(2, 6, 23, 0.22)' : 'rgba(58, 16, 62, 0.12)';
-    for (let r = 0; r < grid.length; r++) {
-      for (let c = 0; c < grid[r].length; c++) {
-        if (!grid[r][c].active) continue;
-        const sx = originX + c * cellSize - 1;
-        const sy = originY + r * cellSize + shadowOffsetY;
-        drawRoundedRect(ctx, sx, sy, cellSize + 2, cellSize + 1, 10);
-        ctx.fill();
-      }
+    paintBoardTray(ctx, buildBoardOutline(grid, cellSize), originX, originY, palette, 1);
+    for (const cell of grid.flat()) {
+      if (!cell.active) continue;
+      const x = originX + cell.col * cellSize + 1;
+      const y = originY + cell.row * cellSize + 1;
+      paintBoardWell(ctx, x, y, wellSize, (cell.row + cell.col) % 2 === 1, palette);
     }
-    ctx.restore();
   }
 
-  const cachedEdges = boardStaticCache?.perimeterEdges;
-  const boardOutline = boardStaticCache?.outline ?? buildBoardOutline(grid, cellSize);
-  const tracePerimeter = (outset: number) =>
-    traceCellOutline(ctx, boardOutline, originX, originY, outset, BOARD_OUTLINE_RADIUS);
-
-  if (showFeverAura || lowMoves || modeAura || vTheme.boardOuterGlow) {
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    // The pre-rendered frame is always there; fever, low moves and mode auras glow on top of it
-    if (boardStaticCache?.bezelCanvas) {
-      ctx.drawImage(
-        boardStaticCache.bezelCanvas,
-        originX - boardStaticCache.pad,
-        originY - boardStaticCache.pad,
-        boardStaticCache.logicalW,
-        boardStaticCache.logicalH,
-      );
-    }
-    if (showFeverAura || lowMoves || modeAura || !boardStaticCache?.bezelCanvas) {
-      let bezelAlpha = 1;
-      if (showFeverAura) {
-        if (vfx.feverIntensity >= 0.99) {
-          const prismHue = (vfx.time * 120) % 360;
-          const prismGrad = ctx.createLinearGradient(
-            originX,
-            originY,
-            originX + grid[0].length * cellSize,
-            originY + grid.length * cellSize,
-          );
-          prismGrad.addColorStop(0, `hsla(${prismHue.toFixed(0)}, 95%, 64%, ${Math.min(0.95, feverAlpha * 1.35).toFixed(2)})`);
-          prismGrad.addColorStop(0.5, `hsla(${((prismHue + 120) % 360).toFixed(0)}, 95%, 66%, ${Math.min(0.95, feverAlpha * 1.35).toFixed(2)})`);
-          prismGrad.addColorStop(1, `hsla(${((prismHue + 240) % 360).toFixed(0)}, 95%, 64%, ${Math.min(0.95, feverAlpha * 1.35).toFixed(2)})`);
-          ctx.strokeStyle = prismGrad;
-          ctx.lineWidth = 5.5;
-        } else {
-          ctx.strokeStyle = 'rgb(251, 191, 36)';
-          ctx.lineWidth = 4.8;
-          bezelAlpha = feverAlpha;
-        }
-      } else if (modeAura === 'boss-enraged') {
-        const pulse = 0.52 + 0.44 * (0.5 + 0.5 * Math.sin(vfx.time * 6.4));
-        const rageGrad = ctx.createLinearGradient(
-          originX,
-          originY,
-          originX + grid[0].length * cellSize,
-          originY + grid.length * cellSize,
-        );
-        rageGrad.addColorStop(0, 'rgb(244, 63, 94)');
-        rageGrad.addColorStop(0.5, 'rgb(192, 38, 211)');
-        rageGrad.addColorStop(1, 'rgb(251, 146, 60)');
-        ctx.strokeStyle = rageGrad;
-        ctx.lineWidth = 5.0;
-        bezelAlpha = pulse;
-      } else if (modeAura === 'boss-warn') {
-        const pulse = 0.36 + 0.34 * (0.5 + 0.5 * Math.sin(vfx.time * 5.0));
-        ctx.strokeStyle = 'rgb(251, 191, 36)';
-        ctx.lineWidth = 4.2;
-        bezelAlpha = pulse;
-      } else if (modeAura === 'duel-bot') {
-        const pulse = 0.42 + 0.36 * (0.5 + 0.5 * Math.sin(vfx.time * 5.6));
-        ctx.strokeStyle = 'rgb(251, 113, 133)';
-        ctx.lineWidth = 4.4;
-        bezelAlpha = pulse;
-      } else if (lowMoves) {
-        ctx.strokeStyle = 'rgb(251, 113, 133)';
-        ctx.lineWidth = 4.2;
-        bezelAlpha = lowMovesAlpha;
-      } else if (modeAura === 'zen') {
-        const calm = 0.32 + 0.16 * (0.5 + 0.5 * Math.sin(vfx.time * 1.9));
-        ctx.strokeStyle = 'rgb(52, 211, 153)';
-        ctx.lineWidth = 3.6;
-        bezelAlpha = calm;
-      } else if (vTheme.boardOuterGlow) {
-        if (visualTheme === 'classic') {
-          const worldRimGrad = ctx.createLinearGradient(
-            originX,
-            originY,
-            originX + grid[0].length * cellSize,
-            originY + grid.length * cellSize,
-          );
-          if (theme === 'lotus-honey') {
-            worldRimGrad.addColorStop(0, 'rgba(249, 168, 212, 0.92)');
-            worldRimGrad.addColorStop(0.35, 'rgba(253, 224, 71, 0.92)');
-            worldRimGrad.addColorStop(0.7, 'rgba(251, 146, 60, 0.9)');
-            worldRimGrad.addColorStop(1, 'rgba(244, 114, 182, 0.94)');
-          } else if (theme === 'frost-berry') {
-            worldRimGrad.addColorStop(0, 'rgba(165, 243, 252, 0.92)');
-            worldRimGrad.addColorStop(0.35, 'rgba(125, 211, 252, 0.92)');
-            worldRimGrad.addColorStop(0.7, 'rgba(196, 181, 253, 0.92)');
-            worldRimGrad.addColorStop(1, 'rgba(110, 231, 183, 0.92)');
-          } else {
-            worldRimGrad.addColorStop(0, 'rgba(253, 230, 138, 0.94)');
-            worldRimGrad.addColorStop(0.35, 'rgba(251, 146, 60, 0.9)');
-            worldRimGrad.addColorStop(0.7, 'rgba(249, 168, 212, 0.9)');
-            worldRimGrad.addColorStop(1, 'rgba(253, 224, 71, 0.94)');
-          }
-          ctx.strokeStyle = worldRimGrad;
-          ctx.lineWidth = 3.8;
-        } else {
-          ctx.strokeStyle = vTheme.boardOuterGlow;
-          ctx.lineWidth = 3.2;
-        }
-      }
-
-      // Radiant golden outer pulse when Fever Overdrive Blast is fully charged at 100%
-      if (SHOW_BOARD_BORDER_EFFECTS && showFeverAura && vfx.feverIntensity >= 0.99) {
-        const readyPulse = 0.55 + 0.45 * Math.sin(vfx.time * 7.2);
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = 0.24 + readyPulse * 0.28;
-        ctx.strokeStyle = 'rgb(253, 224, 71)';
-        ctx.lineWidth = 8.5 + readyPulse * 2.5;
-        tracePerimeter(2.8);
-        ctx.stroke();
-        ctx.restore();
-      } else if (SHOW_BOARD_BORDER_EFFECTS && modeAura === 'boss-enraged') {
-        const rageHalo = 0.5 + 0.5 * Math.sin(vfx.time * 6.4);
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = 0.18 + rageHalo * 0.22;
-        ctx.strokeStyle = 'rgb(244, 63, 94)';
-        ctx.lineWidth = 7.5 + rageHalo * 2.2;
-        tracePerimeter(2.6);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // Primary crisp perimeter bezel
-      ctx.globalAlpha = bezelAlpha;
-      tracePerimeter(BOARD_RIM_OUTSET);
-      ctx.stroke();
-
-      // Fine inner crystal edge highlight
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = vTheme.isDark ? 'rgba(255, 255, 255, 0.32)' : 'rgba(255, 255, 255, 0.58)';
-      ctx.lineWidth = 1.1;
-      tracePerimeter(0.3);
-      ctx.stroke();
-    }
-
-    // Prismatic cascade energy surge illuminating the board bezel during 2x+ chain reactions
-    if (SHOW_BOARD_BORDER_EFFECTS) {
-      const cascadeSurge = computeCascadeSurgeState(vfx.cascadeEnergy, vfx.time);
-      if (cascadeSurge.active) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const cGrad = ctx.createLinearGradient(
-          originX,
-          originY,
-          originX + grid[0].length * cellSize,
-          originY + grid.length * cellSize,
-        );
-        cGrad.addColorStop(0, hexWithAlpha(vfx.cascadeColor, cascadeSurge.glowAlpha));
-        cGrad.addColorStop(
-          Math.max(0.12, Math.min(0.88, cascadeSurge.shimmerPhase)),
-          hexWithAlpha('#ffffff', cascadeSurge.glowAlpha * 0.92),
-        );
-        cGrad.addColorStop(1, hexWithAlpha('#fde047', cascadeSurge.glowAlpha * 0.85));
-        ctx.strokeStyle = cGrad;
-        ctx.lineWidth = cascadeSurge.strokeWidth;
-        tracePerimeter(2.2);
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
-
-    // Orbiting prismatic rim conduit comets + pulsing corner jewel glints (disabled via SHOW_BOARD_RIM_CONDUIT)
-    if (SHOW_BOARD_RIM_CONDUIT) {
-      const rimConduit = computeBoardRimConduitState(
-        vfx.time,
-        vfx.cascadeEnergy,
-        vfx.feverIntensity,
-      );
-      if (rimConduit.active && grid.length > 0 && (grid[0]?.length ?? 0) > 0) {
-      const rx = originX - 2;
-      const ry = originY - 2;
-      const rw = grid[0].length * cellSize + 4;
-      const rh = grid.length * cellSize + 4;
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-
-      const drawComet = (headPhase: number, headColor: string, tailColor: string) => {
-        const segments = 9;
-        for (let sIdx = 1; sIdx <= segments; sIdx++) {
-          const frac0 = (sIdx - 1) / segments;
-          const frac1 = sIdx / segments;
-          const p0 = sampleRectPerimeterPoint(
-            headPhase - rimConduit.tailFraction * (1 - frac0),
-            rx,
-            ry,
-            rw,
-            rh,
-          );
-          const p1 = sampleRectPerimeterPoint(
-            headPhase - rimConduit.tailFraction * (1 - frac1),
-            rx,
-            ry,
-            rw,
-            rh,
-          );
-          ctx.globalAlpha = frac1 * frac1 * rimConduit.intensity * 0.78;
-          ctx.strokeStyle = frac1 > 0.72 ? '#ffffff' : tailColor;
-          ctx.lineWidth = 1.6 + frac1 * (rimConduit.isFeverReady ? 4.4 : 3.4);
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(p0.x, p0.y);
-          ctx.lineTo(p1.x, p1.y);
-          ctx.stroke();
-        }
-        const head = sampleRectPerimeterPoint(headPhase, rx, ry, rw, rh);
-        drawBlurredCircle(
-          ctx,
-          head.x,
-          head.y,
-          rimConduit.isFeverReady ? 14 : 11,
-          headColor,
-          rimConduit.intensity * 0.82,
-          '#ffffff',
-          rimConduit.intensity * 0.72,
-        );
-        ctx.save();
-        ctx.translate(head.x, head.y);
-        ctx.globalAlpha = rimConduit.intensity * 0.94;
-        drawCachedFourPointStar(ctx, rimConduit.isFeverReady ? 7.5 : 5.8, '#ffffff');
-        ctx.restore();
-      };
-
-      drawComet(rimConduit.cometPhaseA, rimConduit.primaryColor, rimConduit.secondaryColor);
-      drawComet(rimConduit.cometPhaseB, rimConduit.secondaryColor, rimConduit.primaryColor);
-
-      // Subtle corner jewel star glints when Fever Ready or high cascade energy
-      if (rimConduit.cornerPulse > 0.25) {
-        const corners = [
-          { x: rx, y: ry },
-          { x: rx + rw, y: ry },
-          { x: rx + rw, y: ry + rh },
-          { x: rx, y: ry + rh },
-        ];
-        for (let ci = 0; ci < corners.length; ci++) {
-          const c = corners[ci];
-          const cPulse = 0.55 + 0.45 * Math.sin(vfx.time * 6.2 + ci * 1.57);
-          ctx.save();
-          ctx.translate(c.x, c.y);
-          ctx.globalAlpha = rimConduit.cornerPulse * cPulse * 0.72;
-          drawCachedFourPointStar(
-            ctx,
-            (rimConduit.isFeverReady ? 8.2 : 6.2) * cPulse,
-            ci % 2 === 0 ? '#fef08a' : '#ffffff',
-          );
-          ctx.restore();
-        }
-      }
-      ctx.restore();
-      }
-    }
-
-    ctx.restore();
-  }
-
-  // 2a-tiles. Blit cached 0.7-opacity faceted crystal board tiles when idle, or blit pre-rendered
-  // single-tile sprites for resting tiles + animated draw for pulsing tiles during explosions
+  // Wells near an explosion squash and spring back
   _tileScaleMap.clear();
-  if (vfx.tileScalePulses.length > 0) {
-    for (let i = 0; i < vfx.tileScalePulses.length; i++) {
-      const tp = vfx.tileScalePulses[i];
-      if (tp.life < tp.delay) continue;
-      const u = Math.min(1, (tp.life - tp.delay) / Math.max(0.01, tp.maxLife));
-      const tileSign = (tp.row + tp.col) % 2 === 0 ? 1 : -1;
-      const st = computeTileExplosionScaleState(u, tp.intensity, tileSign);
-      if (
-        Math.abs(st.scale - 1) > 0.002 ||
-        Math.abs(st.scaleX - 1) > 0.002 ||
-        Math.abs(st.offsetX) > 0.05 ||
-        Math.abs(st.rotation) > 0.001 ||
-        st.glowAlpha > 0.005
-      ) {
-        _tileScaleMap.set(tp.row * 32 + tp.col, {
-          scale: st.scale,
-          scaleX: st.scaleX,
-          scaleY: st.scaleY,
-          rotation: st.rotation,
-          offsetX: st.offsetX,
-          offsetY: st.offsetY,
-          glowAlpha: st.glowAlpha,
-          shimmerProgress: st.shimmerProgress,
-          elevationPx: st.elevationPx,
-          color: tp.color,
-        });
-      }
+  for (const tp of vfx.tileScalePulses) {
+    if (tp.life < tp.delay || !grid[tp.row]?.[tp.col]?.active) continue;
+    const u = Math.min(1, (tp.life - tp.delay) / Math.max(0.01, tp.maxLife));
+    const st = computeTileExplosionScaleState(u, tp.intensity, (tp.row + tp.col) % 2 === 0 ? 1 : -1);
+    if (
+      Math.abs(st.scale - 1) > 0.002 ||
+      Math.abs(st.scaleX - 1) > 0.002 ||
+      Math.abs(st.offsetX) > 0.05 ||
+      Math.abs(st.rotation) > 0.001 ||
+      st.glowAlpha > 0.005
+    ) {
+      _tileScaleMap.set(tp.row * 32 + tp.col, { ...st, color: tp.color });
     }
   }
   const tileScaleMap = _tileScaleMap.size > 0 ? _tileScaleMap : null;
-
-  const drawSingleCrystalTile = (
-    r: number,
-    c: number,
-    x: number,
-    y: number,
-    w: number,
-    pulse?: ActiveTilePulse,
-  ) => {
-    const checker = (r + c) % 2 === 0;
-    // Ultra-fast 1-blit path for resting tiles when pre-rendered tile sprites exist
-    if (!pulse && boardStaticCache) {
-      const padT = boardStaticCache.tileSpritePad;
+  if (tileScaleMap && boardStaticCache) {
+    // Empty every moving well first, so a well that springs up covers its neighbors
+    ctx.fillStyle = palette.tray;
+    for (const key of tileScaleMap.keys()) {
+      ctx.fillRect(originX + (key % 32) * cellSize, originY + Math.floor(key / 32) * cellSize, cellSize, cellSize);
+    }
+    for (const [key, pulse] of tileScaleMap) {
+      const row = Math.floor(key / 32);
+      const col = key % 32;
+      const half = wellSize * 0.5;
+      ctx.save();
+      ctx.translate(originX + (col + 0.5) * cellSize + pulse.offsetX, originY + (row + 0.5) * cellSize + pulse.offsetY);
+      ctx.rotate(pulse.rotation);
+      // A solid well that shrinks far looks like a loose tile, so it only gives a little
+      ctx.scale(1 + (pulse.scaleX - 1) * 0.35, 1 + (pulse.scaleY - 1) * 0.35);
       ctx.drawImage(
-        checker ? boardStaticCache.evenTileCanvas : boardStaticCache.oddTileCanvas,
-        x - padT,
-        y - padT,
-        w + padT * 2,
-        w + padT * 2,
+        (row + col) % 2 === 1 ? boardStaticCache.wellBCanvas : boardStaticCache.wellACanvas,
+        -half,
+        -half,
+        wellSize,
+        wellSize,
       );
-      return;
-    }
-
-    ctx.save();
-    if (pulse) {
-      const cx = x + w * 0.5;
-      const cy = y + w * 0.5;
-      // Soft recessed socket shadow when tile punches inward (< 1.0)
-      if (pulse.scale < 0.99) {
-        const depth = Math.min(1, (1 - pulse.scale) / 0.24);
-        ctx.save();
-        ctx.fillStyle = vTheme.isDark ? 'rgb(2, 6, 23)' : 'rgb(58, 16, 62)';
-        ctx.globalAlpha = (vTheme.isDark ? 0.34 : 0.22) * depth;
-        drawRoundedRect(ctx, x, y, w, w, 8);
+      if (pulse.glowAlpha > 0.005) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = Math.min(CLEAR_TILE_FLASH_OPACITY, pulse.glowAlpha) * 0.7;
+        ctx.fillStyle = pulse.color;
+        drawRoundedRect(ctx, -half, -half, wellSize, wellSize, wellSize * 0.2);
         ctx.fill();
-        ctx.strokeStyle = '#ffffff';
-        ctx.globalAlpha = 0.18 * depth;
-        ctx.lineWidth = 1;
-        drawRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, w - 1, 8);
-        ctx.stroke();
-        ctx.restore();
-      } else if (pulse.elevationPx > 0.2) {
-        // Subtle lift shadow on elastic rebound overshoot
-        ctx.save();
-        ctx.fillStyle = vTheme.isDark ? 'rgba(2, 6, 23, 0.28)' : 'rgba(58, 16, 62, 0.16)';
-        const shW = w * pulse.scaleX;
-        const shH = w * pulse.scaleY;
-        drawRoundedRect(
-          ctx,
-          cx - shW * 0.5,
-          cy - shH * 0.5 + pulse.elevationPx * 0.5,
-          shW,
-          shH,
-          8,
-        );
-        ctx.fill();
-        ctx.restore();
       }
-      ctx.translate(cx + pulse.offsetX, cy + pulse.offsetY);
-      if (Math.abs(pulse.rotation) > 0.0005) ctx.rotate(pulse.rotation);
-      ctx.scale(pulse.scaleX, pulse.scaleY);
-      ctx.translate(-cx, -cy);
-    }
-
-    if (boardStaticCache) {
-      const padT = boardStaticCache.tileSpritePad;
-      ctx.drawImage(
-        checker ? boardStaticCache.evenTileCanvas : boardStaticCache.oddTileCanvas,
-        x - padT,
-        y - padT,
-        w + padT * 2,
-        w + padT * 2,
-      );
-    } else {
-      drawCrystalTileFace(ctx, x, y, w, checker, vTheme);
-    }
-
-    if (pulse && pulse.glowAlpha > 0.005) {
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = Math.min(CLEAR_TILE_FLASH_OPACITY, pulse.glowAlpha);
-      ctx.fillStyle = pulse.color;
-      drawRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, w - 1, 8);
-      ctx.fill();
-      ctx.globalAlpha = Math.min(CLEAR_TILE_FLASH_OPACITY, pulse.glowAlpha);
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.75;
-      drawRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, w - 1, 8);
-      ctx.stroke();
-
-      // Dynamic diagonal crystal facet shimmer sweeping across the tile on impact (disabled via SHOW_LIGHT_STREAKS)
-      if (SHOW_LIGHT_STREAKS && pulse.shimmerProgress >= 0) {
-        const su = pulse.shimmerProgress;
-        ctx.save();
-        drawRoundedRect(ctx, x + 1, y + 1, w - 2, w - 2, 7);
-        ctx.clip();
-        ctx.globalAlpha = Math.sin(su * Math.PI) * CLEAR_TILE_FLASH_OPACITY;
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = Math.max(2.5, w * 0.15);
-        const sweep = (su * 1.8 - 0.4) * w;
-        ctx.beginPath();
-        ctx.moveTo(x + sweep - w * 0.35, y + w);
-        ctx.lineTo(x + sweep + w * 0.35, y);
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
-    ctx.restore();
-  };
-
-  if (boardStaticCache && !tileScaleMap) {
-    ctx.drawImage(
-      boardStaticCache.tilesCanvas,
-      originX - boardStaticCache.pad,
-      originY - boardStaticCache.pad,
-      boardStaticCache.logicalW,
-      boardStaticCache.logicalH,
-    );
-  } else {
-    _pulsedTileQueue.length = 0;
-
-    for (let r = 0; r < grid.length; r++) {
-      const rowCells = grid[r];
-      for (let c = 0; c < rowCells.length; c++) {
-        if (!rowCells[c].active) continue;
-        const w = (cellSize - 2) * BOARD_TILE_SCALE;
-        const tileOffset = (cellSize - w) * 0.5;
-        const x = originX + c * cellSize + tileOffset;
-        const y = originY + r * cellSize + tileOffset;
-        const tilePulse = tileScaleMap ? tileScaleMap.get(r * 32 + c) : undefined;
-        if (tilePulse) {
-          _pulsedTileQueue.push({ r, c, x, y, w, pulse: tilePulse });
-        } else {
-          drawSingleCrystalTile(r, c, x, y, w);
-        }
-      }
-    }
-
-    // Draw pulsing tiles in a second pass so rebounding crystal tiles layer cleanly above resting neighbors
-    for (let i = 0; i < _pulsedTileQueue.length; i++) {
-      const item = _pulsedTileQueue[i];
-      drawSingleCrystalTile(item.r, item.c, item.x, item.y, item.w, item.pulse);
+      ctx.restore();
     }
   }
 
-  // Periodic subtle diagonal crystal specular glass sheen sweeping across active board tiles (disabled via SHOW_LIGHT_STREAKS)
-  if (SHOW_LIGHT_STREAKS && vfx.ambientEffectsEnabled) {
-    const boardSheen = computeBoardCrystalSheenState(vfx.time);
-    if (boardSheen.active) {
-      const bw = metrics.boardWidth;
-      const bh = metrics.boardHeight;
-      const bandW = Math.max(cellSize * 1.35, bw * 0.22);
-      const travelX = originX - bandW + (bw + bh * 0.45 + bandW * 2) * boardSheen.progress;
-      ctx.save();
-      ctx.beginPath();
-      drawRoundedRect(ctx, originX, originY, bw, bh, 14);
-      ctx.clip();
-      ctx.globalCompositeOperation = 'lighter';
-      const sheenGrad = ctx.createLinearGradient(
-        travelX - bandW * 0.55,
+  if (boardStaticCache) {
+    ctx.drawImage(
+      boardStaticCache.frameCanvas,
+      originX - BOARD_ART_PAD,
+      originY - BOARD_ART_PAD,
+      boardStaticCache.logicalW,
+      boardStaticCache.logicalH,
+    );
+
+    // Fever, low moves and the special modes light the frame up
+    const wave = (speed: number) => 0.5 + 0.5 * Math.sin(vfx.time * speed);
+    const diagonal = (colors: readonly string[]) => {
+      const gradient = ctx.createLinearGradient(
+        originX,
         originY,
-        travelX + bandW * 0.55,
-        originY + bh * 0.42,
+        originX + metrics.boardWidth,
+        originY + metrics.boardHeight,
       );
-      sheenGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
-      sheenGrad.addColorStop(0.42, `rgba(255, 255, 255, ${(boardSheen.alpha * 0.58).toFixed(3)})`);
-      sheenGrad.addColorStop(0.5, `rgba(255, 255, 255, ${boardSheen.alpha.toFixed(3)})`);
-      sheenGrad.addColorStop(0.58, `rgba(224, 242, 254, ${(boardSheen.alpha * 0.52).toFixed(3)})`);
-      sheenGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      ctx.fillStyle = sheenGrad;
-      ctx.fillRect(originX, originY, bw, bh);
+      colors.forEach((color, i) => gradient.addColorStop(i / (colors.length - 1), color));
+      return gradient;
+    };
+    let aura: { color: string | CanvasGradient; alpha: number } | null = null;
+    if (vfx.feverIntensity > 0.25) {
+      const alpha = (0.28 + 0.18 * Math.sin(vfx.time * 6.5)) * vfx.feverIntensity;
+      const hue = (vfx.time * 120) % 360;
+      aura =
+        vfx.feverIntensity >= 0.99
+          ? {
+              color: diagonal([0, 120, 240].map((turn) => `hsl(${((hue + turn) % 360).toFixed(0)}, 95%, 65%)`)),
+              alpha: Math.min(0.95, alpha * 1.6),
+            }
+          : { color: '#fbbf24', alpha };
+    } else if (modeAura === 'boss-enraged') {
+      aura = { color: diagonal(['#f43f5e', '#c026d3', '#fb923c']), alpha: 0.52 + 0.44 * wave(6.4) };
+    } else if (modeAura === 'boss-warn') {
+      aura = { color: '#fbbf24', alpha: 0.36 + 0.34 * wave(5) };
+    } else if (modeAura === 'duel-bot') {
+      aura = { color: '#fb7185', alpha: 0.42 + 0.36 * wave(5.6) };
+    } else if (lowMoves) {
+      aura = { color: '#f43f5e', alpha: 0.3 + 0.45 * wave(5.2) };
+    } else if (modeAura === 'zen') {
+      aura = { color: '#34d399', alpha: 0.32 + 0.16 * wave(1.9) };
+    }
+    if (aura) {
+      const traceFrame = (outset: number) =>
+        traceCellOutline(ctx, boardStaticCache.outline, originX, originY, outset, BOARD_CORNER_RADIUS);
+      ctx.save();
+      ctx.globalAlpha = aura.alpha;
+      ctx.strokeStyle = aura.color;
+      ctx.lineWidth = BOARD_FRAME_WIDTH;
+      traceFrame(BOARD_FRAME_CENTER);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.4;
+      traceFrame(BOARD_FRAME_CENTER + 1);
+      ctx.stroke();
       ctx.restore();
+    }
+
+    const spot = boardStaticCache.jewelSpot;
+    const jewel = spot && getCachedObstacleSprite(`jewel-${visualTheme}-${theme}`, BOARD_JEWEL_SIZE, (octx, size) =>
+      paintBoardJewel(octx, size / 2, size / 2, size * 0.94, palette),
+    );
+    if (jewel) {
+      ctx.drawImage(
+        jewel,
+        originX + spot.x * cellSize - BOARD_JEWEL_SIZE / 2,
+        originY + spot.row * cellSize - BOARD_FRAME_CENTER - BOARD_JEWEL_SIZE / 2,
+        BOARD_JEWEL_SIZE,
+        BOARD_JEWEL_SIZE,
+      );
     }
   }
 
@@ -9460,51 +9074,25 @@ export function renderGameFrame(
     }
   }
 
-  // 2a. Living top-edge candy spawn shimmer portals (pulse brighter with crystalline star bead when candies drop in)
-  const portalSprite = getCachedPortalBarSprite(cellSize * 0.64, vTheme.isDark);
+  // 2a. The inner edge of the frame glows where candies drop in
   for (let c = 0; c < topActiveRows.length; c++) {
     const topR = topActiveRows[c];
-    if (topR < 0) continue;
-    const topCandy = grid[topR]?.[c]?.candy;
-    const colFalling = Boolean(topCandy && topCandy.y < topR - 0.08);
-    const portalPulse = computeSpawnPortalPulse(vfx.time, c, colFalling);
-    const barW = cellSize * portalPulse.widthScale;
-    const tx = originX + (c + 0.5) * cellSize - barW * 0.5;
+    const topCandy = topR >= 0 ? grid[topR][c].candy : null;
+    if (!topCandy || topCandy.y >= topR - 0.08) continue;
+    const pulse = computeSpawnPortalPulse(vfx.time, c, true);
+    const cx = originX + (c + 0.5) * cellSize;
     const ty = originY + topR * cellSize;
+    const half = cellSize * pulse.widthScale * 0.5;
     ctx.save();
-    ctx.globalAlpha = Math.min(1, portalPulse.glowAlpha + (colFalling ? 0.15 : 0.25));
-    if (portalSprite) {
-      ctx.drawImage(portalSprite, tx, ty - 1, barW, colFalling ? 5 : 4);
-    } else {
-      const portalGrad = ctx.createLinearGradient(tx, ty + 1, tx + barW, ty + 1);
-      portalGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
-      portalGrad.addColorStop(
-        0.5,
-        colFalling
-          ? 'rgba(254, 240, 138, 0.92)'
-          : vTheme.isDark
-            ? 'rgba(125, 211, 252, 0.65)'
-            : 'rgba(255, 255, 255, 0.85)',
-      );
-      portalGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      ctx.strokeStyle = portalGrad;
-      ctx.lineWidth = colFalling ? 2.6 : 2;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(tx, ty + 1);
-      ctx.lineTo(tx + barW, ty + 1);
-      ctx.stroke();
-    }
-    if (portalPulse.beadAlpha > 0.06) {
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = Math.min(1, portalPulse.beadAlpha);
-      ctx.translate(originX + (c + 0.5) * cellSize, ty + 1);
-      drawCachedFourPointStar(
-        ctx,
-        Math.max(2.6, cellSize * portalPulse.beadRadiusRatio),
-        colFalling ? '#fef08a' : vTheme.isDark ? '#67e8f9' : '#ffffff',
-      );
-    }
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = Math.min(1, pulse.glowAlpha + 0.15);
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - half, ty);
+    ctx.lineTo(cx + half, ty);
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -9519,8 +9107,6 @@ export function renderGameFrame(
       for (let i = 0; i < exitCols.length; i++) _exitColSet.add(exitCols[i]);
       exitSet = _exitColSet;
     }
-    const slide = ((vfx.time * 1.8) % 1) * 5;
-    const exitImg = getLoadedSprite(UI_ICON_PATHS.exitIndicator);
 
     // Find topmost active Gummi Dragon row in each column for subtle drop-chute visual guidance
     _dragonTopRowByCol.clear();
@@ -9541,7 +9127,6 @@ export function renderGameFrame(
       if (bottomRow < 0) continue;
       const cx = originX + (c + 0.5) * cellSize;
       const edgeY = originY + (bottomRow + 1) * cellSize;
-      const baseY = edgeY + 3;
       const hasActiveDragon = dragonTopRowByCol.has(c);
       const pulse = 0.65 + 0.35 * Math.sin(vfx.time * 4.4 + c * 0.55);
 
@@ -9590,73 +9175,44 @@ export function renderGameFrame(
         ctx.restore();
       }
 
-      // Glowing pink/gold exit gate bar along the bottom lip of each active column
-      const barW = cellSize * (hasActiveDragon ? 0.8 : 0.72);
-      const barX = cx - barW * 0.5;
+      // The exit itself: a lit slot in the frame with a tag hanging from it
+      const slotY = edgeY + BOARD_FRAME_CENTER;
+      const slotHalf = cellSize * 0.32;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const auraR = Math.max(18, cellSize * (hasActiveDragon ? 0.5 : 0.42));
       drawBlurredCircle(
         ctx,
         cx,
-        edgeY + 6,
-        auraR,
+        slotY + 4,
+        cellSize * (hasActiveDragon ? 0.5 : 0.4),
         hasActiveDragon ? '#fde047' : '#f472b6',
-        (hasActiveDragon ? 0.62 : 0.5) * pulse,
-        '#ff4da6',
-        0.34,
+        (hasActiveDragon ? 0.55 : 0.36) * pulse,
       );
-
+      ctx.globalCompositeOperation = 'source-over';
       ctx.lineCap = 'round';
-      ctx.globalAlpha = (hasActiveDragon ? 0.86 : 0.72) * pulse;
-      ctx.strokeStyle = hasActiveDragon ? '#fbbf24' : '#f472b6';
-      ctx.lineWidth = hasActiveDragon ? 5.5 : 5;
-      ctx.beginPath();
-      ctx.moveTo(barX, edgeY - 1);
-      ctx.lineTo(barX + barW, edgeY - 1);
-      ctx.stroke();
-
-      ctx.globalAlpha = (hasActiveDragon ? 0.96 : 0.88) * pulse;
-      ctx.strokeStyle = hasActiveDragon ? '#fef9c3' : '#fdf2f8';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.moveTo(barX + 3, edgeY - 1);
-      ctx.lineTo(barX + barW - 3, edgeY - 1);
-      ctx.stroke();
+      for (const [color, lineWidth, alpha] of [
+        ['#8c1556', 6.4, 1],
+        [hasActiveDragon ? '#ffc93f' : '#ff6fb5', 4.4, 1],
+        ['#ffffff', 1.8, 0.45 + 0.5 * pulse],
+      ] as const) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lineWidth;
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        ctx.moveTo(cx - slotHalf, slotY);
+        ctx.lineTo(cx + slotHalf, slotY);
+        ctx.stroke();
+      }
       ctx.restore();
 
-      if (exitImg) {
-        const ew = Math.min(30, cellSize * 0.54);
-        const eh = ew;
-        const bobY = baseY + Math.sin(vfx.time * 4.4 + c * 0.55) * 2.2;
-        ctx.save();
-        ctx.globalAlpha = 0.96;
-        ctx.drawImage(exitImg, cx - ew * 0.5, bobY, ew, eh);
-        ctx.restore();
-        continue;
+      const tagSize = Math.min(30, cellSize * 0.5);
+      const tag = getCachedObstacleSprite('exit-tag', tagSize, (octx, size) =>
+        paintExitTag(octx, size / 2, size * 0.08, size * 0.82),
+      );
+      if (tag) {
+        const bob = (hasActiveDragon ? 2 : 1) * (1 + Math.sin(vfx.time * 4.4 + c * 0.55));
+        ctx.drawImage(tag, cx - tagSize / 2, slotY + 2 + bob, tagSize, tagSize);
       }
-      const halfW = Math.min(10, cellSize * 0.21);
-
-      // Glowing pink downward double-chevron exit arrows fallback
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      for (let chev = 0; chev < 2; chev++) {
-        const cy = baseY + 2 + chev * 6 + slide * 0.55;
-        const alpha = (chev === 0 ? 0.92 : 0.64) * pulse;
-        ctx.globalAlpha = alpha;
-        ctx.strokeStyle = '#f472b6';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(cx - halfW, cy);
-        ctx.lineTo(cx, cy + 5.5);
-        ctx.lineTo(cx + halfW, cy);
-        ctx.stroke();
-
-        ctx.strokeStyle = '#fdf2f8';
-        ctx.lineWidth = 1.8;
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
     }
     ctx.restore();
   }
@@ -9680,37 +9236,29 @@ export function renderGameFrame(
         ctx.save();
         ctx.translate(px, py);
 
-        // Outer luminous halo
+        // Soft halo behind a glossy ring
         ctx.globalCompositeOperation = 'lighter';
         ctx.fillStyle = hue;
-        ctx.globalAlpha = 0.34 * pulse;
+        ctx.globalAlpha = 0.26 * pulse;
         ctx.beginPath();
-        ctx.ellipse(0, 0, cellSize * 0.58 * pulse, Math.max(7, cellSize * 0.17) * pulse, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, cellSize * 0.6 * pulse, cellSize * 0.27 * pulse, 0, 0, Math.PI * 2);
         ctx.fill();
-
-        // Vivid portal body
         ctx.globalCompositeOperation = 'source-over';
-        ctx.globalAlpha = 0.94;
-        ctx.fillStyle = hue;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, cellSize * 0.44 * pulse, Math.max(4.5, cellSize * 0.105) * pulse, 0, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.globalAlpha = 1;
+        const ring = getCachedObstacleSprite(`portal-${hue}`, cellSize, (octx, size) =>
+          paintPortalRing(octx, size / 2, size / 2, size * 0.96, hue),
+        );
+        if (ring) ctx.drawImage(ring, -cellSize / 2, -cellSize / 2, cellSize, cellSize);
 
-        // Swirling dashed highlight ring inside slit
+        // Dashes run around the ring, one way in and the other way out
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-        ctx.lineWidth = 1.6;
-        ctx.setLineDash([5, 5]);
+        ctx.lineWidth = Math.max(1.4, cellSize * 0.032);
+        ctx.setLineDash([5, 7]);
         ctx.lineDashOffset = (endIdx === 0 ? 1 : -1) * nowMs * 0.04;
         ctx.beginPath();
-        ctx.ellipse(0, 0, cellSize * 0.35, Math.max(2.6, cellSize * 0.062), 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, cellSize * 0.385, cellSize * 0.154, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
-
-        // Bright white core
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, cellSize * 0.22, Math.max(1.8, cellSize * 0.038), 0, 0, Math.PI * 2);
-        ctx.fill();
         ctx.restore();
       }
 
@@ -10922,6 +10470,7 @@ export function renderGameFrame(
   }
 
   // Striped candy beams run behind items and stay clipped strictly inside the active board interior.
+  const isCellActive = (r: number, c: number) => Boolean(grid[r]?.[c]?.active);
   const clipToTiles = () => {
     ctx.beginPath();
     for (let r = 0; r < grid.length; r++) {
@@ -13766,59 +13315,6 @@ export function renderGameFrame(
     ctx.restore();
   }
 
-  const cascadeVis = computeCascadeEnergyVisuals(vfx.cascadeEnergy, vfx.feverIntensity, vfx.time);
-  const rimAlpha = Math.max(
-    cascadeBreath.rimShimmerAlpha * (vfx.postProcessing !== 'off' ? 1 : 0.72),
-    cascadeVis.rimAlpha * (vfx.postProcessing !== 'off' ? 1 : 0.78),
-  );
-  if (SHOW_BOARD_BORDER_EFFECTS && (cascadeVis.active || rimAlpha > 0.04) && vfx.particleLevel !== 'off') {
-    // Move a diagonal band of light over the actual cell boundary, including
-    // cutouts. The intersection with each exposed edge is a moving highlight.
-    const span = metrics.boardWidth + metrics.boardHeight;
-    const front = (cascadeVis.active ? cascadeVis.sweepPhase : cascadeBreath.rimPhase) * span;
-    const extent = cellSize * 1.6;
-    const sx = originX + front * 0.5;
-    const sy = originY + front * 0.5;
-    const primary = vfx.cascadeColor || '#fde047';
-    const accent = vfx.feverIntensity > 0.4 ? '#f472b6' : '#38bdf8';
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.lineCap = 'round';
-    const rim = ctx.createLinearGradient(sx - extent, sy - extent, sx + extent, sy + extent);
-    rim.addColorStop(0, hexWithAlpha(primary, 0));
-    rim.addColorStop(0.36, hexWithAlpha(primary, rimAlpha));
-    rim.addColorStop(0.5, hexWithAlpha('#ffffff', rimAlpha));
-    rim.addColorStop(0.64, hexWithAlpha(accent, rimAlpha));
-    rim.addColorStop(1, hexWithAlpha(accent, 0));
-    ctx.strokeStyle = rim;
-    tracePerimeter(3);
-    ctx.lineWidth = 9;
-    ctx.globalAlpha = 0.28;
-    ctx.stroke();
-    ctx.lineWidth = 3;
-    ctx.globalAlpha = 1;
-    ctx.stroke();
-
-    if (cascadeVis.active && cachedEdges) {
-      const radius = Math.max(7, cellSize * 0.26) * cascadeVis.cornerStarScale;
-      for (const e of cachedEdges) {
-        const d = front - e.x1 - e.y1;
-        if (d < 0 || d >= cellSize) continue;
-        const x = originX + e.x1 + (e.nx ? 3 * e.nx : d);
-        const y = originY + e.y1 + (e.ny ? 3 * e.ny : d);
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(vfx.time * 2.4);
-        ctx.globalAlpha = cascadeVis.cornerStarAlpha;
-        drawBlurredCircle(ctx, 0, 0, radius * 1.9, primary, 0.65);
-        drawCachedFourPointStar(ctx, radius, accent);
-        drawCachedFourPointStar(ctx, radius * 0.68, '#ffffff');
-        ctx.restore();
-      }
-    }
-    ctx.restore();
-  }
-
   ctx.restore();
 
   // 12. Screen-Space Post-Processing Pass (Zero-Readback Studio Bloom + Cached Vignette + Urgency/Fever Radiance)
@@ -13983,124 +13479,45 @@ export function renderVfxParticles(
   renderRoyalParticles(ctx, vfx, getShatterPicture);
 }
 
-interface BoardPerimeterEdge {
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-  nx: number;
-  ny: number;
-}
-
 interface CachedBoardLayers {
-  rows: number;
-  cols: number;
-  qCell: number;
+  cellSize: number;
   visualTheme: VisualThemeId;
-  levelTheme: 'sky-caramel' | 'lotus-honey' | 'frost-berry';
+  levelTheme: WorldTheme;
   maskHash: number;
-  pad: number;
   logicalW: number;
   logicalH: number;
-  tileSpritePad: number;
-  shadowCanvas: HTMLCanvasElement;
-  tilesCanvas: HTMLCanvasElement;
-  evenTileCanvas: HTMLCanvasElement;
-  oddTileCanvas: HTMLCanvasElement;
-  bezelCanvas: HTMLCanvasElement | null;
-  perimeterEdges: BoardPerimeterEdge[];
+  /** Shadow, tray and resting wells. */
+  boardCanvas: HTMLCanvasElement;
+  frameCanvas: HTMLCanvasElement;
+  wellACanvas: HTMLCanvasElement;
+  wellBCanvas: HTMLCanvasElement;
   outline: OutlineCorner[][];
+  jewelSpot: { x: number; row: number } | null;
   topActiveRows: number[];
   bottomActiveRows: number[];
 }
 
-/** Corner radius of the board silhouette at zero outset, matched to the tile corners. */
-const BOARD_OUTLINE_RADIUS = 9;
-const BOARD_RIM_WIDTH = 5.4;
-const BOARD_RIM_OUTSET = 2.9;
+const BOARD_JEWEL_SIZE = 36;
 
 function buildBoardOutline(grid: GridCell[][], cellSize: number): OutlineCorner[][] {
   return buildCellOutline(grid.flat().filter((cell) => cell.active), cellSize);
 }
 
-export function drawCrystalTileFace(
-  tctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  checker: boolean,
-  vTheme: ReturnType<typeof getVisualTheme>,
-): void {
-  tctx.save();
-  tctx.fillStyle = checker ? vTheme.tileEvenFill : vTheme.tileOddFill;
-  drawRoundedRect(tctx, x, y, w, w, 8);
-  tctx.fill();
-
-  // Keep interior crystal shading strictly within the tile's 0.7 alpha channel
-  // so gradients and facet highlights never stack opacity above BOARD_TILE_OPACITY.
-  tctx.save();
-  tctx.globalCompositeOperation = 'source-atop';
-
-  // Shade each tile as a shallow well: darker under its top edge, lit along the bottom
-  const depthGrad = tctx.createLinearGradient(x, y, x, y + w);
-  if (vTheme.isDark) {
-    depthGrad.addColorStop(0, 'rgba(2, 6, 23, 0.3)');
-    depthGrad.addColorStop(0.22, 'rgba(2, 6, 23, 0.06)');
-    depthGrad.addColorStop(0.6, 'rgba(255, 255, 255, 0)');
-    depthGrad.addColorStop(1, 'rgba(255, 255, 255, 0.09)');
-  } else {
-    depthGrad.addColorStop(0, 'rgba(30, 12, 74, 0.26)');
-    depthGrad.addColorStop(0.2, 'rgba(30, 12, 74, 0.06)');
-    depthGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0.02)');
-    depthGrad.addColorStop(1, 'rgba(255, 255, 255, 0.2)');
-  }
-  tctx.fillStyle = depthGrad;
-  drawRoundedRect(tctx, x + 0.5, y + 0.5, w - 1, w - 1, 7.5);
-  tctx.fill();
-
-  // Even lift on alternate tiles keeps the checker readable without a hard facet line
-  tctx.globalAlpha = BOARD_TILE_OPACITY;
-  tctx.fillStyle = checker ? 'rgba(255, 255, 255, 0.07)' : 'rgba(255, 255, 255, 0.02)';
-  drawRoundedRect(tctx, x + 0.5, y + 0.5, w - 1, w - 1, 7.5);
-  tctx.fill();
-  tctx.restore();
-
-  // Light catches the lower lip of the well
-  tctx.globalAlpha = BOARD_TILE_OPACITY;
-  tctx.strokeStyle = vTheme.isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.34)';
-  tctx.lineWidth = 1;
-  tctx.beginPath();
-  tctx.moveTo(x + 8, y + w - 1.5);
-  tctx.lineTo(x + w - 8, y + w - 1.5);
-  tctx.stroke();
-
-  tctx.strokeStyle = vTheme.tileBorderStroke;
-  tctx.lineWidth = 1;
-  drawRoundedRect(tctx, x, y, w, w, 8);
-  tctx.stroke();
-  tctx.restore();
-}
-
 let cachedBoardLayers: CachedBoardLayers | null = null;
 
+/** Paints the board once; it is painted again only when its shape, size or colors change. */
 function ensureStaticBoardLayers(
   grid: GridCell[][],
   cellSize: number,
   visualTheme: VisualThemeId,
-  vTheme: ReturnType<typeof getVisualTheme>,
-  levelTheme: 'sky-caramel' | 'lotus-honey' | 'frost-berry' = 'sky-caramel',
+  levelTheme: WorldTheme = 'sky-caramel',
 ): CachedBoardLayers | null {
-  if (typeof document === 'undefined' || grid.length === 0) return null;
-  const rows = grid.length;
   const cols = grid[0]?.length ?? 0;
-  if (cols === 0) return null;
-  const qCell = Math.round(cellSize * 2) / 2;
+  if (typeof document === 'undefined' || cols === 0) return null;
   const maskHash = computeBoardActiveMaskHash(grid);
   if (
     cachedBoardLayers &&
-    cachedBoardLayers.rows === rows &&
-    cachedBoardLayers.cols === cols &&
-    cachedBoardLayers.qCell === qCell &&
+    cachedBoardLayers.cellSize === cellSize &&
     cachedBoardLayers.visualTheme === visualTheme &&
     cachedBoardLayers.levelTheme === levelTheme &&
     cachedBoardLayers.maskHash === maskHash
@@ -14108,232 +13525,54 @@ function ensureStaticBoardLayers(
     return cachedBoardLayers;
   }
 
-  const shadowOffsetY = Math.max(4, Math.round(cellSize * 0.11));
-  const pad = Math.ceil(shadowOffsetY + 12);
-  const logicalW = Math.ceil(cols * cellSize + pad * 2);
-  const logicalH = Math.ceil(rows * cellSize + pad * 2);
-  const scale = 2;
-
-  const shadowCanvas = document.createElement('canvas');
-  shadowCanvas.width = logicalW * scale;
-  shadowCanvas.height = logicalH * scale;
-  const sctx = shadowCanvas.getContext('2d');
-
-  const tilesCanvas = document.createElement('canvas');
-  tilesCanvas.width = logicalW * scale;
-  tilesCanvas.height = logicalH * scale;
-  const tctx = tilesCanvas.getContext('2d');
-
-  const tileSpritePad = 1;
-  const tileW = Math.max(4, (cellSize - 2) * BOARD_TILE_SCALE);
-  const tileOffset = (cellSize - tileW) * 0.5;
-  const tileOverhang = Math.max(0, -tileOffset);
-  const tileLogicalSpan = Math.max(4, tileW + tileSpritePad * 2);
-  const evenTileCanvas = document.createElement('canvas');
-  evenTileCanvas.width = Math.max(1, Math.ceil(tileLogicalSpan * scale));
-  evenTileCanvas.height = Math.max(1, Math.ceil(tileLogicalSpan * scale));
-  const ectx = evenTileCanvas.getContext('2d');
-
-  const oddTileCanvas = document.createElement('canvas');
-  oddTileCanvas.width = evenTileCanvas.width;
-  oddTileCanvas.height = evenTileCanvas.height;
-  const octx = oddTileCanvas.getContext('2d');
-
-  if (!sctx || !tctx || !ectx || !octx) return null;
-
-  const tileScaleX = evenTileCanvas.width / tileLogicalSpan;
-  const tileScaleY = evenTileCanvas.height / tileLogicalSpan;
-  ectx.scale(tileScaleX, tileScaleY);
-  drawCrystalTileFace(ectx, tileSpritePad, tileSpritePad, tileW, true, vTheme);
-  octx.scale(tileScaleX, tileScaleY);
-  drawCrystalTileFace(octx, tileSpritePad, tileSpritePad, tileW, false, vTheme);
-
+  const palette = getBoardPalette(visualTheme, levelTheme);
   const outline = buildBoardOutline(grid, cellSize);
+  const logicalW = Math.ceil(cols * cellSize + BOARD_ART_PAD * 2);
+  const logicalH = Math.ceil(grid.length * cellSize + BOARD_ART_PAD * 2);
+  const scale = 2;
+  const paint = (w: number, h: number, draw: (pctx: CanvasRenderingContext2D) => void): HTMLCanvasElement | null => {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(w * scale);
+    canvas.height = Math.ceil(h * scale);
+    const pctx = canvas.getContext('2d');
+    if (!pctx) return null;
+    pctx.scale(canvas.width / w, canvas.height / h);
+    draw(pctx);
+    return canvas;
+  };
 
-  sctx.scale(scale, scale);
-  // Soft two-tier grounded board pedestal shadow (ambient bloom + tighter contact lip)
-  sctx.fillStyle = vTheme.isDark ? 'rgba(2, 6, 23, 0.32)' : 'rgba(58, 16, 62, 0.16)';
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      if (!grid[r][c].active) continue;
-      const sx = pad + c * cellSize - 3;
-      const sy = pad + r * cellSize + shadowOffsetY + 2;
-      drawRoundedRect(sctx, sx, sy, cellSize + 6, cellSize + 4, 12);
-      sctx.fill();
+  const wellSize = Math.max(4, cellSize - 2);
+  const wellACanvas = paint(wellSize, wellSize, (pctx) => paintBoardWell(pctx, 0, 0, wellSize, false, palette));
+  const wellBCanvas = paint(wellSize, wellSize, (pctx) => paintBoardWell(pctx, 0, 0, wellSize, true, palette));
+  if (!wellACanvas || !wellBCanvas) return null;
+  const boardCanvas = paint(logicalW, logicalH, (pctx) => {
+    paintBoardTray(pctx, outline, BOARD_ART_PAD, BOARD_ART_PAD, palette, scale);
+    for (const { row, col, active } of grid.flat()) {
+      if (!active) continue;
+      const well = (row + col) % 2 === 1 ? wellBCanvas : wellACanvas;
+      pctx.drawImage(well, BOARD_ART_PAD + col * cellSize + 1, BOARD_ART_PAD + row * cellSize + 1, wellSize, wellSize);
     }
-  }
-  sctx.fillStyle = vTheme.isDark ? 'rgba(2, 6, 23, 0.42)' : 'rgba(88, 20, 72, 0.22)';
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      if (!grid[r][c].active) continue;
-      const sx = pad + c * cellSize - 1;
-      const sy = pad + r * cellSize + Math.max(2, Math.round(shadowOffsetY * 0.55));
-      drawRoundedRect(sctx, sx, sy, cellSize + 2, cellSize + 1, 10);
-      sctx.fill();
-    }
-  }
+  });
+  const frameCanvas = paint(logicalW, logicalH, (pctx) =>
+    paintBoardFrame(pctx, outline, BOARD_ART_PAD, BOARD_ART_PAD, palette),
+  );
+  if (!boardCanvas || !frameCanvas) return null;
 
-  // Clear the shadow inside the board so it never darkens the translucent tiles
-  sctx.save();
-  sctx.globalCompositeOperation = 'destination-out';
-  sctx.fillStyle = '#000';
-  traceCellOutline(sctx, outline, pad, pad, tileOverhang, BOARD_OUTLINE_RADIUS);
-  sctx.fill();
-  sctx.restore();
-
-  // Fill the small gaps where rounded tile corners meet, so the backdrop does not sparkle through
-  const groutCanvas = document.createElement('canvas');
-  groutCanvas.width = shadowCanvas.width;
-  groutCanvas.height = shadowCanvas.height;
-  const gctx = groutCanvas.getContext('2d');
-  if (gctx) {
-    gctx.scale(scale, scale);
-    gctx.fillStyle = vTheme.tileEvenFill;
-    traceCellOutline(gctx, outline, pad, pad, tileOverhang, BOARD_OUTLINE_RADIUS);
-    gctx.fill();
-    gctx.globalCompositeOperation = 'destination-out';
-    gctx.fillStyle = '#000';
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        if (!grid[r][c].active) continue;
-        drawRoundedRect(
-          gctx,
-          pad + c * cellSize + tileOffset,
-          pad + r * cellSize + tileOffset,
-          tileW,
-          tileW,
-          8,
-        );
-        gctx.fill();
-      }
-    }
-    sctx.drawImage(groutCanvas, 0, 0, logicalW, logicalH);
-  }
-
-  tctx.scale(scale, scale);
-  const perimeterEdges: BoardPerimeterEdge[] = [];
-  const activeAt = (r: number, c: number) =>
-    r >= 0 && r < rows && c >= 0 && c < cols && Boolean(grid[r][c]?.active);
-
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      if (!grid[r][c].active) continue;
-      const rx = c * cellSize;
-      const ry = r * cellSize;
-      if (!activeAt(r - 1, c)) {
-        perimeterEdges.push({ x1: rx, y1: ry, x2: rx + cellSize, y2: ry, nx: 0, ny: -1 });
-      }
-      if (!activeAt(r + 1, c)) {
-        perimeterEdges.push({ x1: rx, y1: ry + cellSize, x2: rx + cellSize, y2: ry + cellSize, nx: 0, ny: 1 });
-      }
-      if (!activeAt(r, c - 1)) {
-        perimeterEdges.push({ x1: rx, y1: ry, x2: rx, y2: ry + cellSize, nx: -1, ny: 0 });
-      }
-      if (!activeAt(r, c + 1)) {
-        perimeterEdges.push({ x1: rx + cellSize, y1: ry, x2: rx + cellSize, y2: ry + cellSize, nx: 1, ny: 0 });
-      }
-
-      const x = pad + rx + tileOffset;
-      const y = pad + ry + tileOffset;
-      const checker = (r + c) % 2 === 0;
-      tctx.drawImage(
-        checker ? evenTileCanvas : oddTileCanvas,
-        x - tileSpritePad,
-        y - tileSpritePad,
-        tileLogicalSpan,
-        tileLogicalSpan,
-      );
-    }
-  }
-
-  // Pre-render the 3-layer static outer bezel so normal frames draw it with 1 blit
-  let bezelCanvas: HTMLCanvasElement | null = null;
-  if (vTheme.boardOuterGlow && perimeterEdges.length > 0) {
-    bezelCanvas = document.createElement('canvas');
-    bezelCanvas.width = logicalW * scale;
-    bezelCanvas.height = logicalH * scale;
-    const bctx = bezelCanvas.getContext('2d');
-    if (bctx) {
-      bctx.scale(scale, scale);
-      bctx.lineCap = 'round';
-      bctx.lineJoin = 'round';
-
-      const traceCached = (outset: number) =>
-        traceCellOutline(bctx, outline, pad, pad, outset + tileOverhang, BOARD_OUTLINE_RADIUS);
-
-      // Grounding outer bevel lip so the board cleanly separates from bright skies & dark backdrops
-      bctx.strokeStyle = vTheme.isDark ? 'rgba(2, 6, 23, 0.68)' : 'rgba(91, 20, 74, 0.28)';
-      bctx.lineWidth = 8;
-      traceCached(3.6);
-      bctx.stroke();
-
-      if (visualTheme === 'classic') {
-        const worldRimGrad = bctx.createLinearGradient(
-          pad,
-          pad,
-          pad + cols * cellSize,
-          pad + rows * cellSize,
-        );
-        if (levelTheme === 'lotus-honey') {
-          worldRimGrad.addColorStop(0, 'rgba(249, 168, 212, 0.96)');
-          worldRimGrad.addColorStop(0.32, 'rgba(253, 224, 71, 0.96)');
-          worldRimGrad.addColorStop(0.68, 'rgba(251, 146, 60, 0.94)');
-          worldRimGrad.addColorStop(1, 'rgba(244, 114, 182, 0.96)');
-        } else if (levelTheme === 'frost-berry') {
-          worldRimGrad.addColorStop(0, 'rgba(165, 243, 252, 0.96)');
-          worldRimGrad.addColorStop(0.34, 'rgba(125, 211, 252, 0.96)');
-          worldRimGrad.addColorStop(0.68, 'rgba(196, 181, 253, 0.96)');
-          worldRimGrad.addColorStop(1, 'rgba(110, 231, 183, 0.95)');
-        } else {
-          worldRimGrad.addColorStop(0, 'rgba(253, 230, 138, 0.96)');
-          worldRimGrad.addColorStop(0.32, 'rgba(251, 146, 60, 0.94)');
-          worldRimGrad.addColorStop(0.68, 'rgba(249, 168, 212, 0.95)');
-          worldRimGrad.addColorStop(1, 'rgba(253, 224, 71, 0.96)');
-        }
-        bctx.strokeStyle = worldRimGrad;
-        bctx.lineWidth = BOARD_RIM_WIDTH;
-      } else {
-        bctx.strokeStyle = vTheme.boardOuterGlow;
-        bctx.lineWidth = BOARD_RIM_WIDTH;
-      }
-
-      traceCached(BOARD_RIM_OUTSET);
-      bctx.stroke();
-
-      // Round the rim like a sugar tube: shaded inner side, bright highlight along the crest
-      bctx.strokeStyle = vTheme.isDark ? 'rgba(2, 6, 23, 0.34)' : 'rgba(112, 26, 92, 0.24)';
-      bctx.lineWidth = 1.8;
-      traceCached(1.2);
-      bctx.stroke();
-
-      bctx.strokeStyle = vTheme.isDark ? 'rgba(255, 255, 255, 0.58)' : 'rgba(255, 255, 255, 0.9)';
-      bctx.lineWidth = 1.5;
-      traceCached(BOARD_RIM_OUTSET + 0.9);
-      bctx.stroke();
-    } else {
-      bezelCanvas = null;
-    }
-  }
-
+  const topActiveRows = computeTopActiveRows(grid);
   cachedBoardLayers = {
-    rows,
-    cols,
-    qCell,
+    cellSize,
     visualTheme,
     levelTheme,
     maskHash,
-    pad,
     logicalW,
     logicalH,
-    tileSpritePad,
-    shadowCanvas,
-    tilesCanvas,
-    evenTileCanvas,
-    oddTileCanvas,
-    bezelCanvas,
-    perimeterEdges,
+    boardCanvas,
+    frameCanvas,
+    wellACanvas,
+    wellBCanvas,
     outline,
-    topActiveRows: computeTopActiveRows(grid),
+    jewelSpot: findJewelSpot(topActiveRows),
+    topActiveRows,
     bottomActiveRows: computeBottomActiveRows(grid),
   };
   return cachedBoardLayers;

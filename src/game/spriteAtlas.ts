@@ -69,7 +69,6 @@ export const UI_ICON_PATHS = {
   dropTargetHud: `${BASE}/boosters/hud-dragon-emblem.webp`,
   dropTargetBoard: `${BASE}/blockers-and-props/dragon-free.webp`,
   dispenser: `${BASE}/blockers-and-props/dispenser.webp`,
-  exitIndicator: `${BASE}/blockers-and-props/exit-indicator.webp`,
   mascotMochi: `${BASE}/mascots/mascot-mochi-cat.webp`,
   mascotAstro: `${BASE}/mascots/mascot-astro-bear.webp`,
 } as const;
@@ -159,7 +158,6 @@ export function preloadCoreSprites(): void {
   getLoadedSprite(getCandyIconPath('red', 'color-bomb'));
   getLoadedSprite(getCandyIconPath('yellow', 'drop-target'));
   getLoadedSprite(UI_ICON_PATHS.dispenser);
-  getLoadedSprite(UI_ICON_PATHS.exitIndicator);
   getLoadedSprite(FLYER_PROP_PATHS.ufo);
   getLoadedSprite(FLYER_PROP_PATHS.hammer);
   getLoadedSprite(FLYER_PROP_PATHS.brush);

@@ -81,12 +81,10 @@ import {
   computeBerryJamGlaze,
   computeBlastSpeedLines,
   computeBoardActiveMaskHash,
-  computeBoardCrystalSheenState,
   computeParticleSpawnStride,
   computeScaledEffectCount,
   computeScaledParticleSize,
   computeBoardFishDirectionTransform,
-  computeBoardRimConduitState,
   computeBruleeCaramelGlint,
   computeBubblegumBreath,
   computeCageLockPulse,
@@ -96,8 +94,6 @@ import {
   computeCandyPrismGlintState,
   computeCascadeBreathZoom,
   computeCascadeBurstSpec,
-  computeCascadeEnergyVisuals,
-  computeCascadeSurgeState,
   computeChocolateGanacheSheen,
   computeChocolateSpreadPulseSpec,
   computeComboFusionBurstSpec,
@@ -206,7 +202,6 @@ import {
   getMilestoneCheerMessage,
   OBSTACLE_HIT_IMPACT_DURATION,
   resolveVictoryCelebrationTier,
-  sampleRectPerimeterPoint,
   stepCameraZoomSpring,
   stepTitleCandyPhysics,
   stepVictoryFireworkRocket,
@@ -235,17 +230,13 @@ import {
 import {
   applyBackgroundImageColorScale,
   BACKGROUND_IMAGE_COLOR_SCALE,
-  BOARD_TILE_OPACITY,
-  BOARD_TILE_SCALE,
   CANDY_ITEM_SCALE,
   CANDY_PALETTE,
-  drawCrystalTileFace,
   GameVfxState,
   isScorePopupPayload,
   OBSTACLE_SCALE,
   renderFlyerOverlay,
   renderGameFrame,
-  SHOW_BOARD_RIM_CONDUIT,
   SHOW_YELLOW_ITEM_BORDER,
   SHOW_CASCADE_COMBO_TEXT,
   SHOW_OBSTACLE_CONNECTIONS,
@@ -804,7 +795,7 @@ test('GameVfxState queues 0.14s-delayed, 0.5s-duration background tile shake/sca
   assert.equal(vfx.tileScalePulses.length, 0);
 });
 
-test('computeLandingLateralRipple, computeParticleTrailSegment, computeSpecialKineticAura, and computeCascadeSurgeState behave cleanly and bounded', () => {
+test('computeLandingLateralRipple, computeParticleTrailSegment, and computeSpecialKineticAura behave cleanly and bounded', () => {
   // Lateral landing ripple stays null on gentle drops and mirrors symmetrically on heavy landings
   assert.equal(computeLandingLateralRipple(0.25, 1), null);
   const leftRipple = computeLandingLateralRipple(0.85, -1);
@@ -831,13 +822,6 @@ test('computeLandingLateralRipple, computeParticleTrailSegment, computeSpecialKi
   }
   assert.equal(computeSpecialKineticAura('none', 1.25).active, false);
   assert.equal(computeSpecialKineticAura('drop-target', 1.25).active, false);
-
-  // Cascade surge activates only above threshold and scales stroke/glow smoothly
-  assert.equal(computeCascadeSurgeState(0.01, 1.0).active, false);
-  const surge = computeCascadeSurgeState(0.9, 1.0);
-  assert.equal(surge.active, true);
-  assert.ok(surge.glowAlpha > 0.25 && surge.glowAlpha <= 0.88);
-  assert.ok(surge.strokeWidth > 5);
 
   // GameVfxState landing sheens spawn bounded and expire cleanly
   const vfx = new GameVfxState();
@@ -1899,65 +1883,9 @@ test('CANDY_ITEM_SCALE scales colored candy items smaller by 0.9x cleanly', () =
   assert.equal(CANDY_ITEM_SCALE, 1.1979);
 });
 
-test('BOARD_TILE_OPACITY sets background tile opacity to 0.7 and OBSTACLE_SCALE scales obstacles by 1.03x', () => {
-  assert.equal(BOARD_TILE_OPACITY, 0.7);
-  assert.equal(BOARD_TILE_SCALE, 1.05);
+test('OBSTACLE_SCALE scales obstacles by 1.03x', () => {
   assert.equal(SHOW_YELLOW_ITEM_BORDER, false);
   assert.equal(OBSTACLE_SCALE, 1.03);
-
-  for (const theme of VISUAL_THEMES) {
-    for (const checker of [true, false]) {
-      const fills: Array<{ style: unknown; op: string; alpha: number }> = [];
-      const strokes: Array<{ alpha: number }> = [];
-      let state = { globalAlpha: 1, globalCompositeOperation: 'source-over', fillStyle: '' as unknown, strokeStyle: '' as unknown, lineWidth: 1 };
-      const stack: Array<typeof state> = [];
-      const mockCtx = {
-        get globalAlpha() { return state.globalAlpha; },
-        set globalAlpha(v: number) { state.globalAlpha = v; },
-        get globalCompositeOperation() { return state.globalCompositeOperation; },
-        set globalCompositeOperation(v: string) { state.globalCompositeOperation = v; },
-        get fillStyle() { return state.fillStyle; },
-        set fillStyle(v: unknown) { state.fillStyle = v; },
-        get strokeStyle() { return state.strokeStyle; },
-        set strokeStyle(v: unknown) { state.strokeStyle = v; },
-        get lineWidth() { return state.lineWidth; },
-        set lineWidth(v: number) { state.lineWidth = v; },
-        save() { stack.push({ ...state }); },
-        restore() {
-          const prev = stack.pop();
-          assert.ok(prev, 'save/restore must stay balanced');
-          state = prev;
-        },
-        beginPath() {},
-        closePath() {},
-        moveTo() {},
-        lineTo() {},
-        arcTo() {},
-        quadraticCurveTo() {},
-        createLinearGradient() {
-          return { addColorStop() {} };
-        },
-        fill() {
-          fills.push({ style: state.fillStyle, op: state.globalCompositeOperation, alpha: state.globalAlpha });
-        },
-        stroke() {
-          strokes.push({ alpha: state.globalAlpha });
-        },
-      } as unknown as CanvasRenderingContext2D;
-
-      drawCrystalTileFace(mockCtx, 1, 1, 56, checker, theme);
-      assert.equal(stack.length, 0, `${theme.id} should leave canvas state stack balanced`);
-      assert.equal(state.globalAlpha, 1, `${theme.id} should restore globalAlpha`);
-      assert.equal(state.globalCompositeOperation, 'source-over');
-
-      assert.equal(fills.length, 3);
-      assert.equal(fills[0].style, checker ? theme.tileEvenFill : theme.tileOddFill);
-      assert.equal(fills[0].op, 'source-over');
-      assert.equal(fills[1].op, 'source-atop', `${theme.id} depth gradient must use source-atop to preserve 0.7 tile alpha`);
-      assert.equal(fills[2].op, 'source-atop', `${theme.id} crystal facet must use source-atop to preserve 0.7 tile alpha`);
-      assert.ok(strokes.length > 0 && strokes.every((s) => s.alpha === BOARD_TILE_OPACITY));
-    }
-  }
 });
 
 test('computeDragReleaseImpulse, computeSelectSpringImpulse, and computeHoverSpringImpulse produce elastic rebound velocities', () => {
@@ -4013,35 +3941,8 @@ test('GameVfxState emits high-impact particle bursts on tier 2+ cascades without
   assert.equal(vfxOff.popups.length, 0);
 });
 
-test('board rim conduit comets, perimeter sampling, and tactile touch/drag sparkles stay bounded and reactive', () => {
-  // 0) Board rim conduit comet overlay is disabled on the canvas perimeter
-  assert.equal(SHOW_BOARD_RIM_CONDUIT, false);
-
-  // 1) Board rim conduit stays inactive when calm, activates on cascade energy or high fever
-  assert.equal(computeBoardRimConduitState(1.0, 0, 0.2).active, false);
-  assert.equal(computeBoardRimConduitState(Number.NaN, Number.NaN, Number.NaN).active, false);
-
-  const cascadeRim = computeBoardRimConduitState(1.2, 0.72, 0.2);
-  assert.equal(cascadeRim.active, true);
-  assert.ok(cascadeRim.intensity > 0.5 && cascadeRim.intensity <= 1);
-  assert.ok(Math.abs(((cascadeRim.cometPhaseB - cascadeRim.cometPhaseA + 1) % 1) - 0.5) < 1e-6);
-
-  const feverReadyRim = computeBoardRimConduitState(2.4, 0, 1);
-  assert.equal(feverReadyRim.active, true);
-  assert.equal(feverReadyRim.isFeverReady, true);
-  assert.ok(feverReadyRim.intensity >= 0.9);
-
-  // 2) Perimeter sampling maps all 4 corners accurately and wraps smoothly
-  const p0 = sampleRectPerimeterPoint(0, 10, 20, 100, 100);
-  const pQuarter = sampleRectPerimeterPoint(0.25, 10, 20, 100, 100);
-  const pHalf = sampleRectPerimeterPoint(0.5, 10, 20, 100, 100);
-  const pThreeQ = sampleRectPerimeterPoint(0.75, 10, 20, 100, 100);
-  assert.deepEqual(p0, { x: 10, y: 20 });
-  assert.deepEqual(pQuarter, { x: 110, y: 20 });
-  assert.deepEqual(pHalf, { x: 110, y: 120 });
-  assert.deepEqual(pThreeQ, { x: 10, y: 120 });
-
-  // 3) Candy touch and drag trail sparkles emit pooled particles and respect particleLevel === 'off'
+test('tactile touch/drag sparkles stay bounded and reactive', () => {
+  // Candy touch and drag trail sparkles emit pooled particles and respect particleLevel === 'off'
   const vfx = new GameVfxState();
   vfx.particleLevel = 'full';
   vfx.spawnCandyTouchSparkle(120, 140, 'red', false);
@@ -4964,24 +4865,7 @@ test('Wave 4 modal polish: BoosterShop Daily Hub button, Pause/Outcome keyboard 
   assert.ok(armedHudHtml.includes('>Cancel<'), 'Armed booster banner should expose explicit Cancel label');
 });
 
-test('board crystal sheen, ambient stage motes, blast speed-lines, and cascade energy visuals stay deterministic and bounded', () => {
-  // 1. Periodic board crystal specular sheen
-  const midSheen = computeBoardCrystalSheenState(0.55);
-  assert.equal(midSheen.active, true);
-  assert.ok(midSheen.progress > 0.25 && midSheen.progress < 0.75);
-  assert.ok(midSheen.alpha > 0.08 && midSheen.alpha <= 0.14);
-
-  const restSheen = computeBoardCrystalSheenState(2.8);
-  assert.equal(restSheen.active, false);
-  assert.equal(restSheen.alpha, 0);
-
-  const nextCycleSheen = computeBoardCrystalSheenState(5.2 + 0.55);
-  assert.equal(nextCycleSheen.active, true);
-  assert.ok(Math.abs(nextCycleSheen.alpha - midSheen.alpha) < 1e-6);
-
-  const nanSheen = computeBoardCrystalSheenState(Number.NaN);
-  assert.equal(nanSheen.active, false);
-
+test('ambient stage motes and blast speed-lines stay deterministic and bounded', () => {
   // 2. Ambient stage firefly motes drift upward smoothly within bounds and respond to energyBoost
   const m0 = computeAmbientStageMote(1.0, 2, 14, 1200, 800, 0);
   const m1 = computeAmbientStageMote(2.0, 2, 14, 1200, 800, 0);
@@ -5002,23 +4886,6 @@ test('board crystal sheen, ambient stage motes, blast speed-lines, and cascade e
   assert.ok(earlyLines[0].outerRatio > earlyLines[0].innerRatio);
   assert.deepEqual(computeBlastSpeedLines(0.7, 42, 12), []);
   assert.deepEqual(computeBlastSpeedLines(Number.NaN, Number.NaN, 12), []);
-
-  // 4. Always-visible cascade & fever energy visuals
-  const idleCascade = computeCascadeEnergyVisuals(0, 0, 1.0);
-  assert.equal(idleCascade.active, false);
-  assert.equal(idleCascade.rimAlpha, 0);
-
-  const chainCascade = computeCascadeEnergyVisuals(0.6, 0.2, 1.5);
-  assert.equal(chainCascade.active, true);
-  assert.ok(chainCascade.rimAlpha > 0.25);
-  assert.ok(chainCascade.cornerStarScale > 0.7 && chainCascade.cornerStarAlpha > 0.35);
-
-  const highFever = computeCascadeEnergyVisuals(0, 0.92, 2.2);
-  assert.equal(highFever.active, true);
-  assert.ok(highFever.cornerStarAlpha > 0.4);
-
-  const nanCascade = computeCascadeEnergyVisuals(Number.NaN, Number.NaN, Number.NaN);
-  assert.equal(nanCascade.active, false);
 });
 
 test('upgraded VFX render cleanly on default preset and keep HUD flyer arrivals strictly ring-free', () => {
