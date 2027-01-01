@@ -1,9 +1,10 @@
 /**
  * Royal Crush's magic, designed in the style of longgnjhg/vfx60 and drawn live. Each blast is a few
  * bold shapes: a wavy shockwave with a bright rim and glowing cracks, a crown of crystals that
- * grows out of the hit, a wide flash, and a little glitter that hangs in the air. Striped candies
- * fire a broad laser along their row, underneath the candies. There is no smoke. The game only says where each piece starts: the graphics chip moves, shades and fades
- * all of them, in one draw call.
+ * grows out of the hit, a wide flash, glossy drops of candy that arc and fall, and glitter that
+ * twinkles where the blast has been. Striped candies fire a broad laser along their row, underneath
+ * the candies. There is no smoke. The game only says where each piece starts: the graphics chip
+ * moves, shades and fades all of them, in one draw call.
  */
 import type { CandyColor } from './types';
 
@@ -11,7 +12,7 @@ export type SpellId = 'burst' | 'quake' | 'nova' | 'bloom' | 'pop' | 'gather' | 
 export type SpellTint = string | 'rainbow';
 type Rgb = readonly [number, number, number];
 
-const STAR = 0, SHARD = 1, MOTE = 2, WAVE = 6, FLARE = 7, CRYSTAL = 8, BOLT = 9, LASER = 10;
+const STAR = 0, SHARD = 1, MOTE = 2, DROP = 3, WAVE = 6, FLARE = 7, CRYSTAL = 8, BOLT = 9, LASER = 10;
 
 /** Numbers kept per particle; `ATTRIBUTES` below reads them back in the same order. */
 export const STRIDE = 26;
@@ -184,6 +185,13 @@ const rays = (put: Put, amount: number, count: number, speed: number, life: numb
     return { x: c * 0.1, y: s * 0.1, vx: c * v, vy: s * v, size: 0.075, life: life * mix(0.7, 1, r), drag: 4.2, stretch: 3, bright: 1.35, look: mix(0.6, 1, r) };
   }, (p) => put(MOTE, p));
 
+/** Glossy drops of candy: thrown up and out, they arc and fall, shrinking as they go. */
+const drops = (put: Put, amount: number, count: number, speed: number, size: number, life: number) =>
+  around(count, amount, (c, s, r) => {
+    const v = speed * mix(0.45, 1, Math.sqrt(r));
+    return { x: c * 0.15, y: s * 0.15, vx: c * v, vy: s * v * 0.9 - speed * 0.22, size, life: life * mix(0.7, 1, Math.random()), drag: 2.6, gravity: speed * 1.9 };
+  }, (p) => put(DROP, p));
+
 /** Crystals that grow out of the hit like the points of a crown, stand a moment and burn away. */
 const crown = (put: Put, amount: number, count: number, inner: number, length: number, life: number, delay = 0) => {
   const total = Math.max(3, Math.round(count * Math.min(1, amount)));
@@ -201,7 +209,7 @@ const crown = (put: Put, amount: number, count: number, inner: number, length: n
 const wake = (put: Put, amount: number, count: number, front: number) =>
   around(count, amount, (c, s, r) => {
     const far = mix(0.25, 0.95, Math.sqrt(r));
-    return { x: c * far, y: s * far, vx: c * 0.35, vy: s * 0.35 - 0.1, size: 0.12, life: mix(0.3, 0.5, Math.random()), delay: 0.08 + front * far * far * 0.6, drag: 2.6, wander: 0.05, bright: 1.35 };
+    return { x: c * far, y: s * far, vx: c * 0.35, vy: s * 0.35 - 0.1, size: 0.15, life: mix(0.34, 0.56, Math.random()), delay: 0.08 + front * far * far * 0.6, drag: 2.6, wander: 0.05, bright: 1.35 };
   }, (p) => put(STAR, p));
 
 /** Forked bolts that crackle outward from a point. */
@@ -213,9 +221,10 @@ const RECIPES: Record<SpellId, (put: Put, amount: number, reach: number) => void
   burst(put, n) {
     put(WAVE, { size: 1.15, life: 0.52, cracks: 0.9, bright: 1.05 });
     crown(put, n, 10, 0.12, 0.6, 0.37, 0.02);
-    rays(put, n, 12, 5.6, 0.36);
+    rays(put, n, 16, 6.2, 0.38);
+    drops(put, n, 12, 4.6, 0.09, 0.62);
     put(FLARE, { size: 1.6, life: 0.26, bright: 0.9 });
-    wake(put, n, 9, 0.34);
+    wake(put, n, 14, 0.34);
   },
   /** Two wrapped candies: two waves, and a crown inside a crown. */
   quake(put, n) {
@@ -223,34 +232,39 @@ const RECIPES: Record<SpellId, (put: Put, amount: number, reach: number) => void
     put(WAVE, { size: 0.72, life: 0.48, delay: 0.08, lobes: 9, cracks: 0.6 });
     crown(put, n, 14, 0.24, 0.52, 0.4, 0.04);
     crown(put, n, 8, 0.05, 0.34, 0.37);
-    rays(put, n, 18, 5.6, 0.42);
+    rays(put, n, 24, 6.2, 0.44);
+    drops(put, n, 18, 4.6, 0.066, 0.68);
     bolts(put, n, 5, 0.75, 0.3, 0.04);
     put(FLARE, { size: 1.35, life: 0.3, bright: 0.85 });
-    wake(put, n, 16, 0.36);
+    wake(put, n, 22, 0.36);
   },
   /** A color bomb: rings of light that open like flowers, one after another. */
   nova(put, n) {
     put(WAVE, { size: 1.12, life: 0.62, cracks: 1, bright: 1.1 });
     put(WAVE, { size: 0.8, life: 0.54, delay: 0.09, lobes: 8, cracks: 0.3 });
     put(WAVE, { size: 0.5, life: 0.46, delay: 0.18, lobes: 5, cracks: 0 });
-    rays(put, n, 22, 5.6, 0.44);
+    rays(put, n, 28, 6.2, 0.46);
+    drops(put, n, 22, 4.4, 0.062, 0.72);
     bolts(put, n, 7, 0.7, 0.32, 0.05);
     put(FLARE, { size: 1.2, life: 0.32, bright: 0.85 });
-    wake(put, n, 24, 0.42);
+    wake(put, n, 30, 0.42);
   },
   /** A new special candy, or a small hit: a lotus of light. */
   bloom(put, n) {
     put(WAVE, { size: 1.15, life: 0.5, lobes: 6, cracks: 0.3 });
     crown(put, n, 8, 0.16, 0.5, 0.42);
     put(FLARE, { size: 1.4, life: 0.26, bright: 0.8 });
-    wake(put, n, 4, 0.26);
+    drops(put, n, 5, 3.6, 0.12, 0.48);
+    wake(put, n, 7, 0.26);
   },
   /** One matched candy. Kept small: matches happen all the time, and blasts should stand out. */
   pop(put, n) {
     // When half the board goes at once, the crystals are enough
-    if (n > 0.4) put(WAVE, { size: 0.95, life: 0.34, lobes: 5, cracks: 0, bright: 0.85 });
-    crown(put, n * 0.75, 6, 0.2, 0.42, 0.3);
-    around(3, n, thrown(2.8, () => ({ size: 0.2, life: mix(0.28, 0.42, Math.random()), drag: 3.4, bright: 1.25 })), (p) => put(STAR, p));
+    if (n > 0.4) put(WAVE, { size: 0.95, life: 0.3, lobes: 5, cracks: 0, bright: 0.95 });
+    crown(put, n * 0.75, 6, 0.2, 0.42, 0.26);
+    drops(put, n, 4, 4.4, 0.17, 0.48);
+    rays(put, n, 5, 6.5, 0.26);
+    around(3, n, thrown(3, () => ({ size: 0.24, life: mix(0.3, 0.46, Math.random()), drag: 3.4, bright: 1.3 })), (p) => put(STAR, p));
   },
   /** A striped candy goes off: the light gathers to a point and fires. */
   launch(put, n) {
@@ -286,7 +300,8 @@ const RECIPES: Record<SpellId, (put: Put, amount: number, reach: number) => void
     put(WAVE, { size: 1.2, life: 0.52, cracks: 1.3, bright: 1.1 });
     crown(put, n, 9, 0.2, 0.5, 0.44);
     around(7, n, (c, s, r) => ({ x: c * 0.2, y: s * 0.2, vx: c * mix(1.4, 3, r), vy: s * 1.6 - mix(1, 2.6, Math.random()), size: 0.17, life: mix(0.46, 0.7, r), drag: 1.6, gravity: 9, bright: 1.15 }), (p) => put(SHARD, p));
-    rays(put, n, 10, 5.2, 0.32);
+    rays(put, n, 14, 5.8, 0.34);
+    drops(put, n, 8, 4.4, 0.11, 0.58);
     put(FLARE, { size: 1.5, life: 0.28, bright: 1 });
   },
   /** A hard blocker breaking: a flower of splinters, and a few that drop. */
@@ -370,6 +385,7 @@ void main() {
     float turn = (aRnd.y - 0.5) * 1.2 + age * (aRnd.z - 0.5) * 5.0; vec2 out0 = length(aThrow.xy) > 0.001 ? normalize(aThrow.xy) : vec2(0.0, 1.0);
     bool opens = shape > 0.5 && shape < 1.5; // shards leave pointing outward, and then tumble
     dir = stretch > 0.0 && speed > 0.001 ? v / speed : opens ? mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * out0 : vec2(sin(turn), cos(turn));
+    if (shape > 2.5) dir = vec2(0.0, 1.0);   // drops keep their shine on top
     // A few large particles among many small ones read better than an even spread
     size *= mix(0.55, 1.7, aRnd.x * aRnd.x * aRnd.x) * smoothstep(0.0, 0.08, k) * (1.0 - k * k * 0.8);
     if (drag < 0.0) { vK = 0.62 * (1.0 - k); size *= (0.5 + 0.7 * k) / max(1.0 - k * k * 0.8, 0.2); }
@@ -447,9 +463,9 @@ void main() {
     float petal = lobes > 0.5 ? 0.24 * (1.0 - pow(abs(cos((an + vR.x * 6.283 + vAge * 0.7) * lobes * 0.5)), 0.6)) : 0.0;
     float reach = (0.1 + 0.84 * (1.0 - pow(1.0 - vK, 3.6))) * (1.0 - petal), d = reach - (n - 0.5) * 0.16 * reach - r;
     float inside = smoothstep(0.0, 0.025, d), wide = mix(0.045, 0.018, vK), lip = inside * exp(-max(d, 0.0) / wide), halo = (1.0 - inside) * exp(min(d, 0.0) * 13.0) * 0.4;
-    float band = inside * exp(-max(d, 0.0) * mix(5.0, 9.0, vK)) * smoothstep(gone * 1.2 - 0.1, gone * 1.2 + 0.35, fine);
+    float band = inside * exp(-max(d, 0.0) * mix(5.0, 9.0, vK)) * smoothstep(gone * 1.2 - 0.1, gone * 1.2 + 0.35, fine) * (1.0 - smoothstep(0.12, 0.5, vK)); // tints the board only as it bursts
     float cracks = 0.0;
-    if (vParam.y > 0.0) { float c = web(vQ * 5.5 + vR.yz * 30.0 + (n - 0.5) * 0.5); cracks = inside * (1.0 - smoothstep(0.03, 0.13, c)) * vParam.y * smoothstep(0.05, 0.3, r) * (1.0 - smoothstep(0.45, 0.95, vK)) * (0.45 + 0.55 * smoothstep(0.35, 0.7, fine)); }
+    if (vParam.y > 0.0) { float c = web(vQ * 5.5 + vR.yz * 30.0 + (n - 0.5) * 0.5); cracks = inside * (1.0 - smoothstep(0.03, 0.13, c)) * vParam.y * smoothstep(0.05, 0.3, r) * (1.0 - smoothstep(0.26, 0.62, vK)) * (0.45 + 0.55 * smoothstep(0.35, 0.7, fine)); }
     float left = 1.0 - gone * gone; vec3 deep = mid * 0.32;
     float cover = band * 0.5 * left, shine = clamp((lip * 1.05 + halo + cracks * 0.8) * left, 0.0, 1.0);
     col = mix(mid, pale, clamp(lip * 1.1 + cracks * 0.35, 0.0, 1.0)) * vBright;
@@ -475,6 +491,12 @@ void main() {
     if (vShape > 0.5 && vShape < 1.5) col = mix(mix(vMid, vAccent, 0.35) * 0.62, mix(vMid, hot, 0.5), smoothstep(0.1, 0.7, core)) + edge * smoothstep(0.75, 1.5, core) * 0.9;
     float cool = vTail * step(1.5, vShape) * (vCool < 0.0 ? smoothstep(0.75, -0.6, vQ.y) : max(vCool, smoothstep(0.6, -0.9, vQ.y)));
     col = mix(col, mix(vMid, vAccent, smoothstep(0.3, 0.9, cool)) * 1.1, cool * 0.8) * vBright; a *= flicker;
+  }
+  if (vShape > 2.5) {                       // drop of candy: a glossy ball, lit from above, with colour shining through below
+    float dome = sqrt(max(1.0 - r * r, 0.0)); vec2 up = vQ - vec2(-0.32, -0.4); a = 1.0 - smoothstep(0.86, 0.98, r);
+    vec3 own = mix(mix(vMid, vAccent, vR.w * vR.w), hot, step(0.72, vR.y) * 0.75); // some are paler, like sugar
+    col = mix(own * 0.55, mix(own, edge, 0.15), clamp(dome * 0.75 - vQ.y * 0.35, 0.0, 1.0)) + mix(tone, hot, 0.5) * smoothstep(0.3, 0.85, vQ.y) * dome * 0.7 + edge * exp(-dot(up, up) * 16.0) * 1.1 + edge * heat * 0.35;
+    color = vec4(min(col * vBright, 1.0), 1.0) * a * (1.0 - smoothstep(0.82, 1.0, vK)) * vOpacity; return;
   }
   a *= 1.0 - smoothstep(0.6, 1.0, vK);
   if (a < 0.004) discard;

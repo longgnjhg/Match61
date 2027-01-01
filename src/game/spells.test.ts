@@ -29,6 +29,22 @@ test('a blast is a spell in place of the plain ring, and clears fast', () => {
   assert.ok(!vfx.spells.active);
 });
 
+test('a blast throws drops of candy, and every one of them is gone within a second', () => {
+  for (const id of ['burst', 'quake', 'nova', 'bloom', 'pop', 'crush'] as const) {
+    const field = new SpellField();
+    field.cast(id, 0, 0, 50, '#ff4d6d');
+    let drops = 0;
+    for (let i = 0; i < field.count; i++) {
+      const at = i * STRIDE;
+      if (field.data[at + 11] !== 3) continue;
+      drops++;
+      assert.ok(field.data[at + 7] > 0, 'drops fall');
+      assert.ok(field.data[at + 8] + field.data[at + 9] < 1);
+    }
+    assert.ok(drops >= 4, id);
+  }
+});
+
 test('the plain look stays where spells cannot be drawn, or are not wanted', () => {
   assert.equal(blast((vfx) => { vfx.reducedMotion = true; }).spells.count, 0);
   assert.equal(blast((vfx) => { vfx.particleLevel = 'off'; }).spells.count, 0);
