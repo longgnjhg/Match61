@@ -74,6 +74,25 @@ test('falling candies go around blockers, never overlap and always arrive', () =
   assert.ok(slides > 20 && warps > 0, `${slides} slides and ${warps} portals seen`);
 });
 
+test('clearing a row under a gap refills both the portal exits and the tiles between them', () => {
+  for (const id of [9, 19, 28]) {
+    const level = getLevelById(id);
+    const rng = seeded(id);
+    const grid = createBoard(level, rng);
+    const transfers = level.portals!.map(({ from, to }) => ({
+      candyId: grid[from.row][from.col].candy!.id, to,
+    }));
+    const row = grid[transfers[0].to.row];
+    const cleared = row.filter(cell => cell.candy);
+    for (const cell of cleared) cell.candy = null;
+    applyGravityAndRefill(grid, level, rng);
+    for (const { candyId, to } of transfers) {
+      assert.equal(grid[to.row][to.col].candy?.id, candyId, level.name);
+    }
+    for (const cell of cleared) assert.ok(cell.candy, `${level.name} column ${cell.col} stayed empty`);
+  }
+});
+
 test('a column waits for the match to burst, then lets go from the bottom up', () => {
   const plan = new FallPlan();
   plan.move(1, 2, 0, 5, 0);

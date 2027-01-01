@@ -2781,7 +2781,7 @@ export function applyGravityAndRefill(
   };
 
   const portals = level.portals;
-  const hasPortals = Boolean(portals && portals.length > 0);
+  let portalPasses = portals?.length ? 10 : 0;
 
   /** Whether the next pass fills this empty cell from straight above, by a fall or from the top. */
   const fillsFromAbove = (r: number, c: number, portalsRoute: boolean): boolean => {
@@ -2801,6 +2801,7 @@ export function applyGravityAndRefill(
   const maxPasses = rows * cols + 8;
   for (let pass = 0; pass < maxPasses; pass++) {
     let passChanged = false;
+    const preferPortals = pass < portalPasses;
 
     // 1. Vertical fall (skips inactive void gaps unless a Warp Portal routes across them, blocked by solid icing or cages)
     for (let c = 0; c < cols; c++) {
@@ -2809,7 +2810,7 @@ export function applyGravityAndRefill(
         for (let sr = r - 1; sr >= 0; sr--) {
           const srcCell = grid[sr][c];
           if (!srcCell.active) {
-            if (hasPortals && pass < 10) break;
+            if (preferPortals) break;
             continue;
           }
           if (isSolidBarrier(srcCell)) break;
@@ -2823,7 +2824,7 @@ export function applyGravityAndRefill(
     }
 
     // 1b. Warp Portal teleportation (warps falling candies & Gummi Dragons from exit slit -> entry slit)
-    if (hasPortals && portals) {
+    if (portals) {
       for (let pi = 0; pi < portals.length; pi++) {
         const p = portals[pi];
         const src = grid[p.from.row]?.[p.from.col];
@@ -2853,7 +2854,7 @@ export function applyGravityAndRefill(
       for (let r = topR; r < rows; r++) {
         const cell = grid[r][c];
         if (!cell.active) {
-          if (hasPortals && pass < 10) break;
+          if (preferPortals) break;
           continue;
         }
         if (isSolidBarrier(cell)) break;
@@ -2882,7 +2883,7 @@ export function applyGravityAndRefill(
       for (let c = 0; c < cols; c++) {
         if (!isEmptyOpenCell(grid[r][c])) continue;
         // Sliding in from the side here would make candies cross over each other.
-        if (fillsFromAbove(r, c, hasPortals && pass < 10)) {
+        if (fillsFromAbove(r, c, preferPortals)) {
           passChanged = true;
           continue;
         }
@@ -2898,7 +2899,11 @@ export function applyGravityAndRefill(
       }
     }
 
-    if (!passChanged) break;
+    if (!passChanged) {
+      // Once the portals settle, let ordinary gravity cross the gaps in unfed columns.
+      if (!preferPortals || !grid.some(row => row.some(isEmptyOpenCell))) break;
+      portalPasses = 0;
+    }
   }
 
   // Spawn additional falling-down targets from the top if the level needs more than are currently on board

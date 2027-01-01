@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  createBoard, findMatches, findObjectiveMatchingCells,
+  applyGravityAndRefill, createBoard, findMatches, findObjectiveMatchingCells,
   findValidMoves, isValidSwap, previewSwapOutcome, resolveCombo,
   resolveMatches, swapCandiesInPlace,
 } from './engine';
@@ -104,6 +104,50 @@ test('chapter three openings stay optional and teach a distinct obstacle interac
       swapCandiesInPlace(grid, from, to);
       const result = resolveMatches(grid, findMatches(grid, [to, from]), level.objectives, {}, 1, 1, random);
       assert.ok(result.effects.some(e => e.type === 'obstacle-hit' && e.damagedObstacle === obstacle));
+    }
+  }
+});
+
+test('the padlock can be opened from either side', () => {
+  const level = getLevelById(11);
+  for (const col of [3, 4]) {
+    const random = seededRandom(137);
+    const grid = createBoard(level, random);
+    const from = { row: 3, col };
+    const to = { row: 4, col };
+    assert.ok(isValidSwap(grid, from, to));
+    swapCandiesInPlace(grid, from, to);
+    const result = resolveMatches(grid, findMatches(grid, [from, to]), level.objectives, {}, 1, 1, random);
+    assert.equal(result.objectiveDelta.cage, 2);
+  }
+});
+
+test('Royal Prism Court openings create the promised specials and hit their targets', () => {
+  for (const [id, specials, obstacle, hits] of [
+    [16, ['striped-v'], 'peppermint', 6],
+    [17, ['fish'], 'cupcake', 4],
+    [18, ['color-bomb'], 'cage', 3],
+    [19, ['wrapped'], 'glaze', 3],
+    [20, ['striped-v', 'striped-v'], 'ice', 4],
+  ] as const) {
+    const level = getLevelById(id);
+    const { from, to } = level.openingMove!;
+    for (let seed = 1; seed <= 24; seed++) {
+      const random = seededRandom(seed * 983 + 101);
+      const grid = createBoard(level, random);
+      assert.equal(findMatches(grid).length, 0, level.name);
+      assert.ok(findValidMoves(grid).length >= 2, level.name);
+      assert.ok(isValidSwap(grid, from, to), level.name);
+      swapCandiesInPlace(grid, from, to);
+      const matches = findMatches(grid, [from, to]);
+      assert.deepEqual(matches.map(match => match.spawnSpecial), specials, level.name);
+      const result = resolveMatches(grid, matches, level.objectives, {}, 1, 1, random);
+      const damaged = result.effects.filter(e => e.type === 'obstacle-hit' && e.damagedObstacle === obstacle);
+      assert.equal(damaged.length, hits, level.name);
+      if (id === 20) {
+        applyGravityAndRefill(grid, level, random);
+        assert.equal(previewSwapOutcome(grid, from, to).combo, 'striped-striped');
+      }
     }
   }
 });
